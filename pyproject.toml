@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-interviewer"
+version = "0.1.0.dev0"
+description = "AuthentIQ: local AI-powered technical interviewer"
+readme = "README.md"
+# Target container runtime is Python 3.11 (starter-kit/examples/docker/Dockerfile);
+# local Windows verification runs on Python 3.13.7.
+# Note: pydantic==2.14.4 and pytest==9.2.0 require Python >= 3.10 (above the
+# >= 3.9 floor noted in starter-kit/README.md for stdlib-only harness).
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic==2.14.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+authentiq = "ai_interviewer.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ai_interviewer*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

@@ -1,0 +1,45 @@
+"""Adapter layer for starter-kit harness schemas and wire protocols."""
+
+from ai_interviewer.harness_adapter.adapter import AuthentIQAdapter
+from ai_interviewer.harness_adapter.mapper import (
+    ensure_json_safe,
+    map_anchor_to_external,
+    map_area_assessment_to_external,
+    map_claim_state,
+    map_evidence_items_to_external,
+    map_heuristic_record_to_external,
+    map_internal_level,
+    map_job_fit_to_external,
+    map_ranking_entry_to_external,
+    parse_rank_params,
+    parse_start_input,
+    sanitize_single_line,
+    validate_brief_payload,
+    validate_feedback_payload,
+    validate_notes_payload,
+    validate_ranking_payload,
+    validate_report_payload,
+    validate_suggestion_payload,
+)
+
+__all__ = [
+    "AuthentIQAdapter",
+    "ensure_json_safe",
+    "map_anchor_to_external",
+    "map_area_assessment_to_external",
+    "map_claim_state",
+    "map_evidence_items_to_external",
+    "map_heuristic_record_to_external",
+    "map_internal_level",
+    "map_job_fit_to_external",
+    "map_ranking_entry_to_external",
+    "parse_rank_params",
+    "parse_start_input",
+    "sanitize_single_line",
+    "validate_brief_payload",
+    "validate_feedback_payload",
+    "validate_notes_payload",
+    "validate_ranking_payload",
+    "validate_report_payload",
+    "validate_suggestion_payload",
+]
