@@ -445,3 +445,80 @@ def test_fd1_c_level_writes_redirected_to_stderr() -> None:
     assert proc.stdout == ""
     assert "C_LEVEL_INIT" in proc.stderr
     assert "C_LEVEL_GENERATE" in proc.stderr
+
+
+def test_refcounted_fd1_redirection_survives_overlapping_timeouts() -> None:
+    """Timed-out worker exiting during a subsequent call must not unwrap fd 1 early."""
+    repo_root = Path(__file__).resolve().parents[2]
+    src_dir = repo_root / "src"
+    script = (
+        "import os, time\n"
+        "from ai_interviewer.llm_gateway import LLMGateway, MT09Input, MockLLMRuntime, RawGeneration\n"
+        "class OverlapRuntime(MockLLMRuntime):\n"
+        "    def __init__(self):\n"
+        "        super().__init__()\n"
+        "        self.calls = 0\n"
+        "    def generate(self, prompt, config):\n"
+        "        self.calls += 1\n"
+        "        if self.calls == 1:\n"
+        "            time.sleep(0.15)\n"
+        "            return RawGeneration(text='{\"assertions\":[]}', finish_reason='stop')\n"
+        "        time.sleep(0.25)\n"
+        "        os.write(1, b'OVERLAP_FD1_MSG\\n')\n"
+        "        return RawGeneration(text='{\"assertions\":[]}', finish_reason='stop')\n"
+        "rt = OverlapRuntime()\n"
+        "gw1 = LLMGateway(runtime=rt, default_timeout_seconds=0.05)\n"
+        "r1 = gw1.invoke('MT-09', MT09Input(candidate_answer='first'))\n"
+        "assert r1.fallback_used is True\n"
+        "gw2 = LLMGateway(runtime=rt, default_timeout_seconds=1.0)\n"
+        "r2 = gw2.invoke('MT-09', MT09Input(candidate_answer='second'))\n"
+        "assert r2.fallback_used is False\n"
+        "os.write(1, b'RESTORED_STDOUT_OK\\n')\n"
+    )
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing}" if existing else str(src_dir)
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(repo_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "OVERLAP_FD1_MSG" not in proc.stdout
+    assert "OVERLAP_FD1_MSG" in proc.stderr
+    assert "RESTORED_STDOUT_OK" in proc.stdout
+
+
+def test_repeated_timeouts_bound_hung_worker_threads() -> None:
+    """Gateway fast-falls back once active hung worker count reaches the safety cap."""
+    import threading
+
+    release = threading.Event()
+
+    def blocked_responder(_prompt, _config):
+        release.wait(timeout=2.0)
+        return RawGeneration(text='{"assertions":[]}', finish_reason="stop")
+
+    gw = LLMGateway(
+        runtime=MockLLMRuntime(responder=blocked_responder),
+        default_timeout_seconds=0.04,
+    )
+    try:
+        r1 = gw.invoke("MT-09", MT09Input(candidate_answer="one"))
+        r2 = gw.invoke("MT-09", MT09Input(candidate_answer="two"))
+        t0 = time.monotonic()
+        r3 = gw.invoke("MT-09", MT09Input(candidate_answer="three"))
+        fast_elapsed = time.monotonic() - t0
+
+        assert r1.fallback_used is True
+        assert r2.fallback_used is True
+        assert r3.fallback_used is True
+        assert gw.active_hung_workers == 2
+        assert r3.error_reason is not None and "timed-out" in r3.error_reason.lower()
+        assert fast_elapsed < 0.03
+    finally:
+        release.set()
+        time.sleep(0.05)

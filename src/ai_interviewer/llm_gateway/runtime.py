@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import sys
+import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from typing import Literal
@@ -72,41 +73,80 @@ def get_gateway_logger() -> logging.Logger:
     return logger
 
 
+_STDOUT_REDIR_LOCK = threading.RLock()
+_FD_REDIR_DEPTH = 0
+_SAVED_STDOUT_FD: int | None = None
+_SAVED_TARGET_FD = -1
+
+
 @contextlib.contextmanager
 def redirect_stdout_to_stderr() -> Iterator[None]:
-    """Redirect both Python ``sys.stdout`` and OS fd 1 (if distinct) to ``stderr``.
+    """Thread-safe, refcounted redirect of ``sys.stdout`` and OS fd 1 to ``stderr``.
 
     Prevents native/C-level runtime initialization or debug output from
-    contaminating the harness JSON-lines ``stdout`` channel (CON-10).
+    contaminating the harness JSON-lines ``stdout`` channel (CON-10) even across
+    nested calls or timed-out daemon worker threads.
     """
-    saved_stdout_fd: int | None = None
-    stdout_fd = -1
-    try:
-        try:
-            stdout_fd = sys.stdout.fileno()
-            stderr_fd = sys.stderr.fileno()
-        except (AttributeError, io.UnsupportedOperation, ValueError):
+    global _FD_REDIR_DEPTH, _SAVED_STDOUT_FD, _SAVED_TARGET_FD
+    entered_fd = False
+    changed_py_stdout = False
+    prev_sys_stdout = sys.stdout
+    bound_stderr = sys.stderr
+
+    with _STDOUT_REDIR_LOCK:
+        prev_sys_stdout = sys.stdout
+        bound_stderr = sys.stderr
+        if _FD_REDIR_DEPTH > 0 and _SAVED_STDOUT_FD is not None:
+            _FD_REDIR_DEPTH += 1
+            entered_fd = True
+        else:
             stdout_fd = -1
             stderr_fd = -1
+            try:
+                stdout_fd = prev_sys_stdout.fileno()
+                stderr_fd = bound_stderr.fileno()
+            except (AttributeError, io.UnsupportedOperation, ValueError):
+                stdout_fd = -1
+                stderr_fd = -1
 
-        if stdout_fd >= 0 and stderr_fd >= 0 and stdout_fd != stderr_fd:
-            sys.stdout.flush()
-            sys.stderr.flush()
-            saved_stdout_fd = os.dup(stdout_fd)
-            os.dup2(stderr_fd, stdout_fd)
+            if stdout_fd >= 0 and stderr_fd >= 0 and stdout_fd != stderr_fd:
+                prev_sys_stdout.flush()
+                bound_stderr.flush()
+                _SAVED_TARGET_FD = stdout_fd
+                _SAVED_STDOUT_FD = os.dup(stdout_fd)
+                os.dup2(stderr_fd, stdout_fd)
+                _FD_REDIR_DEPTH = 1
+                entered_fd = True
 
-        with contextlib.redirect_stdout(sys.stderr):
-            yield
+        changed_py_stdout = prev_sys_stdout is not bound_stderr
+        if changed_py_stdout:
+            sys.stdout = bound_stderr  # type: ignore[assignment]
+
+    try:
+        yield
     finally:
-        if saved_stdout_fd is not None:
-            try:
-                sys.stdout.flush()
-            except Exception:
-                pass
-            try:
-                os.dup2(saved_stdout_fd, stdout_fd)
-            finally:
-                os.close(saved_stdout_fd)
+        with _STDOUT_REDIR_LOCK:
+            if changed_py_stdout and sys.stdout is bound_stderr:
+                sys.stdout = prev_sys_stdout
+            if entered_fd:
+                _FD_REDIR_DEPTH -= 1
+                if (
+                    _FD_REDIR_DEPTH == 0
+                    and _SAVED_STDOUT_FD is not None
+                    and _SAVED_TARGET_FD >= 0
+                ):
+                    saved_fd = _SAVED_STDOUT_FD
+                    target_fd = _SAVED_TARGET_FD
+                    _SAVED_STDOUT_FD = None
+                    _SAVED_TARGET_FD = -1
+                    try:
+                        sys.stderr.flush()
+                    except Exception:
+                        pass
+                    try:
+                        os.dup2(saved_fd, target_fd)
+                    finally:
+                        os.close(saved_fd)
 
 
 class GenerationConfig(_StrictModel):

@@ -58,11 +58,11 @@ def _dispatch_request(
     if not callable(target):
         raise AttributeError(f"Copilot has no callable method {method!r}")
 
-    with contextlib.redirect_stdout(err_stream):
-        if err_stream is sys.stderr:
-            with redirect_stdout_to_stderr():
-                result = target(**params)
-        else:
+    if err_stream is sys.stderr:
+        with redirect_stdout_to_stderr():
+            result = target(**params)
+    else:
+        with contextlib.redirect_stdout(err_stream):
             result = target(**params)
 
     normalized = {} if (method == "asked" and result is None) else result

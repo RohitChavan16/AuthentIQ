@@ -3,10 +3,15 @@
 # Python >= 3.10 required by pydantic==2.14.4 and pytest==9.2.0
 # (compatible with target Python 3.11 container and local Python 3.13.7).
 
-# Runtime dependencies (pydantic==2.14.4 and transitive packages)
+# Runtime dependencies (pydantic==2.14.4, tree-sitter==0.27.0, tree-sitter-language-pack==0.13.0 and transitive packages)
 annotated-types==0.8.0
 pydantic==2.14.4
 pydantic-core==2.50.5
+tree-sitter==0.27.0
+tree-sitter-c-sharp==0.24.0
+tree-sitter-embedded-template==0.25.0
+tree-sitter-language-pack==0.13.0
+tree-sitter-yaml==0.7.2
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 

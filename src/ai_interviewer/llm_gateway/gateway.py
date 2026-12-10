@@ -32,6 +32,7 @@ from ai_interviewer.models import NonEmptyText, _StrictModel
 from ai_interviewer.utils.hashing import canonical_json
 
 _MAX_CRASH_RETRIES = 1
+_MAX_HUNG_WORKERS = 2
 
 
 class _OutputValidationError(ValueError):
@@ -70,6 +71,8 @@ class LLMGateway:
         self._default_timeout_seconds = default_timeout_seconds
         self._cache: dict[str, GatewayResponse] = {}
         self._initialized = False
+        self._hung_lock = threading.Lock()
+        self._hung_workers = 0
         self._logger = get_gateway_logger()
 
     @property
@@ -131,13 +134,27 @@ class LLMGateway:
         }
         return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
+    @property
+    def active_hung_workers(self) -> int:
+        """Return count of timed-out daemon worker threads still executing."""
+        with self._hung_lock:
+            return self._hung_workers
+
     def _generate_with_timeout(
         self,
         prompt: BuiltPrompt,
         config: GenerationConfig,
     ) -> RawGeneration:
-        """Run runtime generation in a daemon thread with non-hanging timeout."""
+        """Run runtime generation in a daemon thread with bounded hung-thread protection."""
+        with self._hung_lock:
+            if self._hung_workers >= _MAX_HUNG_WORKERS:
+                raise RuntimeTimeoutError(
+                    f"Gateway skipped {prompt.task_id}: {self._hung_workers} timed-out "
+                    "worker thread(s) still running"
+                )
+
         result_box: dict[str, Any] = {}
+        state = {"timed_out": False, "finished": False}
 
         def _worker() -> None:
             try:
@@ -145,6 +162,11 @@ class LLMGateway:
                     result_box["raw"] = self._runtime.generate(prompt, config)
             except BaseException as exc:  # noqa: BLE001 - captured across worker thread
                 result_box["exc"] = exc
+            finally:
+                with self._hung_lock:
+                    state["finished"] = True
+                    if state["timed_out"]:
+                        self._hung_workers = max(0, self._hung_workers - 1)
 
         thread = threading.Thread(
             target=_worker,
@@ -154,6 +176,10 @@ class LLMGateway:
         thread.start()
         thread.join(timeout=config.timeout_seconds)
         if thread.is_alive():
+            with self._hung_lock:
+                if not state["finished"]:
+                    state["timed_out"] = True
+                    self._hung_workers += 1
             raise RuntimeTimeoutError(
                 f"Gateway call for {prompt.task_id} timed out after "
                 f"{config.timeout_seconds:.2f}s"

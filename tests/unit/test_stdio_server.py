@@ -181,3 +181,37 @@ def test_stdio_subprocess_interview_and_rank_eof_exit_under_10s(tmp_path: Path) 
         "candidate_01",
         "candidate_02",
     ]
+
+
+def test_stdio_subprocess_redirects_os_fd1_writes_to_stderr(tmp_path: Path) -> None:
+    """Native fd-1 writes inside copilot methods are redirected to stderr, never stdout."""
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = f"{SRC_DIR}{os.pathsep}{existing}" if existing else str(SRC_DIR)
+
+    params = _sample_start_params(tmp_path, mode="ai_only")
+    req = json.dumps({"method": "start", "params": params}).encode("utf-8") + b"\n"
+    code = (
+        "import os, sys\n"
+        "from ai_interviewer.copilot import AuthentIQCopilot\n"
+        "from ai_interviewer.harness_adapter.stdio_server import serve\n"
+        "class NativeLeakyCopilot(AuthentIQCopilot):\n"
+        "    def start(self, **kwargs):\n"
+        "        os.write(1, b'C_LEVEL_FD1_INSIDE_COPILOT\\n')\n"
+        "        return super().start(**kwargs)\n"
+        "sys.exit(serve(NativeLeakyCopilot()))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(REPO_ROOT),
+        env=env,
+        input=req,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0
+    assert b"C_LEVEL_FD1_INSIDE_COPILOT" not in proc.stdout
+    assert b"C_LEVEL_FD1_INSIDE_COPILOT" in proc.stderr
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1
+    assert "result" in json.loads(lines[0].decode("utf-8"))

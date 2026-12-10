@@ -19,7 +19,7 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 | D-005 | Conservative verdict policy (`Inconclusive` default) | Proposed |
 | D-006 | Ownership and understanding are separate evidence channels | Proposed |
 | D-007 | Never execute candidate code (use supplied `build_results` only) | Proposed |
-| D-008 | Repository understanding by tree-sitter index + lexical fallback, no vector DB | Proposed |
+| D-008 | Repository understanding by tree-sitter index + lexical fallback, no vector DB | **Approved** |
 | D-009 | Planning by coverage matrix and precomputed question pool | Proposed |
 | D-010 | Answer evaluation by expected-fact checklist | Proposed |
 | D-011 | Question counting and budget semantics | **Superseded / Resolved by Kit** (harness counts `turn` on `asked` up to 10; `ai_only` ends on `question: null`) |
@@ -31,6 +31,7 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 | D-017 | Manipulation neutrality (detect & isolate injection; evaluate technical content normally) | **Approved** (`OQ-17` resolved) |
 | D-018 | `skills.ownership.level` resolved directly by organiser contract (`1–4` or `null`) | **Approved / Resolved by Contract** |
 | D-019 | Rank using official evidence-based criteria (`job_description.path` + `reports`); no invented requirement tiers | **Approved** |
+| D-020 | H-01 project-to-repository matching, assignment, ambiguity & explicit URL policy | **Approved** (2026-12-09 for T-3.1) |
 | D-M1–D-M7 | Runtime, model family/size, quantisation, model count, output method, determinism config, submission form | **Open** (depends on `E-01`–`E-05`) |
 
 ---
@@ -107,15 +108,15 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 7. **Risk:** Stale or partial `run_output.txt` (handled by checking `run_exit_code` too).
 8. **Validation:** Code review confirming zero execution of candidate paths.
 
-### D-008 — Tree-sitter index + lexical fallback, no vector DB (Proposed)
-1. **Decision:** Parse committed `main` blobs with tree-sitter (definitions/references/imports) + lexical fallback; retrieve deterministically without embeddings/vector stores.
+### D-008 — Tree-sitter index + lexical fallback, no vector DB (Approved)
+1. **Decision:** Parse committed `main` blobs with tree-sitter (definitions/references/imports) + lexical fallback; retrieve deterministically without embeddings/vector stores. Tree-sitter provides syntactic structure, not complete semantic resolution. Syntactic call expressions must not be represented as fully resolved symbol relationships unless resolution is actually established. Lexical fallback results must remain distinguishable from parsed results.
 2. **Problem:** `PREP-1` repo comprehension within memory/VRAM and time limits.
 3. **Why suitable:** Deterministic, zero extra model VRAM, proven pattern (`aider` repo map).
 4. **Alternatives:** Local embedding model + vector DB, whole-repo prompting, CodeQL/SCIP.
 5. **Why rejected:** Extra VRAM/latency, context overflow, or build-execution requirement.
 6. **Trade-offs:** Lower semantic recall when terminology differs from code identifiers.
 7. **Risk:** Synonym mismatch between resume claims and code symbols (revisit only if `E-05`/`E-08` fail).
-8. **Validation:** Recall and latency across `candidate_01`–`06` (JS, Python, Java, C++).
+8. **Validation:** Recall and latency across `candidate_01`–`06` (JS, Python, Java, C++). *(Approved 2026-12-09 for T-2.3 implementation.)*
 
 ### D-009 — Coverage matrix and precomputed question pool (Proposed)
 1. **Decision:** Precompute anchored questions and checklists in `start()` across `(project, area, level)` and pick deterministically in `suggest()`.
@@ -213,6 +214,31 @@ Multi-agent orchestration, vector DB / RAG frameworks, microservices, IRT/DKT mo
 6. **Trade-offs:** All concrete requirements in `job_fit[]` are evaluated uniformly unless an explicit optional AuthentIQ enhancement is later documented and tested.
 7. **Risk:** None; stays 100% compliant with `rank_params.schema.json` and `ranking.schema.json`.
 8. **Validation:** `harness rank` on `candidate_01`–`06` using `ranking/job_description.md` and `validate_ranking`.
+
+### D-020 — H-01 project-to-repository matching, assignment, ambiguity & URL policy (Approved)
+1. **Decision:** Implement T-3.1 (`claims/matcher.py`) using a two-tier deterministic policy while keeping all numeric gates and `delta` explicitly provisional and keeping `H-01` marked **`calibrated=False`** and **`threshold="TBD"`** in `registry/heuristics.py` until `T-6.4`:
+   - **URL normalization & classification (Tier 1, hosting identity preserved):** Normalize `host/owner/repo` (lowercase host, strip `www.`, strip scheme, strip trailing `/` and `.git`; preserve host so `github.com/u/r != gitforge.example/u/r`). Classify each explicit project URL against `repos[].url`:
+     - *Exact normalized match:* Lock `(project, repo)` (`match_status="matched"`, `match_score=1.0`) iff no other resume project claims that exact normalized URL. If multiple resume projects claim the same normalized URL, mark all contending projects `match_status="ambiguous"` (`repo_name=None`, `build_status="unknown"`).
+     - *Valid unrelated URL* (clean `host/owner/repo` syntax matching no supplied `RepoInput.url`): Never fall back silently to an unrelated supplied repository; mark `unmatched` (`repo_name=None`, `build_status="unknown"`), without Tier 2 fallback.
+     - *Broken/malformed URL* (fails `host/owner/repo` structural parsing) or *missing URL*: Eligible for Tier 2 structural matching.
+   - **Hierarchical structural scoring (Tier 2, unlinked projects & unassigned repos):**
+     - `name_sim`: compound/camelCase-aware token Jaccard (`1.0` on exact joined alphanumeric slug match, e.g., `SprintBoard` ↔ `sprint-board`).
+     - `readme_sim`: `0.5 * Jaccard + 0.5 * project_token_containment` against meaningful `main:README*` title information only (read read-only via `git_inspector.read_main_blob`, never using arbitrary README body text). Ignore badges/image links, HTML/comment boilerplate, generic boilerplate headings (e.g., `Introduction`, `Overview`, `README`, `Setup`, `Course Project`), and suspicious/prompt-injected lines (`detect_injection_signals`). README similarity is strictly an identity signal, never proof of ownership or implementation.
+     - `title_anchor = max(name_sim, readme_sim)` so renamed repositories with matching README titles are not penalized by 50%.
+     - `tech_sim`: overlap over project-specific (non-generic) technology, import, and symbol tokens only; never sufficient alone without `title_anchor`.
+     - **Identity vs. claim-verification separation:** Do **not** reject a strong identity match solely because claimed programming languages conflict with `Repository.languages` (`P18`). Preserve `language_mismatch` as a non-blocking diagnostic in `match_reasons` for T-3.2 while letting `tech_sim` disambiguate multi-repo candidates.
+     - **Provisional edge eligibility (uncalibrated):** `title_anchor >= 0.50` and `score = 0.80 * title_anchor + 0.20 * tech_sim >= 0.45`.
+   - **Exact 1-to-1 bipartite assignment, global ambiguity & tie-breaking:**
+     - Solve exact maximum-weight bipartite matching over eligible Tier 2 `(project, repo)` edges (maximizing `(total_weight, matched_count)`).
+     - Check symmetric per-project assignment stability: for each matched project `p -> r`, compute `gap = W* - max_{M: M(p) != r} W(M)`; for each unmatched project `p` with `>= 1` eligible edge, compute `gap = W* - max_{M: p matched} W(M)`. If `gap <= delta` (with provisional uncalibrated `delta = 0.05`), mark `p` **`ambiguous`** (`repo_name=None`, `build_status="unknown"`).
+     - Break remaining exact ties deterministically by lexicographically smallest sorted tuple of `(repo_name, project_id)` pairs so outputs are independent of `repos[]` input order.
+2. **Problem:** `H-01` in `08` §5 specifies signals and `TBD` threshold but lacked a scoring formula, URL edge-case rules, 1-to-1 assignment strategy, ambiguity definition, and tie-breaking policy.
+3. **Why suitable:** URL-first locking preserves exact links; `max(name_sim, readme_sim)` handles renamed repos and subtitled READMEs; separating language mismatch from identity preserves `P18` contradiction evidence for T-3.2; exact bipartite matching + symmetric assignment stability avoids greedy order dependence and isolates ambiguity cleanly.
+4. **Alternatives:** (a) Additive `0.50*name + 0.30*readme + 0.20*tech` (rejected: penalizes renamed repos by 50%, causing `SYN-03` false negative `0.4333`); (b) greedy assignment or local `top1 - top2` margin (rejected: order-dependent and misflags globally forced matches); (c) hard rejection on language mismatch (rejected: drops `P18` contradictions).
+5. **Why rejected:** Alternatives fail documented edge cases (`P18`, renamed repos, competing projects) observed during pre-T-3.1 calibration experiments (`L-0013`).
+6. **Trade-offs:** All `candidate_01`–`06` repos match on URL, name, and README simultaneously (`0.0424` vs `0.8178` unlinked gap), so numeric parameters (`0.50`, `0.45`, `0.05`) remain uncalibrated until `T-6.4`. **Known limitation:** generic short project titles that are strict subsets of a repository's README heading (e.g., `"Backend Service"` vs `"# Backend Service - Notes API"`) yield high containment (`1.0`, blended `0.75`) and can still trigger lexical matches unless disambiguated by a competing repository or richer project titles.
+7. **Risk:** Uncalibrated `delta = 0.05` could mark a genuinely distinct pair ambiguous if an unrelated weaker edge falls within `0.05` of `W*`, or fail to flag an ambiguous pair separated by `0.06`.
+8. **Validation:** Pre-T-3.1 calibration experiments (`L-0013`: 153 unlinked pairs, 100% separation on real+hard-negative suite), followed by T-3.1 unit tests (`test_claims_match.py`) and `T-6.4` synthetic dev calibration. *(Approved 2026-12-09 for T-3.1 implementation.)*
 
 ---
 
