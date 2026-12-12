@@ -886,3 +886,301 @@ Verification Run Record (After Final Code Edit):
 Cases run / passed / failed (Windows Python 3.13.7): 177 / 177 / 0
 Note: Docker Python 3.11 not executed (host Docker Desktop daemon offline); real GGUF quality evaluation pending T-0.5 / T-7.x.
 ```
+
+
+---
+
+### Entry L-0018 — T-3.3 Job Requirement Extraction & Project Relevance Ranking
+
+```text
+Date: 2026-12-11
+Task ID (15 / 16): T-3.3
+Status: Windows Python 3.13.7 Verified (13/13 focused, 190/190 full); Docker Python 3.11 Unavailable (Daemon Stopped); Real GGUF Runtime Pending T-0.5
+Scope Touched:
+- Created: `src/ai_interviewer/job/extractor.py`, `src/ai_interviewer/job/relevance.py`, `tests/unit/test_job.py`
+- Updated: `src/ai_interviewer/job/__init__.py`, `docs/16_IMPLEMENTATION_TASK_REGISTER.md`, `docs/engineering_log.md`
+- Untouched Verified: `starter-kit/`, `src/ai_interviewer/models.py`, `src/ai_interviewer/llm_gateway/tasks.py`, `RESEARCH.md`, `SOLUTION.md`
+
+Design & Policy Notes:
+1. Requirement Extraction (`job/extractor.py`):
+   - Extracts concrete, tier-free `JobRequirement` records (`D-019`) via `MT-04` (`MT04Input`/`MT04Output`) with starter-kit `requirement_lines` section-aware fallback (`copilot.py` parity).
+   - Grounds every `jd_quote` strictly against original JD text via `normalize()` / `validate_anchor(JobDescriptionAnchor(...), validation_context, in_brief=True)`.
+   - Rejects ungrounded/paraphrased model quotes, ungrounded model skill tags, company/benefit metadata outside `Requirements` (when `Requirements` heading exists), pure soft/vague bullets (`skipped_unassessable_quotes`), and prompt-injection directives (`detect_injection_signals`, `D-017`). Deduplicates deterministically with `req_<content_hash_id>` IDs.
+2. Relevance Scoring & Ranking (`job/relevance.py`):
+   - Proposed uncalibrated T-3.3 implementation policy: equal-weight requirement coverage `score = round(sum(coverage_r) / len(requirements), 6)` across concrete assessable JD requirements (zero requirement tiers per `D-019`, zero arbitrary category weights).
+   - Collects verified facts strictly from `ValidationContext`-validated `CodeAnchor` (`DecisionCandidate`s, `CodeSymbol`s, non-prose files/manifests/languages on `main`), positive `BuildFacts`/`BuildAnchor`, `GitFacts`/`CommitAnchor` (for version-control/git requirements only), and optional T-3.2 supporting code/build `EvidenceItem`s. Never counts README prose, unverified resume claims, candidate attributes, repo names alone, or `language_mismatch` diagnostics; absent facts score `0.0` (never negative).
+   - `rank_projects_by_relevance` orders all projects deterministically (`-relevance_score`, `-matched_requirement_count`, `-unique_anchor_count`, `-verified_fact_count`, `match_status`, `project_id`, `project_name`), invariant to reversed project/profile order.
+   - `prepare_projects_with_jd_relevance` enforces `PREP-4`: orders all projects first and runs `verify_all_projects_claims` across every single project (including lower-ranked, zero-match, and unmatched projects).
+
+Verification Run Record (After Final Code Edit):
+1. .\.venv\Scripts\python.exe -m pytest tests/unit/test_job.py -v  (exit 0 -> 13 passed in 73.53s, Windows Python 3.13.7)
+2. .\.venv\Scripts\python.exe -m pytest -v  (exit 0 -> 190 passed in 539.79s, Windows Python 3.13.7; note an earlier run hit host suspend `TimeoutExpired` `-2779s`, after which the clean uninterrupted run passed 190/190)
+3. docker info --format '{{.ServerVersion}}'  (exit 1 -> Docker Desktop Linux engine daemon offline on host; Docker Python 3.11 run not executed)
+4. git diff --stat -- starter-kit/ src/ai_interviewer/models.py src/ai_interviewer/llm_gateway/tasks.py RESEARCH.md SOLUTION.md  (exit 0 -> empty diff)
+Cases run / passed / failed (Windows Python 3.13.7): 190 / 190 / 0
+Note: Real local GGUF model semantic extraction quality is pending `T-0.5` / `T-7.x` (mock & scripted responders only).
+```
+
+
+---
+
+### Entry L-0019 — T-3.3 Focused Post-Implementation Review Fixes
+
+```text
+Date: 2026-12-11
+Task ID (15 / 16): T-3.3 (Focused Post-Implementation Review)
+Status: Windows Python 3.13.7 Verified (16/16 focused, 193/193 full); Docker Python 3.11 Unavailable (Daemon Offline); Real GGUF Runtime Pending T-0.5
+
+Findings & Corrections Applied (`src/ai_interviewer/job/relevance.py` & `tests/unit/test_job.py`):
+1. Fail-closed anchor validation when `validation_context=None` (`_anchor_valid`, `collect_verified_project_facts`, `rank_projects_by_relevance`):
+   - Previously, `_anchor_valid(anchor, None)` returned `True` for `BuildAnchor` and `CommitAnchor` and checked only path/line syntax for `CodeAnchor`, allowing unvalidated anchors and `DecisionCandidate(verified=True)` to enter relevance when `validation_context` was omitted.
+   - Corrected `_anchor_valid` and `collect_verified_project_facts` to fail closed (`False` / `(), False, False, "missing_validation_context"`) whenever `validation_context is None`.
+2. Removed unapproved evidence-volume tie-breaking (`rank_projects_by_relevance`):
+   - Removed `-unique_anchor_count` and `-verified_fact_count` from the sort key so larger symbol/file volumes cannot move a tied project ahead of a concise one when `relevance_score` and `matched_requirement_count` are equal. Replaced with neutral deterministic tie-breaking: `(-relevance_score, -matched_requirement_count, 0 if match_status == "matched" else 1, project_id, project_name)`.
+3. Verified T-3.2 integration contract & added 3 focused tests:
+   - `test_validation_context_none_fails_closed_for_unvalidated_anchors`
+   - `test_equal_relevance_tie_breaking_ignores_evidence_volume`
+   - `test_t32_integration_contract_preserves_matched_ambiguous_and_unmatched_provenance`
+
+Verification Run Record (After Final Code Edit):
+1. .\.venv\Scripts\python.exe -m pytest tests/unit/test_job.py -v  (exit 0 -> 16 passed in 130.12s, Windows Python 3.13.7)
+2. .\.venv\Scripts\python.exe -m pytest -v  (exit 0 -> 193 passed in 574.66s, Windows Python 3.13.7)
+3. git diff --stat -- starter-kit/ src/ai_interviewer/models.py src/ai_interviewer/llm_gateway/tasks.py RESEARCH.md SOLUTION.md  (exit 0 -> empty diff)
+Cases run / passed / failed (Windows Python 3.13.7): 193 / 193 / 0
+Note: Docker Python 3.11 not executed (host Docker daemon unavailable); real GGUF runtime testing pending T-0.5.
+```
+
+
+---
+
+### Entry L-0020 — T-3.4 Brief Renderer & `start()` Pipeline Integration
+
+```text
+Date: 2026-12-11
+Task ID (15 / 16): T-3.4
+Status: Windows Python 3.13.7 & Starter-Kit Harness Verified (10/10 focused, 203/203 full, 6-candidate copilot + candidate_01 ai_only stdio + candidate_04 repro exit 0); Docker Python 3.11 Unavailable (Daemon Offline); Real GGUF Runtime Pending T-0.5
+
+Implementation Scope & Architecture Followed:
+- `src/ai_interviewer/report_rank/brief_renderer.py` & `src/ai_interviewer/report_rank/__init__.py`:
+  * Added deterministic D-012 Brief renderer `render_brief(...) -> BriefRenderResult`, producing validated external `Brief` (`summary`, ordered `projects[]`, 4-area `plan[]`) strictly from validated `EvidenceLedger` / `ValidationContext` items and deterministic templates.
+  * Enforces strict project uniqueness (`name` & `repo | null`), preserves Phase 2/T-3.3 `relevance` order (`ranking.ordered_projects`), preserves actual `build_status` (setting `unknown` when `repo: null` or unavailable), keeps claim states distinct (`verified`, `contradicted`, `unverifiable`), and requires >=1 validated repository anchor (`code|commit|build`) belonging to the project's matched `repo` (`AnswerAnchor` forbidden in Brief via `in_brief=True`). Caller-labeled verified/contradicted claims without valid repo evidence degrade safely to `unverifiable` with rejected IDs recorded.
+  * Renders statement facts (`commit`, `code` top symbol/decision, `build` outcome) pre-validated via `validate_evidence_item(..., in_brief=True)` before `ledger.append` to avoid stderr noise on clean runs.
+  * Renders 4-area `plan[]` (`ownership`, `understanding`, `design_reasoning`, `job_fit`) referencing verified commit counts, top non-prose file paths, verified decision kinds, and D-019 flat JD requirements.
+- `src/ai_interviewer/copilot.py`:
+  * Wired full 7-stage `AuthentIQCopilot.start()` pipeline (`ingest_inputs` + `inspect_build_results` -> `profile_repository` -> `extract_and_match_projects` -> `verify_all_projects_claims` across ALL matched projects per PREP-4 -> `extract_jd_requirements` -> `rank_projects_by_relevance` -> `render_brief` -> `PreparationSessionState`) with zero-arg constructor preserved (`AuthentIQCopilot(*, soft_deadline_seconds=240.0, clock=None, runtime=None)`), public `preparation_state` property, and full `self._adapter` synchronization (`suggest`/`asked`/`record`/`notes`/`report`/`rank`).
+  * Implemented injectable `240.0 s` soft preparation deadline guard (`DEFAULT_SOFT_PREPARATION_DEADLINE_SECONDS = 240.0`), skipping remaining optional enrichment/model calls at stage boundaries, substituting `_make_shallow_profile` when needed, keeping remaining unverified claims `unverifiable`, and rendering a schema-valid Brief with an explicit deadline caveat in `summary` without hard-killing downstream work.
+- `tests/unit/test_brief.py` (10 tests covering all 19 edge cases + `starter-kit/harness/validate.py` parity on real `candidate_04` P08 and `candidate_06` P18).
+
+Verification Run Record (After Final Code Edit):
+1. .\.venv\Scripts\python.exe -m pytest tests/unit/test_brief.py tests/unit/test_adapter_schemas.py tests/unit/test_stdio_server.py -v  (focused run of test_brief.py: 10 passed in 87.27s; earlier run of adapter+stdio: 14 passed)
+2. Starter-kit harness verification on Windows Python 3.13.7 (`python -B -m harness run` + `harness check --run` under MockLLMRuntime):
+   - candidate_01..06 (`--class src\ai_interviewer\copilot.py:AuthentIQCopilot --mode copilot`):
+     * candidate_01: run_rc=0 check_rc=0 elapsed=38.06s
+     * candidate_02: run_rc=0 check_rc=0 elapsed=30.59s
+     * candidate_03: run_rc=0 check_rc=0 elapsed=28.72s
+     * candidate_04: run_rc=0 check_rc=0 elapsed=22.23s
+     * candidate_05: run_rc=0 check_rc=0 elapsed=25.29s
+     * candidate_06: run_rc=0 check_rc=0 elapsed=27.65s
+   - candidate_01 (`--cmd .../python.exe -B -m ai_interviewer.harness_adapter.stdio_server --mode ai_only --script demo_script.json`): run_rc=0 check_rc=0 elapsed=37.43s
+   - candidate_04 (`harness repro --mode copilot`): exit 0 (`identical: true`)
+3. .\.venv\Scripts\python.exe -m pytest -v  (exit 0 -> 203 passed in 732.66s / 12m12s, Windows Python 3.13.7)
+4. docker ps  (exit 1 -> Docker Desktop Linux engine daemon offline on host; Python 3.11 Docker suite not executed)
+5. git diff --stat -- starter-kit/ src/ai_interviewer/models.py src/ai_interviewer/llm_gateway/tasks.py RESEARCH.md SOLUTION.md  (exit 0 -> empty diff)
+Cases run / passed / failed (Windows Python 3.13.7): 203 / 203 / 0
+Note: All LLM gateway checks used deterministic `MockLLMRuntime` / scripted responders; real local GGUF inference behavior and quality remain pending `T-0.5` / `T-7.x`, and Phase 4 adaptive question generation (`suggest`/`asked`/`record`) remains stubbed pending `T-4.x`.
+```
+
+
+---
+
+### Entry L-0021 — T-4.1 Planner Question Pool & Coverage Matrix
+
+```text
+Date: 2026-12-12
+Task ID (15 / 16): T-4.1
+Status: Verified on Windows Python 3.13.7 & Python 3.11.18 Docker (9/9 focused, 212/212 full suite, 6-sample pool inspection, Docker harness run/check/repro exit 0); Real GGUF Runtime Pending T-0.5; T-4.2 suggest() Selection Pending
+Note on Decision Status: D-009 remains `Proposed` in `docs/07_DECISION_RECORDS.md` (implemented as baseline per `15` §0.2 without altering approval status). Option A Counterfactual Challenge remains `Deferred` (`10_DIFFERENTIATING_FEATURE.md`).
+
+Files Created:
+- src/ai_interviewer/planner/templates.py
+- src/ai_interviewer/planner/pool_builder.py
+- tests/unit/test_planner.py
+
+Files Modified:
+- src/ai_interviewer/planner/__init__.py
+- src/ai_interviewer/copilot.py (added trailing `question_pool: QuestionPoolResult | None = None` to `PreparationSessionState` and wired Stage 7 `build_question_pool()` in `start()`; `suggest()` left unchanged for T-4.2)
+- docs/06_DATA_MODELS_AND_HARNESS_CONTRACTS.md (§4.2 T-4.1 planner interface note)
+- docs/16_IMPLEMENTATION_TASK_REGISTER.md (updated T-4.1 status)
+- docs/engineering_log.md (Entry L-0021)
+
+Untouched Verified:
+- starter-kit/, src/ai_interviewer/models.py, docs/07_DECISION_RECORDS.md, RESEARCH.md, SOLUTION.md (empty git diff)
+
+Implementation Summary:
+1. QT-1..QT-10 Templates & Slot Safety (`planner/templates.py`):
+   - Implemented exact `docs/06` §6 specifications for `QT-1`..`QT-10` (`TEMPLATE_SPECS`, `render_qt1`..`render_qt10`).
+   - Enforced single-line output (`ensure_single_line`) and strict slot validation: `validate_symbol_slot`, `validate_path_slot` (rejects traversal and prose files like README/markdown), `validate_short_hash_slot` (7-10 lowercase hex chars), `validate_skill_token_slot` (`ALLOWED_SKILL_TOKENS` whitelist), `validate_controlled_phrase` (controlled enums for `purpose_kind`, `pattern_or_tech`, `constraint_change`, `edge_kind`, `assertion_kind`, `anchor_fact_kind`), and `sanitize_project_slot` (injection check + safe fallback).
+   - Zero raw README, code comment, commit message, resume prose, or LLM prose enters `text`, `reason`, or `expected_facts[].text`.
+2. Coverage Matrix & Pool Builder (`planner/pool_builder.py`):
+   - Builds deterministic `(project_id, area, level)` `CoverageMatrix` across all 4 `ASSESSMENT_AREAS` (`ownership`, `understanding`, `design_reasoning`, `job_fit`) and 4 `ASSESSMENT_LEVELS` (`1..4`).
+   - Validates every anchor via `validate_anchor(..., in_brief=True)` (failing closed when `ValidationContext` is absent).
+   - Option B Ownership (`QT-5`, `QT-6`): `QT-5` requires `git.available`, `commit_count >= 2`, non-prose file touched across `>= 2` commits on `main`, and validated non-bulk-preferred `CommitAnchor` + `CodeAnchor`; cleanly skipped on missing history, single-commit history (`candidate_05/sprint-board`), or disjoint commits. `QT-6` uses earliest validated `CommitAnchor` on `main`. Never infers ownership from commit author metadata or commit counts.
+   - Zero-repo / unmatched / ambiguous edge cases: preserves `repo_name=None` and `match_status`, keeps repo-dependent cells `assessable=False`, and emits only validated `ResumeAnchor` (`QT-7`) / `JobDescriptionAnchor` (`QT-8`, when 0 repos matched) fallback questions without fabricating code anchors.
+   - Budget & determinism: `_allocate_budgeted_pool` caps primary pool at `MAX_INTERVIEW_TURNS = 10` in documented `05` §8 need order while preserving 4-area/4-level coverage on the top project and multi-project breadth; precomputes code-anchored `QT-9` `standby_probes` separately; deduplicates by `pq_id` and expected-fact anchor signature; ignores symbol/file volume.
+```
+
+#### 6-Sample Pool Inspection (`L-0021`, Windows Python 3.13.7, MockLLMRuntime)
+
+| Candidate | `start()` (s) | Pool Build (s) | Per-Project Pool (s) | Considered / Retained / Skipped | Standby `QT-9` Probes | Invalid Anchors | Templates Retained |
+|---|---:|---:|---|---:|---:|---:|---|
+| `candidate_01` | 26.40 | 0.5766 | `aeb2d262a021`: 0.2683, `a8e6a4b0b788`: 0.2746 | 24 / 10 / 14 | 10 | 0 | `QT-1, QT-2, QT-5, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+| `candidate_02` | 17.82 | 1.0993 | `4f5de6ea7ccb`: 0.5725, `b13fad812ca8`: 0.3771 | 24 / 10 / 14 | 10 | 0 | `QT-1, QT-2, QT-5, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+| `candidate_03` | 34.34 | 0.9147 | `cb5a51cace81`: 0.3950, `2daad8cf57f6`: 0.4142 | 24 / 10 / 14 | 10 | 0 | `QT-1, QT-2, QT-5, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+| `candidate_04` | 15.28 | 0.8530 | `59720dcfcfae`: 0.4842, `ed83e07ebba2`: 0.3386 | 24 / 10 / 14 | 10 | 0 | `QT-1, QT-2, QT-5, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+| `candidate_05` | 18.89 | 0.4497 | `21c2867381ca`: 0.0141, `53a2708e41e4`: 0.3948 | 23 / 10 / 14 | 10 | 0 | `QT-1, QT-2, QT-6, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+| `candidate_06` | 19.17 | 0.8022 | `059f64741b75`: 0.3709, `5a30969f3d53`: 0.3997 | 23 / 10 / 13 | 10 | 0 | `QT-1, QT-2, QT-5, QT-3, QT-8, QT-4, QT-1, QT-5, QT-7, QT-7` |
+
+#### Verification Run Record (`L-0021`)
+
+```text
+Run ID: T-4.1-WIN-01 & T-4.1-DOCKER-PY311-01
+Environments:
+- Windows Host: Python 3.13.7 (.venv), pydantic==2.14.4, pytest==9.2.0, git 2.47.1.windows.1 (MockLLMRuntime)
+- Docker Linux: python:3.11-slim (Python 3.11.18, /workspace:ro, git installed, MockLLMRuntime)
+Commands executed after final code edit:
+1. .\.venv\Scripts\python.exe -m pytest tests/unit/test_planner.py -v  (exit 0 -> 9 passed in 82.39s, Windows)
+2. .\.venv\Scripts\python.exe "...\scratch\inspect_t41_samples.py"  (exit 0 -> 6/6 sample candidates grounded with 0 invalid anchors)
+3. .\.venv\Scripts\python.exe -m pytest -v  (exit 0 -> 212 passed in 646.24s, Windows)
+4. docker run --rm -v "e:\AIML_Projects\AuthentIQ:/workspace:ro" ... python -B -m pytest tests/unit/test_planner.py tests/unit/test_brief.py -v + harness run (candidate_01) + harness check + harness repro (candidate_06)  (exit 0 -> 19 passed in 15.94s; harness run/check/repro exit 0, identical: True)
+5. docker run --rm -v "e:\AIML_Projects\AuthentIQ:/workspace:ro" ... python -B -m pytest -v  (exit 0 -> 212 passed in 63.15s, Python 3.11.18)
+6. git diff --stat -- starter-kit/ src/ai_interviewer/models.py docs/07_DECISION_RECORDS.md RESEARCH.md SOLUTION.md  (exit 0 -> empty diff)
+Cases run / passed / failed: 212 / 212 / 0 (both Windows Python 3.13.7 and Docker Python 3.11.18)
+Note: Real GGUF inference quality & latency remain pending T-0.5 / T-7.x; T-4.2 suggest() selection, T-4.3 asked(), and T-4.4 record() remain stubbed pending subsequent Phase 4 tasks.
+```
+
+---
+
+### Entry L-0022 — T-4.1 Final Targeted Corrections & Contract Reconciliation
+
+- **Date:** 2026-12-12
+- **Phase / Task:** Phase 4 (`M3`) / **T-4.1 Final Targeted Corrections**
+- **Decision IDs Referenced:** `D-009` (remains `Proposed` — unchanged without explicit user approval), `D-017`, `D-020`, `V-12`
+- **Summary of Changes:**
+  - `src/ai_interviewer/planner/templates.py`:
+    - Removed `allow_resume_only_fallback` from `render_qt7` (now strictly requires `ResumeAnchor` + `CodeAnchor`).
+    - Added separate `render_qt7_resume_fallback` (`ResumeAnchor`-only fallback template that tags `"grounding:resume_only_fallback"` in `targets`).
+    - Removed `allow_jd_only_fallback` and JD-only rendering from `render_qt8` (now strictly requires `JobDescriptionAnchor` + `CodeAnchor`).
+  - `src/ai_interviewer/planner/__init__.py`:
+    - Exported `render_qt7_resume_fallback` alongside `render_qt1`–`render_qt10`.
+  - `src/ai_interviewer/planner/pool_builder.py`:
+    - Added explicit `GroundingMode = Literal["repo_grounded", "resume_only_fallback", "ineligible"]` and `QuestionGroundingMode = Literal["repo_grounded", "resume_only_fallback"]`.
+    - Updated `CoverageCell` (`grounding_mode`, `fallback_pq_ids`, with `assessable=True` iff `grounding_mode == "repo_grounded"`), `CoverageMatrix.assessable_cells()` (filters to `cell.assessable and cell.grounding_mode == "repo_grounded"`), `CoverageMatrix.fallback_cells()`, and `QuestionPoolResult` (`grounding_modes_by_pq_id`, `fallback_pq_ids`, `is_repo_grounded()`).
+    - Gated `QT-7` resume-only fallback strictly on `zero_matched_repos == True` (never emitted for unmatched or ambiguous projects when another project matched).
+    - Removed JD-only `QT-8` fallback generation completely.
+    - Removed arbitrary `files[0]` / `symbols[0]` fallback from `_find_matching_code_anchor_for_token`; now returns `None` when no path, symbol, decision component, or language matches the token and skips the unsupported question cleanly (`no_matching_code_evidence_for_token`).
+  - `docs/06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`:
+    - Reconciled §4.2 and §6 to document `GroundingMode`, strict `QT-7`/`QT-8` anchor requirements, strict zero-repo gating for `render_qt7_resume_fallback`, and non-assessability/non-ownership guarantees for `resume_only_fallback`.
+  - `tests/unit/test_planner.py`:
+    - Added/updated regression tests covering: `render_qt7`/`render_qt8` strict anchor enforcement (`TypeError` on removed kwargs, `ValueError` without `CodeAnchor`), `render_qt7_resume_fallback` tagging, zero-repo `assessable=False` + `grounding_mode="resume_only_fallback"`, matched + unmatched/ambiguous project emitting zero fallback questions (`test_matched_plus_unmatched_or_ambiguous_emits_no_fallback_questions`), and strict rejection of `files[0]` fallback (`test_no_arbitrary_files0_fallback_when_token_unmatched_in_repo`).
+- **Verification Results:**
+  - Protected files untouched (`git diff --stat -- starter-kit/ src/ai_interviewer/models.py docs/07_DECISION_RECORDS.md RESEARCH.md SOLUTION.md` returned empty).
+  - Focused tests (`.\.venv\Scripts\python.exe -m pytest tests/unit/test_planner.py -v`, Windows Python 3.13.7): `11 passed in 87.07s`.
+  - 6-sample pool grounding inspection (`audit_t41_questions.py`, Windows `.venv`, `MockLLMRuntime` in `start()`): exit `0`, verified exact token-matched `CodeAnchor` routing (`candidate_01` `etl` -> `selfchat/export.py`, `canvas` -> `src/render.js`; `candidate_02` `rest` -> `src/campuseats/http/ApiServer.java`, `csv` skipped and replaced by `java` -> `src/splitkar/Expense.java`; `candidate_03` `rest`/`http.server` -> `parceltrack/server.py`, `argparse` -> `roomsplit/cli.py`; `candidate_04` `testing` -> `tests/test_api.py`, `docker` -> `Dockerfile`; `candidate_05` `SprintBoard` `QT-6`; `candidate_06` `pagesim`/`emberkv` C++ anchors).
+  - Full regression suite on Windows Python 3.13.7 (`.\.venv\Scripts\python.exe -m pytest -v`): `214 passed in 729.98s (0:12:09)`.
+  - Full regression suite + starter-kit harness in Docker `python:3.11-slim` (`Python 3.11.18`):
+    - `python -B -m pytest -o cache_dir=/tmp/pytest_cache -v`: `214 passed in 121.63s (0:02:01)`.
+    - `python -B -m harness run` + `check` (`candidate_01`, `copilot`): exit `0`, `No problems found in the replies.` (1 expected stub warning `suggest#1: script ended early at turn 1: no suggestion` while T-4.2 `suggest()` is pending).
+    - `python -B -m harness repro` (`candidate_06`, `copilot`): exit `0`, `The brief, suggestions, feedback, notes and report of the two runs are identical.`
+- **Open Limitations / Next Gates:**
+  - `D-009` remains `Proposed` in `docs/07_DECISION_RECORDS.md` pending explicit user/reviewer sign-off.
+  - Real GGUF runtime inference remains pending `T-0.5`; `start()` currently uses `MockLLMRuntime` in tests/harness runs.
+  - `T-4.2` (`suggest()`), `T-4.3` (`asked()`), and `T-4.4` (`record()`) remain pending and were not started.
+
+---
+
+### Entry L-0023 — T-4.1 Final Freeze Audit & Docker Python 3.11 Benchmark
+
+- **Date:** 2026-12-12
+- **Phase / Task:** Phase 4 (`M3`) / **T-4.1 Final Freeze Audit**
+- **Decision IDs Referenced:** `D-009` (remains `Proposed`), `D-017`, `D-020`, `V-12`
+- **Audit Scope & Minimal Correction:**
+  1. **Grounding metadata lifecycle trace:** Traced `grounding_modes_by_pq_id`, `fallback_pq_ids`, `is_repo_grounded()`, `CoverageCell.grounding_mode`/`assessable`/`fallback_pq_ids` (`pool_builder.py`), and `PreparationSessionState.question_pool` (`copilot.py`), plus defense-in-depth tags on `PlannedQuestion` (`"grounding:resume_only_fallback"` in `targets` + strictly `ResumeAnchor`-only `anchors` via `render_qt7_resume_fallback`). Noted that `AuthentIQCopilot` retains `_preparation.question_pool` in-process across turns, whereas `AuthentIQAdapter` (`harness_adapter/adapter.py`) does not yet hold `_preparation` (planned for `T-4.2`–`T-4.4` wiring) and `QuestionPoolResult` has no JSON serializer yet (using `frozenset[str]`).
+  2. **Question replacement audit (`candidate_02`):** Confirmed `"csv"` had no matching path/symbol/decision/language in `splitkar` (`build.sh`, `Expense.java`, `ExpenseReader.java`, `Ledger.java`, `Main.java`, `Settlement.java`, `LedgerTest.java`) and was discarded; `"java"` (`pq_b07b3df4cdca`, `QT-7`) came independently from `Splitkar`'s extracted resume technology `"java"` (from `Splitkar - trip expense splitter (Java, command line)`) matched to `languages["java"]` -> `src/splitkar/Expense.java`. Audit also uncovered a false-positive match where `_TOKEN_PATH_AND_SYMBOL_INDICATORS["rest"]` (`"handler"`) matched `DecisionCandidate(..., identifier_desc="core_handler", path="build.sh")` in `splitkar` (`pq_092cad1865f2`, though excluded by budget).
+  3. **Minimal correction applied:**
+     - `src/ai_interviewer/planner/pool_builder.py`: Removed generic `"handler"` from `_TOKEN_PATH_AND_SYMBOL_INDICATORS["http"]`, `["http.server"]`, and `["rest"]`, and updated decision-text matching to exact `_TOKEN_RE` token membership so synthetic `core_handler` labels never match HTTP/REST tokens.
+     - `tests/unit/test_planner.py`: Added `test_candidate_02_discards_csv_selects_java_and_blocks_core_handler_rest_false_positive` confirming `"csv"` never enters `all_candidates`, `"java"` anchors `.java`, `"rest"` never anchors `build.sh`, and removing matching tokens emits zero `QT-7` questions.
+- **Docker `python:3.11-slim` (`Python 3.11.18`) `start()` Latency Benchmark (all 6 starter-kit candidates, `MockLLMRuntime`, official limit `600 s`):**
+  - `candidate_01`: `start() = 1.0574 s` | `pool = 0.050621 s` | `retained = 10` | `skipped = 11` | `considered = 20` | `deadline_exceeded = False` | `degraded = False`
+  - `candidate_02`: `start() = 1.1657 s` | `pool = 0.073756 s` | `retained = 10` | `skipped = 12` | `considered = 22` | `deadline_exceeded = False` | `degraded = False`
+  - `candidate_03`: `start() = 1.0573 s` | `pool = 0.105239 s` | `retained = 10` | `skipped = 13` | `considered = 23` | `deadline_exceeded = False` | `degraded = False`
+  - `candidate_04`: `start() = 0.7097 s` | `pool = 0.043913 s` | `retained = 10` | `skipped = 14` | `considered = 24` | `deadline_exceeded = False` | `degraded = False`
+  - `candidate_05`: `start() = 0.7790 s` | `pool = 0.031681 s` | `retained = 10` | `skipped = 14` | `considered = 23` | `deadline_exceeded = False` | `degraded = False`
+  - `candidate_06`: `start() = 0.8523 s` | `pool = 0.042399 s` | `retained = 10` | `skipped = 13` | `considered = 23` | `deadline_exceeded = False` | `degraded = False`
+- **Verification Results:**
+  - Protected files untouched (`git diff --stat -- starter-kit/ src/ai_interviewer/models.py docs/07_DECISION_RECORDS.md RESEARCH.md SOLUTION.md` returned empty).
+  - Focused planner tests (`.\.venv\Scripts\python.exe -m pytest tests/unit/test_planner.py -v`, Windows Python 3.13.7): `12 passed in 107.35s`.
+  - Docker `python:3.11-slim` (`Python 3.11.18`) full regression suite (`python -B -m pytest -o cache_dir=/tmp/pytest_cache -v`): `215 passed in 96.87s (0:01:36)`.
+- **Verdict:** **PASS — T-4.1 interfaces frozen for T-4.2** (`D-009` remains `Proposed`; real GGUF inference remains pending `T-0.5`; `T-4.2`–`T-4.4` not started).
+
+---
+
+### Entry L-0024 — T-4.2 Adaptive Question Selection & AI-Only Stop Rule
+
+- **Date:** 2026-12-12
+- **Phase / Task:** Phase 4 (`M3`) / **T-4.2**
+- **Decision IDs Referenced:** `D-009` (`Proposed` — unchanged), `D-011` (`Superseded / Resolved by Kit`), `D-015`, `D-017`
+- **Files Created / Modified:**
+  - `src/ai_interviewer/planner/selector.py` (new): Implemented deterministic adaptive selector (`AdaptiveSelectorState`, `TurnEvaluationContext`, `QT10ClarificationEvidence`, `SelectedSuggestion`, `resolve_min_q`, `is_question_resume_only_fallback`, `reconcile_asked_question`, `apply_turn_evaluation`, `select_next_question`, `render_suggestion_payload`).
+  - `src/ai_interviewer/planner/__init__.py`: Exported all T-4.2 selector types and functions cleanly alongside frozen T-4.1 symbols.
+  - `src/ai_interviewer/copilot.py`: Wired `AuthentIQCopilot.start()`, `suggest()`, `asked()`, and `apply_turn_evaluation()` with `AdaptiveSelectorState`, idempotent outstanding-suggestion caching across repeated `suggest()` calls prior to `asked()`, exact `asked(question)` reconciliation without T-4.3 classification, session state reset on repeated `start()`, and `stderr`-safe conservative fallback.
+  - `tests/unit/test_planner.py`: Updated lines 1016–1023 (`test_start_pipeline_populates_grounded_question_pool_on_samples`) to verify real T-4.2 single-line `suggest()` output and idempotency instead of the temporary T-4.1 `question: None` stub assertion.
+  - `tests/unit/test_planner_select.py` (new): Added focused tests covering `specific_correct` L1->L2 and L3->L4 advancement, L4 ceiling boundary, `vague`/`generic` targeted `QT-9` probing, `specific_incorrect` validated `QT-10` vs safe skip when `AnswerAnchor`/`CodeAnchor` are missing/invalid, second-failure per-project ceiling isolation, exact `docs/05` §8 need ordering & symbol-volume invariance, resume-only fallback non-assessability & metadata preservation, `suggest()` idempotency & `start()` reset, `H-08` `MIN_Q` Condition B vs 10-turn Condition A stopping, `copilot` non-application of `H-08` & pool exhaustion, zero-stdout hygiene, 10-turn scripted adaptive transcript validation via `starter-kit/harness/validate.py`, and 6-candidate `suggest()` latency checks.
+- **Key Design & Contract Details:**
+  - **Idempotency without altering `InterviewStateMachine`:** Preserved `InterviewStateMachine.on_suggest()` (`READY -> SUGGESTED` single-transition invariant enforced by `tests/unit/test_state.py`); `AuthentIQCopilot.suggest()` returns a deep copy of `_outstanding_payload` when `sm.state is InterviewState.SUGGESTED` without mutating `turn`, `used_pq_ids`, `attempt_count`, or `coverage_matrix`.
+  - **AI-only stopping rule (`docs/05` §8, `H-08`):** `resolve_min_q(registry)` inspects `H-08` (`MIN_Q`) in `registry/heuristics.py` directly without duplicating a hardcoded threshold; because `H-08.threshold` is still uncalibrated (`"TBD (<= 10)"`), `resolve_min_q()` returns `None` by default (blocking speculative early stops prior to `T-6.4` calibration while still stopping at `turn >= 10` or natural pool exhaustion, and supporting calibrated numeric `H-08` thresholds cleanly in unit tests and post-`T-6.4`).
+  - **QT-10 dependency on T-4.4:** `select_next_question` accepts `TurnEvaluationContext.qt10_evidence` (`QT10ClarificationEvidence`) and emits `QT-10` only when both `CodeAnchor` and `AnswerAnchor` (`turn <= current_turn`) pass validation; otherwise it records `fallback_reason` and falls back to need-order selection without fabricating `AnswerAnchor` or substituting `QT-9`.
+  - **T-4.3/T-4.4 scope boundaries preserved:** `asked()` only reconciles exact verbatim matches of `outstanding.question.text` (deferring paraphrase/`MT-06`/`MT-07` to T-4.3) and `record()` keeps its T-1.5 stub evaluation behavior until T-4.4 wires live `TurnEvaluationContext` calls into `apply_turn_evaluation()`.
+- **Verification Results:**
+  - Protected files diff (`starter-kit/`, `RESEARCH.md`, `SOLUTION.md`, `docs/07_DECISION_RECORDS.md`): empty.
+  - Focused `test_registry.py`: `12 passed in 0.67s` (Windows Python 3.13.7).
+  - Focused `test_planner_select.py`: `5 passed in 176.74s` (Windows Python 3.13.7).
+  - Full Windows suite (`.venv` `Python 3.13.7`): `220 passed in 754.52s (0:12:34)`.
+  - Full Docker `python:3.11-slim` (`Python 3.11.18`) verification:
+    - Full pytest suite: `220 passed in 110.63s (0:01:50)`.
+    - 6-candidate `suggest()` latency (`bench_suggest_docker.py`, 10 turns/candidate): `first_suggest_ms = 0.2296–0.4500 ms`, `repeat_idempotent_ms = 0.0072–0.0110 ms`, `mean = 0.1881–0.2905 ms`, `P95 = 0.2279–0.4066 ms`, `max = 0.5620 ms` (official limit `20 s`).
+    - Starter-kit `harness run` + `harness check` (`candidate_01`, `demo_script.json`): `--mode copilot` (`0` problems, `0` warnings, exit `0`) and `--mode ai_only` (`0` problems, `0` warnings, exit `0`).
+    - Starter-kit `harness repro` (`candidate_06`, `copilot`, `demo_script.json`): identical across runs, `0` problems, `0` warnings, exit `0`.
+- **Verdict:** **CONDITIONAL PASS** — Deterministic selector, `suggest()` integration, idempotency, need ordering, grounding safeguards, and `ai_only` stopping rules are implemented and verified with synthetic outcome fixtures; live `asked()` classification (`T-4.3`), live answer grading/`QT-10` answer evidence (`T-4.4`), calibrated `H-08` (`T-6.4`), and real GGUF inference (`T-0.5`) remain pending.
+
+
+---
+
+### Entry L-0025 — T-4.3 Asked Classification & Ad-hoc Checklists
+
+- **Date:** 2026-12-12
+- **Phase / Task:** Phase 4 (`M3`) / **T-4.3**
+- **Decision IDs Referenced:** `D-009` (`Proposed` — unchanged), `D-011` (`Superseded / Resolved by Kit`), `D-015`, `D-017`
+- **Files Created / Modified:**
+  - `src/ai_interviewer/evaluator/asked_handler.py` (new): Implemented `AskedTurnRecord`, `PendingChecklistSpec`, `AskedHandlingOutcome`, `compute_h02_token_similarity`, `resolve_h02_threshold`, `detect_p21_personal_or_off_topic`, `resolve_adhoc_checklist`, `ensure_record_checklist`, and `handle_asked_question`.
+  - `src/ai_interviewer/evaluator/__init__.py`: Exported all T-4.3 types and functions.
+  - `src/ai_interviewer/copilot.py`: Wired `AuthentIQCopilot.start()` reset, `asked_history`, `current_asked_record`, `ensure_current_checklist()`, `asked(question)` calling `handle_asked_question(..., defer_checklist=True)`, and `record(candidate_answer)` materializing deferred checklists via `ensure_current_checklist()` prior to the T-1.5 stub record return (preserving T-4.4 scope boundary).
+  - `tests/unit/test_asked_handler.py` (new): Added 6 comprehensive unit and integration tests covering `H-02` resolution, exact verbatim / same-intent reworded / significantly modified / `interviewer_own` / missing-suggestion / empty validation, `MT-06` timeout / invalid-JSON / crash / `H-02` disagreement fallback, unmappable neutral handling & `resume_only_fallback` grounding preservation, `MT-07` validation (rejecting fabricated `excerpt_ids` and prompt injections), lexical fallback on `MT-07` error/timeout, `insufficient_evidence` handling, prompt-hash/session caching, `P21` zero-LLM neutral handling, and full `AuthentIQCopilot` lifecycle + `<= 10 s` latency checks on `candidate_01`.
+- **Key Design & Contract Details:**
+  - **`H-02` & `MT-06` Classification:** Exact normalized match -> `suggested_verbatim`; `H-02` token overlap paired with bounded `MT-06` (`DEFAULT_ASKED_MT06_TIMEOUT_SECONDS = 4.0`, `_fallback_mt06` on timeout/crash/invalid output) classifies `suggested_modified` vs `interviewer_own`. Because `H-02` (`Asked-vs-suggested similarity`) remains `"TBD"` (`calibrated=False`) in `registry/heuristics.py`, `resolve_h02_threshold()` uses `PROVISIONAL_H02_SIMILARITY_CUTOFF = 0.25` when uncalibrated and records `h02_calibrated=False` on `AskedTurnRecord`.
+  - **Coverage & Grounding Lifecycle:** `Turn` in frozen `models.py` retains non-optional `(area, level)`, while `AskedTurnRecord` captures `classification_scope` (`technical_mapped`, `unclassified`, `personal_off_topic`) and optional `mapped_project_id`/`mapped_area`/`mapped_level`. Reconciles exact/same-topic `suggested_verbatim` and same-topic `suggested_modified` via `reconcile_asked_question`, never marks skills demonstrated merely by asking, never upgrades `resume_only_fallback` or `ineligible` cells to repository-assessable, and never consumes an unasked suggested `pq_id` when the interviewer asks an unrelated or `P21` question.
+  - **Deferred `MT-07` Execution & Anchor Safety:** `asked()` defers ad-hoc checklist extraction (`checklist_mode="adhoc_pending"`) so `asked()` stays fast (`<= 149.90 ms` in Docker benchmarks, limit `20 s`), and `ensure_current_checklist()` inside `record()` resolves cached `MT-07` (`DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 4.5`) over non-prose `CodeAnchor`/`CommitAnchor` excerpts retrieved without folder-name bleed (`_retrieve_code_excerpts_for_question`), falling back to deterministic `adhoc_lexical_fallback` or explicit `insufficient_evidence`.
+  - **`P21` Personal / Off-Topic Neutral Handling:** `detect_p21_personal_or_off_topic` detects protected/personal topics (when not naming a repository technical symbol/project), returns `{}` without calling `MT-06`/`MT-07`, mutating coverage, scoring protected attributes, or consuming `outstanding_pq_id`.
+- **Verification Results:**
+  - Protected files diff (`starter-kit/`, `RESEARCH.md`, `SOLUTION.md`, `docs/07_DECISION_RECORDS.md`): empty.
+  - Focused `test_asked_handler.py` + `test_registry.py` (Windows `.venv` `Python 3.13.7`): `18 passed in 74.60s`.
+  - Full Windows suite (`.venv` `Python 3.13.7`): `226 passed in 1765.86s (0:29:25)`.
+  - Full Docker `python:3.11-slim` (`Python 3.11.18`) verification:
+    - Full pytest suite: `226 passed in 107.26s (0:01:47)`.
+    - Separate `asked()` / `record()` benchmark (`bench_asked_docker.py`, `candidate_01`, `candidate_03`, `candidate_06`):
+      - `suggested_verbatim`: `asked = 0.13–0.27 ms`, `record = 0.03–0.09 ms`
+      - `suggested_modified`: `asked = 2.50–130.63 ms`, `record = 0.06–2.40 ms`
+      - `interviewer_own` (deferred `MT-07`): `asked = 2.26–149.90 ms`, `record = 0.12–2.39 ms` (`adhoc_mt07` for `candidate_01`/`06`, `insufficient_evidence` for `candidate_03`)
+      - `P21` personal/off-topic: `asked = 0.19–0.33 ms`, `record = 0.04–0.12 ms` (`p21_flag = True`)
+    - Starter-kit `harness run` + `harness check`: `candidate_01` `--mode copilot` (`demo_script.json`), `--mode copilot` (`custom_copilot_script.json` with `interviewer_own` + `P21` turns), `--mode ai_only` (`demo_script.json`) -> all `0` problems, `0` warnings, exit `0`.
+    - Starter-kit `harness repro` (`candidate_06`, `copilot`, `demo_script.json`): identical runs, exit `0`.
+- **Verdict:** **CONDITIONAL PASS** — Deterministic/mocked `asked()` classification, `H-02` + `MT-06` fallback, coverage/grounding safety, deferred/cached `MT-07` + lexical fallback, `P21` neutral handling, and protocol/latency compliance are implemented and verified across Windows and Docker; real GGUF semantic quality (`T-0.5`), `H-02` empirical calibration, and live `T-4.4` answer grading (`record()`) remain pending.
