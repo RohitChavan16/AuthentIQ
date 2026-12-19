@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "AllowAt computes elapsed ticks since lastTick, adds (tick - lastTick) * refillRate, clamps at capacity, and decrements tokens.",
+      "question": null
+    },
+    {
+      "answer": "Commit one had a static Allow() without refill; commit two introduced AllowAt(tick) so tests are deterministic.",
+      "question": null
+    },
+    {
+      "answer": "To support concurrent goroutines I would guard Bucket with a sync.Mutex or shard buckets by client key.",
+      "question": null
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+Siddharth Rao
+Hyderabad, Telangana | siddharth.rao@example.invalid | https://gitforge.example/dev-qdl
+
+PROJECTS
+QueryDSL - declarative filter pipelines (Aug 2026)
+https://gitforge.example/dev-qdl/querydsl
+- Wrote DailySales and AuditCheck pipelines in custom .qdl syntax.

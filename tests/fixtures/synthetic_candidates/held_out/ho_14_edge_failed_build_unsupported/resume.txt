@@ -1,0 +1,11 @@
+Karthik Subramanian
+Coimbatore, Tamil Nadu | karthik.s@example.invalid | https://gitforge.example/karthik-subramanian
+
+PROJECTS
+RingStat - C++17 sliding window collector (Sep 2026)
+https://gitforge.example/karthik-subramanian/ringstat
+- Built WindowPercentile sliding window buffer.
+
+VortexQL - custom .vql telemetry alert rules (Sep 2026)
+https://gitforge.example/karthik-subramanian/vortexql
+- Defined p99_watch rule in .vql format.

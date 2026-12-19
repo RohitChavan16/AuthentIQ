@@ -877,6 +877,9 @@ def render_qt9(
     )
 
 
+QT10_GATE_ENABLED: bool = False
+
+
 def render_qt10(
     *,
     project_id: str | None,
@@ -920,6 +923,11 @@ def render_qt10(
     has_answer = any(isinstance(a, AnswerAnchor) for a in anchors)
     if not (has_code and has_answer):
         raise ValueError("QT-10 requires both CodeAnchor and AnswerAnchor")
+    if not QT10_GATE_ENABLED:
+        raise ValueError(
+            "QT-10 is gated inactive pending D3 neutral wording approval; "
+            "expected repository facts and paths must not be disclosed."
+        )
     spec = TEMPLATE_SPECS["QT-10"]
     return _build_planned_question(
         template_id="QT-10",
@@ -952,6 +960,7 @@ __all__ = [
     "EDGE_KIND_BY_CATEGORY",
     "PATTERN_OR_TECH_BY_DECISION_KIND",
     "PURPOSE_KIND_BY_DECISION_CATEGORY",
+    "QT10_GATE_ENABLED",
     "TEMPLATE_IDS",
     "TEMPLATE_SPECS",
     "AnchorKind",

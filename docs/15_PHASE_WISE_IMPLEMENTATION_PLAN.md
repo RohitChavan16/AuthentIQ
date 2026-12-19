@@ -385,6 +385,8 @@ To minimise integration risk and deliver a harness-validated end-to-end system e
 
 ### Phase 5 — Judgment, Live Notes, Final Report & Standalone Ranking (`M4`)
 
+**Supporting policy reconciliation:** Preserve this original task structure and task IDs. For approved T-5.1 policy, see [`docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`](engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md) and [`docs/engineering/policies/T-5.1A_JUDGMENT_POLICY.md`](engineering/policies/T-5.1A_JUDGMENT_POLICY.md). Global D-005 remains Proposed: threshold, source-count, question-minimum, verdict-formula, and mitigating-flag details shown in this plan are retained as historical proposal only and are not operative implementation criteria. Candidate-level aggregation and external ownership-level derivation remain open. T-5.1, T-5.2, and T-5.3 remain Not Started; this note does not authorize implementation.
+
 #### A. Phase objective
 - **Building:** Deterministic `judgment` engine (`D-002`, `D-005`, `D-006`, `D-018`), live `notes()` & `report()` renderers, and standalone model-free `rank()` (`D-013`, `D-014`, `D-019`).
 - **Why necessary:** Satisfies Final Report (10 pts), Ranking (10 pts), and `Inconclusive`/evidence traceability requirements (`REP-1`–`REP-5`, `RNK-1`–`RNK-5`).

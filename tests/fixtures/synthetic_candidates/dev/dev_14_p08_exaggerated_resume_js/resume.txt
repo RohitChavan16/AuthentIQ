@@ -1,0 +1,9 @@
+Neha Kulkarni
+Pune, Maharashtra | neha.k@example.invalid | https://gitforge.example/neha-kulkarni
+
+PROJECTS
+StreamQueue - O(1) bounded ring-buffer queue (Aug 2026)
+https://gitforge.example/neha-kulkarni/streamqueue
+- Built a fixed-capacity circular buffer queue in Node.js with head and tail index wrap-around.
+- Added wrap-around capacity assertions in test/queue.test.js.
+- Deployed multi-node Redis cluster pub/sub and WebSocket live dashboard sync.

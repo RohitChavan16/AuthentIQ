@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "BusLite implements an enterprise-grade event architecture enabling decoupled communication across modules.",
+      "question": null
+    },
+    {
+      "answer": "The solution prioritizes extensibility, clean code principles, and resilient runtime orchestration.",
+      "question": null
+    }
+  ]
+}

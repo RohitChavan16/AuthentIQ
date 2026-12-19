@@ -1,0 +1,16 @@
+Ishaan Verma
+Indore, Madhya Pradesh | ishaan.verma@example.invalid | https://gitforge.example/ishaan-verma
+
+EDUCATION
+B.Tech Information Technology, Holkar Technical Institute, Indore (2023 - 2027)
+
+SKILLS
+Languages: Python, Go, C++
+Tools: Git, unittest
+
+PROJECTS
+PulseCache - bounded LRU and TTL cache (Sep 2026)
+https://gitforge.example/ishaan-verma/pulsecache
+- Built PulseCache in Python using OrderedDict for O(1) LRU eviction.
+- Added deterministic monotonic now_tick TTL expiry and eviction counters.
+- Integrated distributed Raft consensus and Raft WAL replication across three availability zones.

@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "KvIndex::put writes byte offsets into index_ and KvIndex::lookup sets out_offset via index_.find(key).",
+      "question": null
+    },
+    {
+      "answer": "I used std::unordered_map for average O(1) offset lookup instead of sorted std::map when range scans were not needed.",
+      "question": null
+    }
+  ]
+}

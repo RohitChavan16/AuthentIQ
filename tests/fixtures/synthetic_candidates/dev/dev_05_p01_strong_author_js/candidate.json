@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "node --check src/queue.js",
+      "build_exit_code": 0,
+      "build_log": "build_results/streamqueue/build.log",
+      "environment": "Docker image node:22.12.0-bookworm-slim",
+      "repo": "streamqueue",
+      "run_command": "node test/queue.test.js",
+      "run_exit_code": 0,
+      "run_output": "build_results/streamqueue/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_05_p01_strong_author_js",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/streamqueue.bundle",
+      "name": "streamqueue",
+      "url": "https://gitforge.example/neha-kulkarni/streamqueue"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

@@ -30,7 +30,7 @@ from typing import Any, Literal, Mapping, Sequence
 
 from ai_interviewer.claims.matcher import MatchedProjectRecord
 from ai_interviewer.claims.verifier import ClaimsVerificationResult, ProjectVerificationResult
-from ai_interviewer.harness_adapter.mapper import (
+from ai_interviewer.utils.wire_contracts import (
     map_claim_state,
     map_evidence_items_to_external,
     sanitize_single_line,

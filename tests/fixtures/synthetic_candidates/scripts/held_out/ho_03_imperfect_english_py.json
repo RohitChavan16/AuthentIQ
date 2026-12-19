@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "PulseCache is using OrderedDict for save (value, expires_at) tuple and doing move_to_end when get hit.",
+      "question": null
+    },
+    {
+      "answer": "When entries reaching max_items, put doing popitem(last=False) for drop oldest key and increase evictions.",
+      "question": null
+    },
+    {
+      "answer": "Commit one was only dict without limit; commit two I adding OrderedDict and now_tick >= expires_at check.",
+      "question": null
+    },
+    {
+      "answer": "Because now_tick make test deterministic without sleep; if many threads read we can shard into lock buckets.",
+      "question": null
+    }
+  ]
+}

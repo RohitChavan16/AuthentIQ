@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "LedgerVault stores append-only JSONL envelopes where append_entry serializes each record with sort_keys=True, computes a CRC32 checksum via compute_crc, and flushes one line.",
+      "question": null
+    },
+    {
+      "answer": "During recovery, replay_valid_entries reads each line, checks compute_crc(body) against the stored crc integer, appends verified records, and increments corrupted_tail on ValueError or mismatch.",
+      "question": null
+    }
+  ]
+}

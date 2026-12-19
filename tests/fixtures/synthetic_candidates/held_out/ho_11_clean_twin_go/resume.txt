@@ -1,0 +1,7 @@
+Ananya Chatterjee
+Durgapur, West Bengal | ananya.c@example.invalid | https://gitforge.example/ananya-c
+
+PROJECTS
+RateLimit - deterministic Go token bucket (Sep 2026)
+https://gitforge.example/ananya-c/ratelimit
+- Built Bucket.AllowAt in Go with refillRate, capacity clamping, and unit tests.

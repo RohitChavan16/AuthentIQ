@@ -17,7 +17,7 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 | D-003 | Adapter layer (`harness_adapter`) isolates external starter-kit schemas & lifecycle | **Superseded / Reconciled** -> Approved scope updated to verified schemas; awaits sign-off |
 | D-004 | One append-only evidence ledger verified against `main` & exact quotes | Proposed |
 | D-005 | Conservative verdict policy (`Inconclusive` default) | Proposed |
-| D-006 | Ownership and understanding are separate evidence channels | Proposed |
+| D-006 | Ownership and understanding are separate assessment dimensions | **Approved**
 | D-007 | Never execute candidate code (use supplied `build_results` only) | Proposed |
 | D-008 | Repository understanding by tree-sitter index + lexical fallback, no vector DB | **Approved** |
 | D-009 | Planning by coverage matrix and precomputed question pool | Proposed |
@@ -79,6 +79,7 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 8. **Validation:** `100%` anchor validity via `harness validate` across all runs.
 
 ### D-005 — Conservative verdict policy (Proposed)
+**T-5.1B consolidation status note:** D-005 remains Proposed. Its draft threshold symbols, source-count rule, question minimum, and verdict formula are not approved or operative; they must not be treated as policy or implementation criteria without separate approval.
 1. **Decision:** `Not Author` requires converging contradictions >= `THETA_NA` from `>= 2` source types including `answer`, `>= Q_OWN_MIN` ownership questions, and zero mitigating flags. Default is `Inconclusive`.
 2. **Problem:** `p.6`: false accusations cost more than missed cheaters.
 3. **Why suitable:** Without an external code corpus, static repository anomalies alone cannot prove plagiarism.
@@ -88,16 +89,15 @@ Implementation must not alter an `Approved` or `Proposed` record without followi
 7. **Risk:** Provisional thresholds until calibrated (`08` §5).
 8. **Validation:** Zero false accusations on genuine-author synthetic personas.
 
-### D-006 — Ownership and understanding are separate evidence channels (Proposed)
-1. **Decision:** Understanding evidence never raises an authorship verdict (`Author`); ownership requires process/history-anchored evidence.
-2. **Problem:** `p.1` distinguishes ownership from understanding; code readers/AI assistants easily demonstrate understanding.
-3. **Why suitable:** Prevents rewarding fluent non-authors with `Author`.
-4. **Alternatives:** Single combined score.
-5. **Why rejected:** Blurs ownership and understanding.
-6. **Trade-offs:** Harder when git history is minimal (`P12`).
-7. **Risk:** `report.schema.json` still requires a `1..4 | null` level on `skills.ownership` — addressed in `D-018`.
-8. **Validation:** Persona `P06` (understands, did not author) never receives `Author`.
-
+### D-006 — Ownership and understanding are separate assessment dimensions (Approved; clarified by owner-approved B-06)
+1. **Decision:** Keep ownership/contribution-process assessment distinct from technical-understanding assessment. The same evidence may inform both only when it independently satisfies each dimension's criteria. Understanding alone does not establish personal contribution or historical attribution. Ownership evidence can include candidate contribution/process knowledge without repository corroboration; attribution confidence is assessed separately and may be strengthened by independently corroborated non-repository evidence. Candidate explanation alone is insufficient to establish attribution. Missing repository or Git evidence is not automatically negative evidence. Preserve the evidence's provenance and link it to the specific contribution; duplicated information is not independent corroboration.
+2. **Problem:** The official problem statement distinguishes whether the candidate built the project or their claimed part from how well they understand the project. The report also requires an ownership level separate from the authorship verdict.
+3. **Why suitable:** Prevents technical familiarity from being mistaken for historical contribution while recognizing individual and shared work, including contributions whose corroboration is not present in the supplied repository.
+4. **Alternatives:** A combined ownership/understanding score; treating repository or Git history as mandatory proof; treating a plausible candidate explanation as sufficient attribution.
+5. **Why rejected:** Combining dimensions leaks understanding into ownership. Repository/Git absence is not proof against contribution. An explanation alone does not independently establish attribution.
+6. **Trade-offs:** Requires separate internal contribution/process and attribution-confidence assessments, provenance-aware evidence, and a future approved policy for deriving the external ownership level. Project-level assessments must remain distinct; candidate-level aggregation is unresolved. See `docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md` for B-01–B-21 and T-5.1B D1–D9. These supporting decisions do not change D-017, D-018, or D-006 status and do not authorize implementation.
+7. **Risk:** Correlated or duplicated evidence may be mistaken for independent corroboration; role boundaries in team work may be ambiguous. Preserve uncertainty rather than inventing numeric sufficiency rules.
+8. **Validation:** Future tests must ensure understanding alone does not establish contribution; shared/team output is not assigned wholly to one candidate; missing repository/Git evidence is not adverse by itself; duplicated evidence is not counted as independent; and ownership remains separate from the verdict.
 ### D-007 — Never execute candidate code (Proposed)
 1. **Decision:** Never build, compile, import, or execute candidate repo code; read `main` via `git` and use `start`'s `build_results` (`status`, `build_exit_code`, `run_exit_code`, logs).
 2. **Problem:** Untrusted code security, runtime limits, and missing toolchains inside the inference container.

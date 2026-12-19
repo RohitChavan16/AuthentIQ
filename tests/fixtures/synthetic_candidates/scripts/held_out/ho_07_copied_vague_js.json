@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "It manages topic subscriptions and dispatches events when messages arrive.",
+      "question": null
+    },
+    {
+      "answer": "I forgot the internal structure since I wrote this months ago.",
+      "question": null
+    }
+  ]
+}

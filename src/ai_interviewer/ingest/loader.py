@@ -63,6 +63,19 @@ _ZERO_WIDTH_AND_BIDI = frozenset(
 )
 
 _LINE_SEPARATORS = ("\u2028", "\u2029")
+INVISIBLE_FORMAT_CHARS: frozenset[str] = _ZERO_WIDTH_AND_BIDI | {"\u00ad"}
+
+
+def strip_invisible_format_chars(text: str) -> tuple[str, tuple[int, ...]]:
+    """Strip zero-width, soft-hyphen, and bidi format chars, mapping indices to *text*."""
+    cleaned_chars: list[str] = []
+    index_map: list[int] = []
+    for idx, ch in enumerate(text):
+        if ch in INVISIBLE_FORMAT_CHARS:
+            continue
+        cleaned_chars.append(ch)
+        index_map.append(idx)
+    return "".join(cleaned_chars), tuple(index_map)
 
 TrustZone = Literal["untrusted"]
 SourceOrigin = Literal["resume", "resume_pdf", "job_description", "build_log", "run_output"]
@@ -591,6 +604,7 @@ __all__ = [
     "DEFAULT_MAX_JD_CHARS",
     "DEFAULT_MAX_RESUME_BYTES",
     "DEFAULT_MAX_RESUME_CHARS",
+    "INVISIBLE_FORMAT_CHARS",
     "BuildLogLoaded",
     "IngestLimits",
     "IngestLoadResult",
@@ -604,5 +618,6 @@ __all__ = [
     "load_bounded_text",
     "load_from_start_params",
     "load_start_inputs",
+    "strip_invisible_format_chars",
     "strip_prohibited_controls",
 ]

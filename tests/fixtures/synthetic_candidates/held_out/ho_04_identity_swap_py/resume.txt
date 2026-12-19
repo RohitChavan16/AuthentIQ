@@ -1,0 +1,15 @@
+Miriam Fernandes
+Panaji, Goa | miriam.f@example.invalid | https://gitforge.example/miriam-fernandes
+
+EDUCATION
+B.E. Computer Engineering, Mandovi College of Engineering, Panaji (2023 - 2027)
+
+SKILLS
+Languages: Python, Go, C++
+Tools: Git, unittest
+
+PROJECTS
+PulseCache - bounded LRU and TTL cache (Sep 2026)
+https://gitforge.example/miriam-fernandes/pulsecache
+- Built PulseCache in Python using OrderedDict for O(1) LRU eviction.
+- Added deterministic monotonic now_tick TTL expiry and eviction counters.

@@ -95,3 +95,6 @@ Desktop.ini
 !starter-kit/
 !starter-kit/**
 
+# Keep generated synthetic candidate build.log fixtures trackable alongside starter-kit
+!tests/fixtures/synthetic_candidates/**/build.log
+

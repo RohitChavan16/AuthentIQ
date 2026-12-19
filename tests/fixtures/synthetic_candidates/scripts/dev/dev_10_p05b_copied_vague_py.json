@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "It basically stores ledger records in files and validates them when loading.",
+      "question": null
+    },
+    {
+      "answer": "I don't recall exact function names right now, I wrote it a while ago.",
+      "question": null
+    }
+  ]
+}

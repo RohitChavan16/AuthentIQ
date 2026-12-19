@@ -1,0 +1,7 @@
+Pranav Gokhale
+Vadodara, Gujarat | pranav.g@example.invalid | https://gitforge.example/pranav-gokhale
+
+PROJECTS
+RingStat - Sliding Window Module (Sep 2026)
+https://gitforge.example/pranav-gokhale/ringstat
+- Built WindowPercentile in src/window.cpp to track bounded sliding-window max latency.

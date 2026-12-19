@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/teamportal/build.log",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "repo": "teamportal",
+      "run_command": "python -m unittest discover -s tests -v",
+      "run_exit_code": 0,
+      "run_output": "build_results/teamportal/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_13_p07_team_project_py",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/teamportal.bundle",
+      "name": "teamportal",
+      "url": "https://gitforge.example/meera-nair/teamportal"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

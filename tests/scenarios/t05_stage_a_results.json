@@ -1,0 +1,109 @@
+{
+  "task": "T-0.5 Stage A: Hardware-Independent Runtime Engineering",
+  "stage_a_status": "COMPLETE",
+  "overall_t05_status": "BLOCKED",
+  "t05_blockers_remaining": [
+    "BLK-T05-01: Target NVIDIA T4 (16 GB VRAM, sm_75, 30 GB RAM) and running GPU Docker daemon unavailable locally.",
+    "BLK-T05-02: Pinned sm_75 llama-cpp-python / llama.cpp runtime and nvcc not installed.",
+    "BLK-T05-03: Zero approved offline .gguf model artifacts available."
+  ],
+  "files_changed": {
+    "source": [
+      "src/ai_interviewer/models.py",
+      "src/ai_interviewer/llm_gateway/runtime.py",
+      "src/ai_interviewer/llm_gateway/gateway.py",
+      "src/ai_interviewer/llm_gateway/__init__.py",
+      "src/ai_interviewer/copilot.py",
+      "src/ai_interviewer/harness_adapter/adapter.py"
+    ],
+    "tests": [
+      "tests/unit/test_llm_gateway_stage_a.py"
+    ]
+  },
+  "defects_addressed_stage_a": {
+    "DEF-T05-02": {
+      "status": "stage_a_verified_on_fake_bindings",
+      "native_deferred_to_stage_b": [
+        "Actual llama_set_abort_callback native cancellation inside llama_decode()",
+        "CUDA/sm_75 context recovery stress testing"
+      ],
+      "lifecycle_states": [
+        "uninitialized",
+        "initializing",
+        "ready",
+        "generating",
+        "cancelling",
+        "busy_timed_out",
+        "restarting",
+        "closing",
+        "closed",
+        "unavailable"
+      ]
+    },
+    "DEF-T05-03": {
+      "status": "stage_a_verified_on_fake_bindings",
+      "ownership_contract": "LLMGateway defaults owns_runtime=(runtime is None); AuthentIQCopilot sets owns_runtime=(self._runtime is None); AuthentIQAdapter sets owns_runtime=True.",
+      "preflight_contract": "Validates prompt_tokens + max_tokens <= n_ctx via runtime.count_tokens(); raises ContextOverflowError or TokenizerError without runtime restart and invokes deterministic fallback.",
+      "timeouts_unchanged": {
+        "MT08_TIMEOUT_SECONDS": 2.5,
+        "MT09_TIMEOUT_SECONDS": 1.5
+      }
+    },
+    "DEF-T05-04": {
+      "status": "stage_a_verified_json_schema_only",
+      "gbnf_deferred_to_stage_b": "Actual LlamaGrammar.from_json_schema() conversion requires pinned llama.cpp on T4 (E-04).",
+      "non_empty_text_min_length": 1,
+      "mt_schemas_audited": 9,
+      "defs_ref_tasks": ["MT-01", "MT-02", "MT-04", "MT-05", "MT-07", "MT-08", "MT-09"],
+      "anyof_nullable_tasks": ["MT-03"]
+    }
+  },
+  "test_runs": {
+    "focused_runtime_gateway_models": {
+      "command": ".venv\\Scripts\\python.exe -B -m pytest tests/unit/test_llm_gateway.py tests/unit/test_llm_gateway_stage_a.py tests/unit/test_models.py --basetemp=E:\\authentiq_stage_a_focus_tmp\\pytest -v",
+      "total": 54,
+      "passed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 6.08,
+      "exit_code": 0
+    },
+    "robustness_security_fairness": {
+      "command": ".venv\\Scripts\\python.exe -B -m pytest tests/robustness/ tests/security/ tests/fairness/ --basetemp=E:\\authentiq_stage_a_rsf_tmp\\pytest -v",
+      "total": 18,
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 405.86,
+      "exit_code": 0
+    },
+    "full_pytest_run_1_with_transient_timeout": {
+      "command": ".venv\\Scripts\\python.exe -B -m pytest --basetemp=E:\\authentiq_stage_a_full_tmp\\pytest -q",
+      "total": 349,
+      "passed": 348,
+      "failed": 1,
+      "skipped": 0,
+      "duration_seconds": 1799.36,
+      "exit_code": 1,
+      "failure_detail": "test_integration_all_twelve_sample_repositories_via_mock_gateway: prof1 returned empty symbols/ranked_files on splitkar under soft-deadline contention while prof2 succeeded."
+    },
+    "repo_intel_samples_standalone_rerun": {
+      "command": ".venv\\Scripts\\python.exe -B -m pytest tests/integration/test_repo_intel_samples.py --basetemp=E:\\authentiq_stage_a_rerun_one_tmp\\pytest -vv -ra",
+      "total": 7,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 206.45,
+      "exit_code": 0
+    },
+    "full_pytest_run_2_standalone": {
+      "command": ".venv\\Scripts\\python.exe -B -m pytest --basetemp=E:\\authentiq_stage_a_full2_tmp\\pytest -q",
+      "total": 349,
+      "passed": 349,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 1706.57,
+      "exit_code": 0
+    }
+  }
+}

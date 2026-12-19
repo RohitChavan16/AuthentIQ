@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "make",
+      "build_exit_code": 0,
+      "build_log": "build_results/kvindex/build.log",
+      "environment": "Docker image gcc:14.2.0",
+      "repo": "kvindex",
+      "run_command": "./kvindex_check",
+      "run_exit_code": 0,
+      "run_output": "build_results/kvindex/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_07_p01_strong_author_cpp",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/kvindex.bundle",
+      "name": "kvindex",
+      "url": "https://gitforge.example/vikram-joshi/kvindex"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

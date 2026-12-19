@@ -57,7 +57,7 @@ def _require_finite_scalar(value: int | float | str) -> int | float | str:
     return value
 
 
-NonEmptyText = Annotated[str, AfterValidator(_require_non_whitespace)]
+NonEmptyText = Annotated[str, Field(min_length=1), AfterValidator(_require_non_whitespace)]
 SingleLineText = Annotated[str, AfterValidator(_require_single_line)]
 SkillLevel = Annotated[Literal[1, 2, 3, 4], BeforeValidator(_reject_bool)]
 InternalLevel = Annotated[Literal[0, 1, 2, 3, 4], BeforeValidator(_reject_bool)]

@@ -218,6 +218,8 @@ sequenceDiagram
 
 ## 4. Module specifications (reconciled highlights)
 
+**T-5.1 judgment status [INFERENCE from inspected source]:** The `src/ai_interviewer/judgment` package currently contains only its module docstring; T-5.1 remains Not Started. The `AreaAssessment` and external report model definitions are interfaces, not a judgment engine. Any judgment behavior described below is a future proposal unless explicitly labeled otherwise. Approved policy and the source audit are in [`engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`](engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md) and [`engineering/policies/T-5.1A_JUDGMENT_POLICY.md`](engineering/policies/T-5.1A_JUDGMENT_POLICY.md). External ownership-level derivation and candidate aggregation remain open; `Not Author` remains disabled pending validation.
+
 Key updates to module contracts from `starter-kit/` reconciliation:
 
 - **`harness_adapter`:** Handles both `ClassSystem` (Python kwargs/dicts, worker-thread safety) and `ProcessSystem` (UTF-8 JSON-lines on stdin/stdout, exit within 10 s on stdin EOF after `report`/`rank`, zero non-protocol stdout, no `NaN`/`Infinity`, integer-strict JSON, max nesting `<= 100`). Enforces single-line (`\n`/`\r`-free) `suggest.question`, `suggest.reason`, and `rank.ranking[].reason`. Converts `0` internal "no evidence" level to JSON `null` (`report.schema.json`). Maps internal claim `"unclear"` to `"unverifiable"` in `brief.projects[].claims[].status` and `"unclear"` in `notes`.
@@ -228,12 +230,7 @@ Key updates to module contracts from `starter-kit/` reconciliation:
 - **`planner`:** Ensures `brief.plan[]` uses exact area enums (`"ownership"`, `"understanding"`, `"design_reasoning"`, `"job_fit"`). Emits at most 10 questions (`asked` count). In `suggest()`, includes `area`, `project`, and `evidence` (repository anchors) in addition to single-line `question` and `reason` so `suggestion` satisfies both schema and repository grounding.
 - **`evaluator`:** Judges `record(candidate_answer)` strictly against the `question` received in `asked(question)`. Ensures `feedback` always includes `"follow_up"` (string or `null`) and quotes `{"type": "answer", "turn": n, "quote": ...}` cleanly when `candidate_answer` is non-empty (`minimal_copilot.ipynb` rule).
 - **`state_evidence`:** Enforces exact substring matching using `reference.normalize()` (`re.sub(r"[ \t\r\n]+", " ", text).strip(" ")`, case-sensitive) so every `resume`, `job_description`, `build`, and `answer` quote passes `harness/validate.py` (`100%` anchor validity). Ensures `brief` contains zero `answer` evidence items and `notes`/`report` cite only `turn <= current_turn`.
-- **`judgment`:** Produces:
-  - Top-level `verdict` and per-project `projects[].verdict` (`Author` | `Not Author` | `Inconclusive`).
-  - `skills.ownership`, `skills.understanding`, `skills.design_reasoning` (`level: 1..4 | null` + `evidence`). *(Resolved per `D-018`: follows `report.schema.json` and `REPORT_FORMAT.md` directly—`1–4` or `null` when no level could be given, with `summary` stating why.)*
-  - `job_fit[]` entries (`requirement`, `level: 1..4 | null`, `evidence`).
-  - `heuristics[]` entries (`name`, `raw_value`, `threshold`, `verdict` [free text, never `"Author"`/`"Not Author"`/`"Inconclusive"`], `source`).
-  - Also includes repository + conversation (`answer`) evidence on every non-`Inconclusive` verdict and non-`null` level (once answers exist) so `validate.py` emits zero problems AND zero pair warnings.
+- **`judgment` [PROPOSED]:** A future T-5.1 module is intended to produce the external verdict, per-project verdicts, skill levels/evidence, job-fit entries, and heuristics described by the report contract. This is not current behavior: the package currently contains only a module docstring and T-5.1 remains Not Started. D-018 specifies the external `1..4 | null` contract; it does not derive the ownership level from contribution/process and attribution assessments. Follow T-5.1B's approved policy, preserve unresolved aggregation/derivation, and keep `Not Author` disabled pending the contradiction validation gate. See the T-5.1B policy record.
 - **`report_rank`:** Renders `Brief`, `Notes`, `Feedback`, `Report`, and `Ranking`. Runs `rank()` standalone with zero model calls.
 
 ## 5. `start()` pipeline and time allocation [PROPOSED]

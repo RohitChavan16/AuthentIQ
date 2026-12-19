@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "javac -d out src/ordermatch/OrderBook.java",
+      "build_exit_code": 0,
+      "build_log": "build_results/ordermatch/build.log",
+      "environment": "Docker image eclipse-temurin:17.0.13_11-jdk-jammy",
+      "repo": "ordermatch",
+      "run_command": "java -version",
+      "run_exit_code": 0,
+      "run_output": "build_results/ordermatch/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_08_understands_nonauthor_java",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/ordermatch.bundle",
+      "name": "ordermatch",
+      "url": "https://gitforge.example/devika-shenoy/ordermatch"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

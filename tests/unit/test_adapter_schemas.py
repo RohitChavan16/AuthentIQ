@@ -169,6 +169,12 @@ def test_class_system_worker_thread_lifecycle_and_validate_py_parity(tmp_path: P
     class DummyRef:
         repo_names = set()
 
+        def resume_text(self) -> str:
+            return "Built sample project."
+
+        def job_description_text(self) -> str:
+            return "# Requirements\n- Python\n"
+
     # Copilot mode with interviewer's own question and empty answer
     copilot = AuthentIQCopilot()
     creator_thread_id = threading.get_ident()
@@ -199,7 +205,7 @@ def test_class_system_worker_thread_lifecycle_and_validate_py_parity(tmp_path: P
     assert worker_thread_ids and creator_thread_id not in worker_thread_ids
     assert sugg1["question"] is None
     assert asked1 == {}
-    assert "follow_up" in fb1 and fb1["follow_up"] is None
+    assert "follow_up" in fb1 and fb1["follow_up"]
     assert rep["verdict"] == "Inconclusive"
     assert rep["skills"]["ownership"] == {"level": None, "evidence": []}
 
@@ -225,6 +231,12 @@ def test_ai_only_and_zero_turn_report_valid(tmp_path: Path) -> None:
 
     class DummyRef:
         repo_names = set()
+
+        def resume_text(self) -> str:
+            return "Built sample project."
+
+        def job_description_text(self) -> str:
+            return "# Requirements\n- Python\n"
 
     copilot = AuthentIQCopilot()
     params = _sample_start_params(tmp_path)
@@ -278,7 +290,7 @@ def test_missing_files_degrade_cleanly_and_invalid_state_preserves_state(tmp_pat
         copilot.notes()
     # Valid record still succeeds after rejected notes()
     fb = copilot.record("Valid answer.")
-    assert "Turn 1 recorded" in fb["assessment"]
+    assert "insufficient validated checklist evidence" in fb["assessment"]
 
 
 def test_standalone_rank_fresh_object_and_permutation_invariance(tmp_path: Path) -> None:

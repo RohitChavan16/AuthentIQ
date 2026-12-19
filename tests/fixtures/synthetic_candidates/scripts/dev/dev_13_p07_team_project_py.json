@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "My contribution was portal/auth.py: sign_session computes HMAC-SHA256 and verify_session uses hmac.compare_digest.",
+      "question": null
+    },
+    {
+      "answer": "I added verify_session in a later commit so tampered tokens fail constant-time comparison; billing.py was my teammate Kabir's module.",
+      "question": null
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "g++ -std=c++17 -c src/window.cpp",
+      "build_exit_code": 0,
+      "build_log": "build_results/ringstat/build.log",
+      "environment": "Docker image gcc:14.2.0",
+      "repo": "ringstat",
+      "run_command": "echo ok",
+      "run_exit_code": 0,
+      "run_output": "build_results/ringstat/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_09_team_scoped_cpp",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/ringstat.bundle",
+      "name": "ringstat",
+      "url": "https://gitforge.example/pranav-gokhale/ringstat"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

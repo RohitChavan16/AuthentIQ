@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "node --check lib/bus.js",
+      "build_exit_code": 0,
+      "build_log": "build_results/buslite/build.log",
+      "environment": "Docker image node:22.12.0-bookworm-slim",
+      "repo": "buslite",
+      "run_command": "node spec/bus.test.js",
+      "run_exit_code": 0,
+      "run_output": "build_results/buslite/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_05_fluent_shallow_js",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/buslite.bundle",
+      "name": "buslite",
+      "url": "https://gitforge.example/tanya-bose/buslite"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

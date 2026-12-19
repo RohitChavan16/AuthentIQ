@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "BoundedQueue stores items in a fixed array buffer with head, tail, and size updated modulo capacity.",
+      "question": null
+    },
+    {
+      "answer": "In commit two I replaced array shift() with ring-buffer indexing so pop runs in O(1) instead of O(n).",
+      "question": null
+    },
+    {
+      "answer": "To grow dynamically under bursts, I would allocate a 2x buffer and copy from head across wrap-around.",
+      "question": null
+    }
+  ]
+}

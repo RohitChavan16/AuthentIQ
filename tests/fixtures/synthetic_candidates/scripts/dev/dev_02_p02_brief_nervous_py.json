@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "Um, append_entry writes sorted JSON with compute_crc checksum per line, flushes it.",
+      "question": null
+    },
+    {
+      "answer": "Sorry, replay_valid_entries checks compute_crc(body) vs crc, skips bad lines in corrupted_tail.",
+      "question": null
+    },
+    {
+      "answer": "Commit one was raw JSON; commit two added compute_crc and replay_valid_entries for crash safety.",
+      "question": null
+    },
+    {
+      "answer": "Line JSON avoids rewriting whole file; if throughput grows, batch fsync.",
+      "question": null
+    }
+  ]
+}

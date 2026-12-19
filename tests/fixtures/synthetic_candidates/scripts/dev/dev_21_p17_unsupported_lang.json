@@ -1,0 +1,9 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "DailySales filters region != null and amount > 0 before aggregating sum(amount) by region.",
+      "question": null
+    }
+  ]
+}

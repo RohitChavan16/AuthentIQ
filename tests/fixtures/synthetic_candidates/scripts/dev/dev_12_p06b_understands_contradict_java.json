@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "TaskStore.transition uses ConcurrentHashMap.replace and putIfAbsent for lock-free updates.",
+      "question": null
+    },
+    {
+      "answer": "I migrated this across ten commits from a synchronized TreeMap using JUnit 5 annotations and Maven pom.xml.",
+      "question": null
+    }
+  ]
+}

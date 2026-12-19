@@ -1,0 +1,44 @@
+{
+  "build_results": [
+    {
+      "build_command": "make",
+      "build_exit_code": 2,
+      "build_log": "build_results/kvindex/build.log",
+      "environment": "Docker image gcc:14.2.0",
+      "repo": "kvindex",
+      "run_command": null,
+      "run_exit_code": null,
+      "run_output": null,
+      "status": "failure"
+    },
+    {
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/ledgervault/build.log",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "repo": "ledgervault",
+      "run_command": "python -m unittest discover -s tests -v",
+      "run_exit_code": 1,
+      "run_output": "build_results/ledgervault/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_17_p13_failed_build_cpp",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/kvindex.bundle",
+      "name": "kvindex",
+      "url": "https://gitforge.example/vikram-joshi/kvindex"
+    },
+    {
+      "bundle": "repos/ledgervault.bundle",
+      "name": "ledgervault",
+      "url": "https://gitforge.example/vikram-joshi/ledgervault"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

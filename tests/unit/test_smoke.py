@@ -72,3 +72,56 @@ def test_module_entrypoint_runs_with_pythonpath() -> None:
     assert result.returncode == 0
     assert "AuthentIQ" in result.stdout
     assert "under development" in result.stdout.lower()
+
+
+def test_f01_standalone_and_varied_order_imports_have_no_cycles() -> None:
+    """F-01: Importing evaluator, planner, judgment, report_rank, and harness_adapter in any order succeeds."""
+    env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = (
+        f"{SRC_DIR}{os.pathsep}{existing_pythonpath}"
+        if existing_pythonpath
+        else str(SRC_DIR)
+    )
+
+    single_targets = (
+        "ai_interviewer.evaluator",
+        "ai_interviewer.evaluator.asked_handler",
+        "ai_interviewer.evaluator.grader",
+        "ai_interviewer.planner",
+        "ai_interviewer.planner.selector",
+        "ai_interviewer.judgment",
+        "ai_interviewer.judgment.engine",
+        "ai_interviewer.report_rank",
+        "ai_interviewer.report_rank.ranker",
+        "ai_interviewer.harness_adapter",
+        "ai_interviewer.harness_adapter.mapper",
+        "ai_interviewer.copilot",
+    )
+    for mod in single_targets:
+        res = subprocess.run(
+            [sys.executable, "-c", f"import importlib; importlib.import_module({mod!r})"],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"Import {mod} failed: {res.stderr}"
+
+    import_orders = (
+        "import ai_interviewer.evaluator, ai_interviewer.harness_adapter, ai_interviewer.judgment",
+        "import ai_interviewer.judgment, ai_interviewer.planner, ai_interviewer.evaluator",
+        "import ai_interviewer.report_rank, ai_interviewer.planner, ai_interviewer.copilot",
+        "import ai_interviewer.harness_adapter, ai_interviewer.report_rank, ai_interviewer.evaluator",
+    )
+    for stmt in import_orders:
+        res = subprocess.run(
+            [sys.executable, "-c", stmt],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"Import order {stmt!r} failed: {res.stderr}"

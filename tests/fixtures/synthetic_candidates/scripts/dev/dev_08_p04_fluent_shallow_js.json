@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "StreamQueue delivers scalable asynchronous messaging with modern architecture and clean abstractions for reliability.",
+      "question": null
+    },
+    {
+      "answer": "We followed industry best practices, modular design patterns, and thorough engineering discipline throughout development.",
+      "question": null
+    },
+    {
+      "answer": "Performance and maintainability were balanced carefully by leveraging best-in-class engineering standards.",
+      "question": null
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+Vikram Joshi
+Nagpur, Maharashtra | vikram.j@example.invalid | https://gitforge.example/vikram-joshi
+
+PROJECTS
+KvIndex - C++17 key-to-offset hash index (Aug 2026)
+https://gitforge.example/vikram-joshi/kvindex
+- Implemented KvIndex::put and KvIndex::lookup backed by std::unordered_map in C++17.

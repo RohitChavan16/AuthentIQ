@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/pulsecache/build.log",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "repo": "pulsecache",
+      "run_command": "python -m unittest discover -s tests -v",
+      "run_exit_code": 0,
+      "run_output": "build_results/pulsecache/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_04_identity_swap_py",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/pulsecache.bundle",
+      "name": "pulsecache",
+      "url": "https://gitforge.example/miriam-fernandes/pulsecache"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

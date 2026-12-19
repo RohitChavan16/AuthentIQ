@@ -11,7 +11,9 @@ from ai_interviewer.repo_intel.build_inspector import (
 from ai_interviewer.repo_intel.git_inspector import (
     DEFAULT_GIT_TIMEOUT_SECONDS,
     BlobTooLargeError,
+    GitBatchBlobReader,
     GitBlobReadError,
+    GitBlobTimeoutError,
     GitCommitInfo,
     GitInspectionResult,
     GitInspectionStatus,
@@ -21,6 +23,7 @@ from ai_interviewer.repo_intel.git_inspector import (
     inspect_git_repo,
     inspect_git_repos,
     read_main_blob,
+    read_main_blobs_batch,
 )
 from ai_interviewer.repo_intel.graph_ranker import (
     DEFAULT_DAMPING_FACTOR,
@@ -90,7 +93,9 @@ __all__ = [
     "DEFAULT_PAGERANK_ITERATIONS",
     "DecisionCandidate",
     "DecisionCategory",
+    "GitBatchBlobReader",
     "GitBlobReadError",
+    "GitBlobTimeoutError",
     "GitCommitInfo",
     "GitInspectionResult",
     "GitInspectionStatus",
@@ -142,6 +147,7 @@ __all__ = [
     "profile_repository",
     "rank_repository_graph",
     "read_main_blob",
+    "read_main_blobs_batch",
     "scan_repo_path",
     "scan_repositories",
     "scan_repository",

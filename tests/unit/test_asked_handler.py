@@ -27,7 +27,7 @@ from ai_interviewer.llm_gateway import (
     RawGeneration,
     RuntimeCrashError,
 )
-from ai_interviewer.models import RepoInput
+from ai_interviewer.models import ExpectedFact, RepoInput
 from ai_interviewer.planner import SelectedSuggestion, build_question_pool
 from ai_interviewer.planner.selector import AdaptiveSelectorState
 from ai_interviewer.registry import REGISTRY, HeuristicDefinition, HeuristicRegistry
@@ -676,6 +676,8 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
 
     # Turn 2: interviewer_own on selfchat export -> deferred checklist resolves in record()
     s2 = copilot.suggest()
+    s2_pq_id = copilot.outstanding_suggestion.question.pq_id
+    s2_proj_id = copilot.outstanding_suggestion.question.project_id
     assert s2["question"] != s1["question"]
     assert copilot.suggest() == s2  # idempotency intact
     own_q = "In selfchat, how does export write markdown output?"
@@ -694,11 +696,22 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
     hist2 = copilot.asked_history[-1]
     assert hist2.checklist_mode in ("adhoc_mt07", "adhoc_lexical_fallback")
     assert hist2.expected_facts
+    assert hist2.disagreement_detected is False
     assert asked2_ms < 10000.0 and rec2_ms < 10000.0
+    assert copilot.selector_state is not None
+    # F-03: valid mapped interviewer_own turn updates the target assessment cell without consuming s2's pq_id
+    assert s2_pq_id not in copilot.selector_state.used_pq_ids
+    assert hist2.mapped_project_id == s2_proj_id
+    covered_cell = copilot.selector_state.coverage_matrix.get_cell(
+        hist2.mapped_project_id,
+        hist2.mapped_area,
+        hist2.mapped_level,
+    )
+    assert covered_cell is not None and covered_cell.status == "covered"
 
-    # Next suggest(): s2 was NOT asked in Turn 2 (replaced by own_q), so selector can still consider s2 cleanly!
+    # Next suggest(): advances past the newly covered cell instead of redundantly repeating s2
     s3 = copilot.suggest()
-    assert s3["question"] == s2["question"]
+    assert s3["question"] != s2["question"]
 
     # Turn 3: P21 personal question -> neutral, no coverage mutation
     ack3 = copilot.asked("Are you married and where is your hometown?")
@@ -708,10 +721,138 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
     copilot.record("Prefer not to discuss personal details.")
     assert copilot.asked_history[-1].expected_facts == []
 
-    # Next suggest() still remembers s2 wasn't asked yet (no accidental double consumption or skipping)
-    assert copilot.suggest()["question"] == s2["question"]
+    # Next suggest() after neutral P21 turn remains s3 without skipping uncovered cells
+    assert copilot.suggest()["question"] == s3["question"]
 
     rep = copilot.report()
     assert rep["verdict"] == "Inconclusive"
     captured = capsys.readouterr()
     assert captured.out == ""
+
+
+def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> None:
+    """F-03: Mapped interviewer_own updates coverage iff checklist+evidence+mapping are valid; guards reject invalid paths."""
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot()
+    copilot.start(**params)
+    assert copilot.selector_state is not None
+
+    # 1. Valid mapped interviewer_own on (aeb2d262a021, understanding, 2) with empty answer -> no credit ("covered" blocked)
+    s1 = copilot.suggest()
+    assert s1["question"] is not None
+    s1_pq_id = copilot.outstanding_suggestion.question.pq_id
+    own_q = "In selfchat, how does export write markdown output?"
+    copilot.asked(own_q)
+    copilot.record("")
+    t1 = copilot.turn_evaluation_history[-1]
+    assert t1.asked_record.source == "interviewer_own"
+    assert t1.evaluation is not None and t1.evaluation.specificity == "no_answer"
+    u2_cell = copilot.selector_state.coverage_matrix.get_cell("aeb2d262a021", "understanding", 2)
+    assert u2_cell is not None and u2_cell.status == "probed"
+    assert s1_pq_id not in copilot.selector_state.used_pq_ids
+
+    # Next suggest() does NOT skip uncovered understanding cells
+    s2 = copilot.suggest()
+    assert s2["question"] == s1["question"]
+
+    # 2. Valid mapped interviewer_own with substantiated candidate answer -> marks cell covered and skips it cleanly
+    copilot.asked(own_q)
+    copilot.record("export formats stored notes into markdown sections.")
+    t2 = copilot.turn_evaluation_history[-1]
+    assert t2.asked_record.matched_pq_id is None
+    assert t2.evidence_ids
+    assert t2.evaluation is not None and t2.evaluation.specificity == "specific_correct"
+    assert u2_cell.status == "covered"
+    s3 = copilot.suggest()
+    assert copilot.outstanding_suggestion is not None and copilot.outstanding_suggestion.question is not None
+    assert not (
+        copilot.outstanding_suggestion.question.project_id == "aeb2d262a021"
+        and copilot.outstanding_suggestion.question.area == "understanding"
+        and copilot.outstanding_suggestion.question.level == 2
+    )
+
+    # 3. Repeated identical interviewer_own turn does not double-count or corrupt covered cell status
+    before_count = len(copilot._adapter._ledger._items)  # noqa: SLF001
+    copilot.asked(own_q)
+    copilot.record("export formats stored notes into markdown sections.")
+    assert u2_cell.status == "covered"
+    assert s1_pq_id not in copilot.selector_state.used_pq_ids
+    ledger_ids = [item.evidence_id for item in copilot._adapter._ledger._items]  # noqa: SLF001
+    assert len(ledger_ids) == len(set(ledger_ids))
+    assert len(ledger_ids) >= before_count
+
+    # 4. Unmapped interviewer_own question stays unclassified and never mutates technical coverage
+    before_snapshot = {
+        (c.project_id, c.area, c.level): (c.status, c.attempt_count, c.failure_count)
+        for c in copilot.selector_state.coverage_matrix.cells
+    }
+    copilot.suggest()
+    copilot.asked("How do you generally prioritize technical debt across engineering teams?")
+    copilot.record("We triage reliability bugs before feature work.")
+    assert copilot.asked_history[-1].classification_scope == "unclassified"
+    after_snapshot = {
+        (c.project_id, c.area, c.level): (c.status, c.attempt_count, c.failure_count)
+        for c in copilot.selector_state.coverage_matrix.cells
+    }
+    assert after_snapshot == before_snapshot
+
+    # 5. Missing/ungrounded checklist or ownership-mapped interviewer_own never awards credit
+    copilot.suggest()
+    copilot.asked("In selfchat, what git commit changed message formatting?")
+    copilot.record("I edited message.py in commit 54e5c04a.")
+    own_last = copilot.asked_history[-1]
+    assert own_last.source == "interviewer_own"
+    own_cell = copilot.selector_state.coverage_matrix.get_cell("aeb2d262a021", "ownership", own_last.mapped_level or 1)
+    if own_cell is not None:
+        assert own_cell.status == "uncovered"
+
+    # 6. Invalid project/area/level mapping or missing evidence never mutates assessable coverage
+    def _specific_correct_no_evidence_gw(prompt, _config):
+        if prompt.task_id == "MT-08":
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "fact_results": [{"fact_id": "bad_fact", "status": "covered"}],
+                        "specificity": "specific_correct",
+                        "manipulation_flags": [],
+                    }
+                ),
+                finish_reason="stop",
+            )
+        return RawGeneration(text='{"assertions": []}', finish_reason="stop")
+
+    guarded_copilot = AuthentIQCopilot(runtime=MockLLMRuntime(responder=_specific_correct_no_evidence_gw))
+    guarded_copilot.start(**params)
+    guarded_copilot.suggest()
+    guarded_copilot.asked(own_q)
+    assert guarded_copilot.current_asked_record is not None
+    # Simulate an ungrounded / bogus project mapping AND unresolvable evidence
+    guarded_copilot._current_asked_record = guarded_copilot.current_asked_record.model_copy(  # noqa: SLF001
+        update={
+            "mapped_project_id": "nonexistent_proj",
+            "expected_facts": [
+                ExpectedFact(fact_id="bad_fact", text="Missing anchors.", anchors=[], required=True)
+            ],
+            "checklist_mode": "adhoc_mt07",
+            "insufficient_evidence": False,
+        }
+    )
+    guarded_copilot.record("export formats stored notes into markdown sections.")
+    last_eval = guarded_copilot.turn_evaluation_history[-1].evaluation
+    assert last_eval is not None and last_eval.specificity == "vague"
+    assert all(
+        c.status in ("uncovered", "ineligible")
+        for c in guarded_copilot.selector_state.coverage_matrix.cells  # type: ignore[union-attr]
+    )
+
+    # 7. Suggested_modified continues updating its target cell normally
+    guarded_copilot2 = AuthentIQCopilot()
+    guarded_copilot2.start(**params)
+    s_mod = guarded_copilot2.suggest()
+    assert guarded_copilot2.outstanding_suggestion is not None and guarded_copilot2.outstanding_suggestion.question is not None
+    target_pq = guarded_copilot2.outstanding_suggestion.question
+    reworded = f"Could you walk me through: {s_mod['question']}"
+    guarded_copilot2.asked(reworded)
+    assert guarded_copilot2.asked_history[-1].source == "suggested_modified"
+    guarded_copilot2.record("find_tags extracts lowercase hashtag tokens with a regex.")
+    assert target_pq.pq_id in guarded_copilot2.selector_state.used_pq_ids  # type: ignore[union-attr]

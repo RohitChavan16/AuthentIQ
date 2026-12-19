@@ -22,6 +22,9 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
 ]
+t4 = [
+    "llama-cpp-python==0.3.38",
+]
 
 [project.scripts]
 authentiq = "ai_interviewer.cli:main"

@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "LedgerVault uses append_entry with compute_crc and replay_valid_entries skips broken tails.",
+      "question": null
+    },
+    {
+      "answer": "StreamQueue uses head and tail modulo capacity in BoundedQueue.",
+      "question": null
+    }
+  ]
+}

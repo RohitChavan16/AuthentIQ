@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "qdl-check pipelines/",
+      "build_exit_code": 0,
+      "build_log": "build_results/querydsl/build.log",
+      "environment": "Docker image debian:bookworm-slim",
+      "repo": "querydsl",
+      "run_command": "qdl-run pipelines/sales.qdl",
+      "run_exit_code": 0,
+      "run_output": "build_results/querydsl/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_21_p17_unsupported_lang",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/querydsl.bundle",
+      "name": "querydsl",
+      "url": "https://gitforge.example/dev-qdl/querydsl"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

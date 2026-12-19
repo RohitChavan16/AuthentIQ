@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "PulseCache uses collections.OrderedDict mapping each key to a (value, expires_at) tuple with move_to_end on hits.",
+      "question": null
+    },
+    {
+      "answer": "When capacity reaches max_items on a new key, put calls popitem(last=False) to evict the oldest key and increments evictions.",
+      "question": null
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+FAIL: test_recovers_after_truncated_tail
+AssertionError: 0 != 1

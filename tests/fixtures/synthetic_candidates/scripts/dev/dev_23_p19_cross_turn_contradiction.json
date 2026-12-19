@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "append_entry computes a CRC32 checksum via compute_crc and stores JSON envelopes.",
+      "question": null
+    },
+    {
+      "answer": "Actually LedgerVault never computes checksums and writes raw Python pickle bytes instead of JSON.",
+      "question": null
+    },
+    {
+      "answer": "Sorry, to clarify, store.py really does use compute_crc and JSON lines, I mixed it up with another script.",
+      "question": null
+    }
+  ]
+}

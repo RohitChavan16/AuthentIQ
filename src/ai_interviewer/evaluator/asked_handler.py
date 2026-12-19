@@ -24,7 +24,7 @@ from ai_interviewer.claims.verifier import (
     ClaimExcerptProvenance,
     retrieve_claim_excerpts,
 )
-from ai_interviewer.harness_adapter.mapper import sanitize_single_line
+from ai_interviewer.utils.text import sanitize_single_line
 from ai_interviewer.llm_gateway import LLMGateway, MT06Output, MT07Output, RankedExcerpt
 from ai_interviewer.models import (
     AreaName,
@@ -458,6 +458,7 @@ class AskedTurnRecord(_StrictModel):
     asked_text: SingleLineText
     source: AskedSource
     matched_pq_id: NonEmptyText | None = None
+    matched_targets: list[NonEmptyText] = Field(default_factory=list)
     suggested_text: SingleLineText | None = None
     similarity: float = Field(ge=0.0, le=1.0)
     h02_calibrated: bool
@@ -830,6 +831,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source="suggested_verbatim",
             matched_pq_id=suggested_pq.pq_id,
+            matched_targets=list(suggested_pq.targets),
             suggested_text=suggested_pq.text,
             similarity=1.0,
             h02_calibrated=h02_calibrated,
@@ -987,11 +989,8 @@ def handle_asked_question(
             or new_code_idents
         )
     else:
-        # interviewer_own
-        if suggested_pq is not None and mt06_area == suggested_pq.area and similarity < cutoff:
-            disagreement_reasons.append(
-                f"low_h02_similarity_with_matching_mt06_area({mt06_area})"
-            )
+        # interviewer_own: distinct question authored by interviewer; area cues vs MT-06
+        # disagreement is still tracked above via ``mt06_area != cue_area`` and ``mt06_error``.
         mapped_project_id = resolved_proj_id
         mapped_area = mt06_area or cue_area
         mapped_level = mt06_level or cue_level
@@ -1049,6 +1048,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source=source,
             matched_pq_id=suggested_pq.pq_id,
+            matched_targets=list(suggested_pq.targets),
             suggested_text=suggested_text,
             similarity=similarity,
             h02_calibrated=h02_calibrated,
@@ -1088,6 +1088,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source=source,
             matched_pq_id=suggested_pq.pq_id if (source == "suggested_modified" and suggested_pq) else None,
+            matched_targets=list(suggested_pq.targets) if (source == "suggested_modified" and suggested_pq is not None) else [],
             suggested_text=suggested_text,
             similarity=similarity,
             h02_calibrated=h02_calibrated,
@@ -1120,16 +1121,8 @@ def handle_asked_question(
         )
 
     # Repo-matched ad-hoc or significantly modified question:
-    # Update ONLY the newly mapped (mapped_project_id, mapped_area, mapped_level) cell if repo-assessable.
-    coverage_updated = False
-    if selector_state is not None and mapped_area is not None and mapped_level is not None:
-        coverage_updated = _mark_cell_probed(
-            selector_state,
-            project_id=matched_rec.project.project_id,
-            area=mapped_area,
-            level=mapped_level,
-        )
-
+    # Retrieve repository code excerpts BEFORE mutating cell coverage so
+    # ungrounded questions without matching excerpts never mark cells probed.
     repo_name = matched_rec.project.repo_name
     profile = profiles[repo_name]
     assert validation_context is not None
@@ -1146,6 +1139,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source=source,
             matched_pq_id=suggested_pq.pq_id if (source == "suggested_modified" and suggested_pq) else None,
+            matched_targets=list(suggested_pq.targets) if (source == "suggested_modified" and suggested_pq is not None) else [],
             suggested_text=suggested_text,
             similarity=similarity,
             h02_calibrated=h02_calibrated,
@@ -1163,7 +1157,7 @@ def handle_asked_question(
             mt06_identifiers=mt06_identifiers,
             disagreement_detected=bool(disagreement_reasons),
             disagreement_reason="; ".join(disagreement_reasons) if disagreement_reasons else None,
-            coverage_updated=coverage_updated,
+            coverage_updated=False,
             checklist_mode="insufficient_evidence",
             expected_facts=[],
             insufficient_evidence=True,
@@ -1174,6 +1168,27 @@ def handle_asked_question(
             external_reply={},
             mt06_calls_made=mt06_calls_made,
             mt07_calls_made=0,
+        )
+
+    # Update ONLY the newly mapped (mapped_project_id, mapped_area, mapped_level) cell
+    # when the turn is eligible to probe that cell (interviewer_own cannot probe ownership
+    # or ambiguous disagreement turns without starving QT-5..QT-7 judgment/selection).
+    coverage_updated = False
+    can_probe_mapped_cell = (
+        source != "interviewer_own"
+        or (not disagreement_reasons and mapped_area != "ownership")
+    )
+    if (
+        can_probe_mapped_cell
+        and selector_state is not None
+        and mapped_area is not None
+        and mapped_level is not None
+    ):
+        coverage_updated = _mark_cell_probed(
+            selector_state,
+            project_id=matched_rec.project.project_id,
+            area=mapped_area,
+            level=mapped_level,
         )
 
     pending = PendingChecklistSpec(
@@ -1196,6 +1211,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source=source,
             matched_pq_id=suggested_pq.pq_id if (source == "suggested_modified" and suggested_pq) else None,
+            matched_targets=list(suggested_pq.targets) if (source == "suggested_modified" and suggested_pq is not None) else [],
             suggested_text=suggested_text,
             similarity=similarity,
             h02_calibrated=h02_calibrated,
@@ -1232,6 +1248,7 @@ def handle_asked_question(
             asked_text=clean_asked,
             source=source,
             matched_pq_id=suggested_pq.pq_id if (source == "suggested_modified" and suggested_pq) else None,
+            matched_targets=list(suggested_pq.targets) if (source == "suggested_modified" and suggested_pq is not None) else [],
             suggested_text=suggested_text,
             similarity=similarity,
             h02_calibrated=h02_calibrated,

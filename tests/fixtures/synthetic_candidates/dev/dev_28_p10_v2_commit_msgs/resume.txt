@@ -1,0 +1,16 @@
+Aarav Deshmukh
+Mysuru, Karnataka | aarav.deshmukh@example.invalid | https://gitforge.example/aarav-deshmukh
+
+EDUCATION
+B.Tech Computer Science, Malnad College of Engineering, Mysuru (2023 - 2027)
+
+SKILLS
+Languages: Python, SQL, C++
+Tools: Git, unittest, argparse
+
+PROJECTS
+LedgerVault - crash-safe append-only ledger (Aug 2026)
+https://gitforge.example/aarav-deshmukh/ledgervault
+- Built an append-only JSONL ledger engine in Python with CRC32 checksum envelopes.
+- Implemented replay_valid_entries to skip truncated tail lines while keeping earlier records.
+- Wrote unittest coverage for corrupted tail recovery and CLI balance summaries.

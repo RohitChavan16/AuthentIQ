@@ -308,8 +308,22 @@ def test_all_qt_templates_and_slot_validators(tmp_path: Path) -> None:
         render_qt7(project_id="p1", project_label="StoreApp", technology="sqlite", anchors=[c_resume, c_store], expected_facts=fact("qt7", [c_resume, c_store])),
         render_qt8(project_id="p1", project_label="StoreApp", skill_token="python", anchors=[c_jd, c_store], expected_facts=fact("qt8", [c_jd, c_store])),
         render_qt9(project_id="p1", project_label="StoreApp", area="understanding", level=1, component_id="save", edge_kind="corrupted records or mid-operation I/O failure", anchors=[c_store], expected_facts=fact("qt9", [c_store]), followup_of="pq_parent"),
-        render_qt10(project_id="p1", area="design_reasoning", level=3, component_id="save", assertion_kind="in-memory storage", path="src/store.py", anchor_fact_kind="data persistence and storage management", anchors=[c_store, c_ans], expected_facts=fact("qt10", [c_store, c_ans]), followup_of="pq_parent"),
     ]
+
+    # QT-10 safety gate (D3 / T-5.1 Stage 2): must remain inactive and never leak path/fact slots.
+    with pytest.raises(ValueError, match="gated inactive"):
+        render_qt10(
+            project_id="p1",
+            area="design_reasoning",
+            level=3,
+            component_id="save",
+            assertion_kind="in-memory storage",
+            path="src/store.py",
+            anchor_fact_kind="data persistence and storage management",
+            anchors=[c_store, c_ans],
+            expected_facts=fact("qt10", [c_store, c_ans]),
+            followup_of="pq_parent",
+        )
 
     for item in rendered:
         assert "\n" not in item.question.text and "\r" not in item.question.text

@@ -1,0 +1,7 @@
+Meera Nair
+Bengaluru, Karnataka | meera.nair@example.invalid | https://gitforge.example/meera-nair
+
+PROJECTS
+TeamPortal - shared portal backend (Auth Module) (Aug 2026)
+https://gitforge.example/meera-nair/teamportal
+- Implemented the HMAC-SHA256 session signing and constant-time verify_session module (portal/auth.py).

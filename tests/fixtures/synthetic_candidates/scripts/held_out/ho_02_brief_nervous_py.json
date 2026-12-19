@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "Um, OrderedDict maps key to (value, expires_at); get calls move_to_end.",
+      "question": null
+    },
+    {
+      "answer": "Full cache calls popitem(last=False) and bumps evictions, sorry if brief.",
+      "question": null
+    },
+    {
+      "answer": "First commit was plain dict; second added OrderedDict and now_tick >= expires_at.",
+      "question": null
+    },
+    {
+      "answer": "now_tick avoids sleep in tests; for concurrency, shard with locks.",
+      "question": null
+    }
+  ]
+}

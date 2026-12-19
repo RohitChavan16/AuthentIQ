@@ -1,0 +1,2 @@
+src/kvindex.cpp:4: error: expected ';' before '}' token
+make: *** [Makefile:4: all] Error 1

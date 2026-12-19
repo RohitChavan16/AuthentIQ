@@ -1,0 +1,11 @@
+Vikram Joshi
+Nagpur, Maharashtra | vikram.j@example.invalid | https://gitforge.example/vikram-joshi
+
+PROJECTS
+KvIndex - C++17 hash index (Aug 2026)
+https://gitforge.example/vikram-joshi/kvindex
+- Built KvIndex::put and KvIndex::lookup using std::unordered_map.
+
+LedgerVault - Python JSONL store (Aug 2026)
+https://gitforge.example/vikram-joshi/ledgervault
+- Built append_entry and replay_valid_entries with CRC32 checks.

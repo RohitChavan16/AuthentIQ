@@ -58,7 +58,11 @@ from ai_interviewer.models import (
     SkillLevel,
 )
 from ai_interviewer.repo_intel.build_inspector import BuildInspectionResult
-from ai_interviewer.repo_intel.git_inspector import read_main_blob
+from ai_interviewer.repo_intel.git_inspector import (
+    BlobTooLargeError,
+    GitBlobReadError,
+    read_main_blob,
+)
 from ai_interviewer.repo_intel.profiler import DecisionCandidate, ProjectProfile
 from ai_interviewer.state_evidence.ledger import EvidenceLedger
 from ai_interviewer.state_evidence.validators import ValidationContext, normalize, validate_anchor
@@ -737,7 +741,11 @@ def retrieve_claim_excerpts(
         if repo_path is None or not repo_path.is_dir():
             cache[key] = None
             return None
-        blob = read_main_blob(repo_path, rel_path, max_bytes=DEFAULT_MAX_FILE_BYTES_READ)
+        try:
+            blob = read_main_blob(repo_path, rel_path, max_bytes=DEFAULT_MAX_FILE_BYTES_READ)
+        except (BlobTooLargeError, GitBlobReadError):
+            cache[key] = None
+            return None
         if blob is None or b"\x00" in blob[:2048]:
             cache[key] = None
             return None

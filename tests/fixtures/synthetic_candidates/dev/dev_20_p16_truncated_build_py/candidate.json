@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/ledgervault/build.log",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "repo": "ledgervault",
+      "run_command": "python -m unittest discover -s tests -v",
+      "run_exit_code": 0,
+      "run_output": "build_results/ledgervault/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_20_p16_truncated_build_py",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/ledgervault.bundle",
+      "name": "ledgervault",
+      "url": "https://gitforge.example/aarav-deshmukh/ledgervault"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

@@ -12,13 +12,20 @@ from pydantic import Field, ValidationError
 
 from ai_interviewer.llm_gateway.prompts import BuiltPrompt, build_prompt
 from ai_interviewer.llm_gateway.runtime import (
+    ContextOverflowError,
     GenerationConfig,
     LLMRuntime,
     MockLLMRuntime,
     RawGeneration,
+    RuntimeBusyError,
     RuntimeCrashError,
+    RuntimeLifecycleCoordinator,
+    RuntimeLifecycleState,
     RuntimeTimeoutError,
+    RuntimeUnavailableError,
+    TokenizerError,
     get_gateway_logger,
+    get_runtime_lifecycle,
     redirect_stdout_to_stderr,
 )
 from ai_interviewer.llm_gateway.tasks import (
@@ -62,15 +69,28 @@ class LLMGateway:
         self,
         runtime: LLMRuntime | None = None,
         default_timeout_seconds: float = 9.0,
+        *,
+        owns_runtime: bool | None = None,
+        cancel_grace_seconds: float = 0.02,
+        shutdown_wait_seconds: float = 0.5,
     ) -> None:
         if not (0.0 < default_timeout_seconds < 10.0):
             raise ValueError(
                 "default_timeout_seconds must satisfy 0 < timeout < 10.0"
             )
+        if cancel_grace_seconds < 0.0:
+            raise ValueError("cancel_grace_seconds must be >= 0.0")
+        if shutdown_wait_seconds < 0.0:
+            raise ValueError("shutdown_wait_seconds must be >= 0.0")
         self._runtime: LLMRuntime = runtime if runtime is not None else MockLLMRuntime()
+        self._owns_runtime = (runtime is None) if owns_runtime is None else bool(owns_runtime)
+        self._lifecycle: RuntimeLifecycleCoordinator = get_runtime_lifecycle(self._runtime)
         self._default_timeout_seconds = default_timeout_seconds
+        self._cancel_grace_seconds = float(cancel_grace_seconds)
+        self._shutdown_wait_seconds = float(shutdown_wait_seconds)
         self._cache: dict[str, GatewayResponse] = {}
         self._initialized = False
+        self._closed = False
         self._hung_lock = threading.Lock()
         self._hung_workers = 0
         self._logger = get_gateway_logger()
@@ -81,6 +101,16 @@ class LLMGateway:
         return self._runtime
 
     @property
+    def owns_runtime(self) -> bool:
+        """Whether ``close()`` is permitted to shut down the underlying runtime."""
+        return self._owns_runtime
+
+    @property
+    def runtime_state(self) -> RuntimeLifecycleState:
+        """Return the current lifecycle state of the coordinated runtime."""
+        return self._lifecycle.state
+
+    @property
     def cache_size(self) -> int:
         """Return the number of valid cached responses currently stored."""
         return len(self._cache)
@@ -89,17 +119,28 @@ class LLMGateway:
         """Clear the in-process prompt-hash cache."""
         self._cache.clear()
 
-    def close(self) -> None:
-        """Close underlying runtime resources under stdout isolation."""
-        with redirect_stdout_to_stderr():
-            self._runtime.close()
+    def close(self, *, wait_timeout_seconds: float | None = None) -> RuntimeLifecycleState:
+        """Close gateway state and owned runtime cleanly under stdout isolation.
+
+        Caller-owned runtimes (``owns_runtime=False``) are left open so a
+        shared runtime instance can outlive a single interview session.
+        """
         self._initialized = False
+        self._closed = True
+        if not self._owns_runtime:
+            return self._lifecycle.state
+        wait_budget = (
+            self._shutdown_wait_seconds
+            if wait_timeout_seconds is None
+            else float(wait_timeout_seconds)
+        )
+        return self._lifecycle.close(wait_timeout_seconds=wait_budget)
 
     def _ensure_initialized(self) -> None:
-        if not self._initialized:
-            with redirect_stdout_to_stderr():
-                self._runtime.initialize()
-            self._initialized = True
+        if self._closed:
+            raise RuntimeUnavailableError("LLMGateway session is closed")
+        self._lifecycle.ensure_initialized(wait_timeout_seconds=self._shutdown_wait_seconds)
+        self._initialized = True
 
     def _build_generation_config(
         self,
@@ -145,7 +186,7 @@ class LLMGateway:
         prompt: BuiltPrompt,
         config: GenerationConfig,
     ) -> RawGeneration:
-        """Run runtime generation in a daemon thread with bounded hung-thread protection."""
+        """Run runtime generation via lifecycle coordinator with hung-worker bounds."""
         with self._hung_lock:
             if self._hung_workers >= _MAX_HUNG_WORKERS:
                 raise RuntimeTimeoutError(
@@ -153,48 +194,24 @@ class LLMGateway:
                     "worker thread(s) still running"
                 )
 
-        result_box: dict[str, Any] = {}
-        state = {"timed_out": False, "finished": False}
-
-        def _worker() -> None:
-            try:
-                with redirect_stdout_to_stderr():
-                    result_box["raw"] = self._runtime.generate(prompt, config)
-            except BaseException as exc:  # noqa: BLE001 - captured across worker thread
-                result_box["exc"] = exc
-            finally:
-                with self._hung_lock:
-                    state["finished"] = True
-                    if state["timed_out"]:
-                        self._hung_workers = max(0, self._hung_workers - 1)
-
-        thread = threading.Thread(
-            target=_worker,
-            name=f"llm-gw-{prompt.task_id}",
-            daemon=True,
-        )
-        thread.start()
-        thread.join(timeout=config.timeout_seconds)
-        if thread.is_alive():
+        def _on_timeout_hung() -> None:
             with self._hung_lock:
-                if not state["finished"]:
-                    state["timed_out"] = True
-                    self._hung_workers += 1
-            raise RuntimeTimeoutError(
-                f"Gateway call for {prompt.task_id} timed out after "
-                f"{config.timeout_seconds:.2f}s"
+                self._hung_workers += 1
+
+        def _on_hung_finished() -> None:
+            with self._hung_lock:
+                self._hung_workers = max(0, self._hung_workers - 1)
+
+        try:
+            return self._lifecycle.run_generation(
+                prompt,
+                config,
+                cancel_grace_seconds=self._cancel_grace_seconds,
+                on_timeout_hung=_on_timeout_hung,
+                on_hung_finished=_on_hung_finished,
             )
-        if "exc" in result_box:
-            exc = result_box["exc"]
-            if isinstance(exc, (RuntimeCrashError, RuntimeTimeoutError)):
-                raise exc
-            raise RuntimeCrashError(f"Runtime generation failed: {exc}") from exc
-        raw = result_box.get("raw")
-        if not isinstance(raw, RawGeneration):
-            raise _OutputValidationError(
-                f"Runtime returned unexpected payload type: {type(raw).__name__}"
-            )
-        return raw
+        except TypeError as exc:
+            raise _OutputValidationError(str(exc)) from exc
 
     @staticmethod
     def _parse_and_validate_output(
@@ -276,8 +293,45 @@ class LLMGateway:
             attempts += 1
             try:
                 self._ensure_initialized()
+                self._lifecycle.preflight_context(prompt, gen_config)
                 raw = self._generate_with_timeout(prompt, gen_config)
                 validated_output = self._parse_and_validate_output(task_spec, raw)
+            except ContextOverflowError as exc:
+                self._logger.warning("Context overflow on %s: %s", task_id, exc)
+                return self._run_fallback(
+                    task_spec,
+                    validated_input,
+                    attempts,
+                    cache_key,
+                    f"context_overflow: {exc}",
+                )
+            except TokenizerError as exc:
+                self._logger.warning("Tokenizer error on %s: %s", task_id, exc)
+                return self._run_fallback(
+                    task_spec,
+                    validated_input,
+                    attempts,
+                    cache_key,
+                    f"tokenizer_error: {exc}",
+                )
+            except RuntimeBusyError as exc:
+                self._logger.warning("Runtime context busy on %s: %s", task_id, exc)
+                return self._run_fallback(
+                    task_spec,
+                    validated_input,
+                    attempts,
+                    cache_key,
+                    f"runtime_busy: {exc}",
+                )
+            except RuntimeUnavailableError as exc:
+                self._logger.warning("Runtime unavailable on %s: %s", task_id, exc)
+                return self._run_fallback(
+                    task_spec,
+                    validated_input,
+                    attempts,
+                    cache_key,
+                    f"runtime_unavailable: {exc}",
+                )
             except RuntimeCrashError as exc:
                 self._logger.warning(
                     "Runtime crash on %s (attempt %d/%d): %s",
@@ -288,8 +342,9 @@ class LLMGateway:
                 )
                 if retry_idx < _MAX_CRASH_RETRIES:
                     try:
-                        with redirect_stdout_to_stderr():
-                            self._runtime.restart()
+                        self._lifecycle.restart(
+                            wait_timeout_seconds=self._shutdown_wait_seconds
+                        )
                         self._initialized = True
                     except Exception as restart_exc:  # noqa: BLE001
                         self._initialized = False

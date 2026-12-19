@@ -1,0 +1,17 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "Looking at TaskStore.java, transition calls putIfAbsent when from is null and replace(id, from, to) on existing keys.",
+      "question": null
+    },
+    {
+      "answer": "ConcurrentHashMap avoids coarse locking across unrelated task IDs during concurrent state updates.",
+      "question": null
+    },
+    {
+      "answer": "I am not sure how the original commits evolved or what bug motivated changing from the earlier version.",
+      "question": null
+    }
+  ]
+}

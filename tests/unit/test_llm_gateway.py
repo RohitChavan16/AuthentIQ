@@ -522,3 +522,157 @@ def test_repeated_timeouts_bound_hung_worker_threads() -> None:
     finally:
         release.set()
         time.sleep(0.05)
+
+
+def test_f02_concurrent_and_nested_stdout_redirection_with_exceptions() -> None:
+    """F-02: Overlapping threads (A->B->A->B, B->A), nested calls, and exceptions never restore sys.stdout/fd1 early."""
+    repo_root = Path(__file__).resolve().parents[2]
+    src_dir = repo_root / "src"
+    script = r"""
+import io
+import os
+import sys
+import threading
+from ai_interviewer.llm_gateway.runtime import redirect_stdout_to_stderr
+
+orig_stdout = sys.stdout
+
+# 1. Nested contexts + exception in inner context
+try:
+    with redirect_stdout_to_stderr():
+        assert sys.stdout is not orig_stdout
+        try:
+            with redirect_stdout_to_stderr():
+                sys.stdout.write("NESTED_INNER_BEFORE_EXC\n")
+                raise RuntimeError("inner boom")
+        except RuntimeError:
+            pass
+        assert sys.stdout is not orig_stdout
+        sys.stdout.write("NESTED_OUTER_AFTER_EXC\n")
+finally:
+    assert sys.stdout is orig_stdout
+
+# 2. Overlapping A enters -> B enters -> A exits (with exception) -> B still protected -> B exits
+both_entered = threading.Barrier(2)
+a_exited = threading.Event()
+b_wrote_before_a_exit = threading.Event()
+errors = []
+
+def worker_a():
+    try:
+        with redirect_stdout_to_stderr():
+            both_entered.wait(timeout=5.0)
+            assert b_wrote_before_a_exit.wait(timeout=5.0)
+            sys.stdout.write("FROM_A_BEFORE_EXC\n")
+            raise ValueError("worker A abort")
+    except ValueError:
+        pass
+    except BaseException as exc:
+        errors.append(("A", repr(exc)))
+    finally:
+        a_exited.set()
+
+def worker_b():
+    try:
+        with redirect_stdout_to_stderr():
+            both_entered.wait(timeout=5.0)
+            sys.stdout.write("FROM_B_WHILE_BOTH\n")
+            b_wrote_before_a_exit.set()
+            assert a_exited.wait(timeout=5.0)
+            assert sys.stdout is not orig_stdout
+            sys.stdout.write("FROM_B_AFTER_A_EXIT\n")
+            os.write(1, b"FD1_FROM_B_AFTER_A_EXIT\n")
+    except BaseException as exc:
+        errors.append(("B", repr(exc)))
+
+ta = threading.Thread(target=worker_a)
+tb = threading.Thread(target=worker_b)
+ta.start()
+tb.start()
+ta.join(timeout=5.0)
+tb.join(timeout=5.0)
+assert not errors, errors
+assert sys.stdout is orig_stdout
+
+# 3. Overlapping A enters -> B enters -> B exits BEFORE A -> A writes safely -> A exits
+both2 = threading.Barrier(2)
+b2_exited = threading.Event()
+
+def worker_a2():
+    try:
+        with redirect_stdout_to_stderr():
+            both2.wait(timeout=5.0)
+            assert b2_exited.wait(timeout=5.0)
+            assert sys.stdout is not orig_stdout
+            sys.stdout.write("FROM_A_AFTER_B_EXIT\n")
+            os.write(1, b"FD1_FROM_A_AFTER_B_EXIT\n")
+    except BaseException as exc:
+        errors.append(("A2", repr(exc)))
+
+def worker_b2():
+    try:
+        with redirect_stdout_to_stderr():
+            both2.wait(timeout=5.0)
+            sys.stdout.write("FROM_B2_FIRST\n")
+    except BaseException as exc:
+        errors.append(("B2", repr(exc)))
+    finally:
+        b2_exited.set()
+
+ta2 = threading.Thread(target=worker_a2)
+tb2 = threading.Thread(target=worker_b2)
+ta2.start()
+tb2.start()
+ta2.join(timeout=5.0)
+tb2.join(timeout=5.0)
+assert not errors, errors
+assert sys.stdout is orig_stdout
+
+# 4. Concurrent writers storm behind Barrier
+storm = threading.Barrier(4)
+def storm_writer(idx):
+    try:
+        with redirect_stdout_to_stderr():
+            storm.wait(timeout=5.0)
+            print(f"STORM_PY_{idx}")
+            os.write(1, f"STORM_FD1_{idx}\n".encode("ascii"))
+    except BaseException as exc:
+        errors.append((f"S{idx}", repr(exc)))
+
+threads = [threading.Thread(target=storm_writer, args=(i,)) for i in range(4)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join(timeout=5.0)
+assert not errors, errors
+assert sys.stdout is orig_stdout
+print("PROTOCOL_STDOUT_OK")
+"""
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing}" if existing else str(src_dir)
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(repo_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == "PROTOCOL_STDOUT_OK"
+    for expected_stderr in (
+        "NESTED_INNER_BEFORE_EXC",
+        "NESTED_OUTER_AFTER_EXC",
+        "FROM_A_BEFORE_EXC",
+        "FROM_B_WHILE_BOTH",
+        "FROM_B_AFTER_A_EXIT",
+        "FD1_FROM_B_AFTER_A_EXIT",
+        "FROM_A_AFTER_B_EXIT",
+        "FD1_FROM_A_AFTER_B_EXIT",
+        "FROM_B2_FIRST",
+        "STORM_PY_0",
+        "STORM_FD1_3",
+    ):
+        assert expected_stderr not in proc.stdout
+        assert expected_stderr in proc.stderr

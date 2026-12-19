@@ -1,0 +1,7 @@
+Devika Shenoy
+Mangaluru, Karnataka | devika.s@example.invalid | https://gitforge.example/devika-shenoy
+
+PROJECTS
+OrderMatch - Java limit-order matcher (Sep 2026)
+https://gitforge.example/devika-shenoy/ordermatch
+- Built OrderBook using max-heap bids and min-heap asks PriorityQueues.

@@ -8,35 +8,32 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ai_interviewer.harness_adapter.mapper import (
+    map_evidence_items_to_external,
     map_area_assessment_to_external,
-    map_ranking_entry_to_external,
-    parse_rank_params,
     parse_start_input,
     read_text_utf8_replace,
     sanitize_single_line,
     validate_brief_payload,
     validate_feedback_payload,
     validate_notes_payload,
-    validate_ranking_payload,
     validate_report_payload,
     validate_suggestion_payload,
 )
 from ai_interviewer.llm_gateway import LLMGateway, MockLLMRuntime
 from ai_interviewer.models import (
     AreaAssessment,
+    EvidenceItem,
     InterviewInput,
     InterviewMode,
-    RankingEntry,
-    TierKeys,
 )
 from ai_interviewer.registry import export_for_report
+from ai_interviewer.report_rank.ranker import rank_candidates
 from ai_interviewer.state_evidence import (
     EvidenceLedger,
     InterviewStateMachine,
     InvalidStateTransitionError,
     ValidationContext,
 )
-from ai_interviewer.utils.hashing import content_hash_id
 
 _STUB_PLAN: tuple[tuple[str, str], ...] = (
     ("ownership", "Pending T-4.1 planner: probe repository authorship and process history."),
@@ -195,7 +192,7 @@ class AuthentIQAdapter:
             jd_text=parsed_input.jd_text,
             build_texts=build_texts,
         )
-        self._gateway = LLMGateway(runtime=MockLLMRuntime())
+        self._gateway = LLMGateway(runtime=MockLLMRuntime(), owns_runtime=True)
         self._input = parsed_input
         self._turns = []
         self._current_question = None
@@ -229,9 +226,15 @@ class AuthentIQAdapter:
         self._current_question = question
         return {}
 
-    def record(self, candidate_answer: str) -> dict[str, Any]:
+    def record(
+        self,
+        candidate_answer: str,
+        *,
+        feedback_payload: Mapping[str, Any] | None = None,
+        evidence_items: Sequence[EvidenceItem] = (),
+    ) -> dict[str, Any]:
         """Record *candidate_answer*, transition ``AWAITING_ANSWER -> READY``, return ``Feedback``."""
-        sm, _ledger, ctx = self._require_session()
+        sm, ledger, ctx = self._require_session()
         if not isinstance(candidate_answer, str):
             raise TypeError(
                 f"candidate_answer must be a str, got {type(candidate_answer).__name__}"
@@ -245,8 +248,20 @@ class AuthentIQAdapter:
         self._current_question = None
 
         try:
-            word_count = len(candidate_answer.split())
-            return self._build_conservative_feedback(turn, word_count)
+            payload: dict[str, Any] = dict(
+                feedback_payload
+                if feedback_payload is not None
+                else self._build_conservative_feedback(turn, len(candidate_answer.split()))
+            )
+            accepted: list[EvidenceItem] = []
+            for item in evidence_items:
+                if ledger.append(item, ctx):
+                    accepted.append(item)
+            if accepted:
+                payload["evidence"] = map_evidence_items_to_external(accepted)
+            else:
+                payload.pop("evidence", None)
+            return validate_feedback_payload(payload)
         except Exception:  # noqa: BLE001 - conservative boundary fallback
             traceback.print_exc(file=sys.stderr)
             return {
@@ -282,50 +297,8 @@ class AuthentIQAdapter:
         job_description: Mapping[str, Any],
         reports: Sequence[Mapping[str, Any]],
     ) -> dict[str, Any]:
-        """Standalone deterministic stub ranking using only supplied arguments."""
-        _jd_path, parsed_reports = parse_rank_params(job_description, reports)
-
-        if not parsed_reports:
-            return validate_ranking_payload({"ranking": []})
-
-        try:
-            keyed: list[tuple[str, str]] = []
-            for candidate_id, report_obj in parsed_reports:
-                report_hash = content_hash_id(report_obj)
-                keyed.append((report_hash, candidate_id))
-            keyed.sort(key=lambda item: (item[0], item[1]))
-
-            entries: list[dict[str, Any]] = []
-            for position, (report_hash, candidate_id) in enumerate(keyed, start=1):
-                model_entry = RankingEntry(
-                    position=position,
-                    candidate_id=candidate_id,
-                    tier_keys=TierKeys(
-                        ownership_class="Inconclusive",
-                        jobfit_lower=0.0,
-                        jobfit_upper=0.0,
-                        understanding=0,
-                        design_reasoning=0,
-                    ),
-                    uncertainty_note="T-1.5 adapter stub: real evidence ranking not implemented yet.",
-                    reason=(
-                        "Stub ranking only (T-1.5 adapter): ordered deterministically "
-                        f"by report digest ({report_hash}) and candidate id; no scores judged."
-                    ),
-                    report_hash=report_hash,
-                )
-                entries.append(map_ranking_entry_to_external(model_entry))
-            return validate_ranking_payload({"ranking": entries})
-        except Exception:  # noqa: BLE001 - conservative boundary fallback
-            traceback.print_exc(file=sys.stderr)
-            fallback_entries = [
-                {
-                    "candidate": candidate_id,
-                    "reason": "Stub ranking fallback: deterministic input order preserved.",
-                }
-                for candidate_id, _ in sorted(parsed_reports, key=lambda pair: pair[0])
-            ]
-            return validate_ranking_payload({"ranking": fallback_entries})
+        """Standalone deterministic ranking per approved ``RNK-P1``–``RNK-P4`` policy."""
+        return rank_candidates(job_description=job_description, reports=reports)
 
 
 __all__ = ["AuthentIQAdapter"]

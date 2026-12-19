@@ -1,0 +1,7 @@
+Neha Kulkarni
+Pune, Maharashtra | neha.k@example.invalid | https://gitforge.example/neha-kulkarni
+
+PROJECTS
+StreamQueue - distributed C++ and PostgreSQL broker (Aug 2026)
+https://gitforge.example/neha-kulkarni/streamqueue
+- Built the queue engine in C++20 with PostgreSQL persistence instead of JavaScript.

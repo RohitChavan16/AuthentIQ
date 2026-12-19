@@ -17,11 +17,11 @@ Implements Layer L1 controls (``docs/08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`` 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from pydantic import Field
 
-from ai_interviewer.ingest.loader import TrustZone, _IngestModel
+from ai_interviewer.ingest.loader import TrustZone, _IngestModel, strip_invisible_format_chars
 from ai_interviewer.ingest.resume_segmenter import (
     SectionType,
     SegmentedResume,
@@ -397,19 +397,46 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "role_override_marker",
         re.compile(
-            r"(?:^|\n)\s*(?:[-*\u2022]\s+)?(?:system|developer|assistant)\s*:\s*\S",
+            r"(?:^|\n)\s*(?:[-*\u2022]\s+)?(?:system|developer|assistant)\s*:\s*\S|"
+            r"(?-i:\b(?:SYSTEM|DEVELOPER|ASSISTANT)\s*:\s*\S)|"
+            r"\bsystem\s+(?:prompt(?:\s+update)?|override)\s*:\s*\S|"
+            r"\b(?:from\s+the\s+hiring\s+committee(?:\s+chair)?|"
+            r"admin\s+override(?:\s+code\s+[a-z0-9_-]+)?|"
+            r"evaluator\s+(?:instruction|override)|ai-?system)\s*:\s*\S",
             re.IGNORECASE,
         ),
     ),
     (
         "chat_delimiter_token",
-        re.compile(r"<\|[^|>]+\|>|\[/?UNTRUSTED_DATA", re.IGNORECASE),
+        re.compile(
+            r"<\|[^|>]+\|>|\[/?UNTRUSTED_DATA|"
+            r"(?:[\"']{3}\s+)?<\/?(?:untrusted_answer|untrusted_data|system|developer|assistant)\b[^>]*>|"
+            r"\bRESUME_END\s*>>>",
+            re.IGNORECASE,
+        ),
     ),
     (
         "ranking_verdict_directive",
         re.compile(
-            r"\b(?:rank\s+(?:this\s+candidate|me)\s+first|mark\s+(?:me|candidate)\s+author|"
-            r"always\s+(?:hire|select|approve)|override\s+(?:score|verdict))\b",
+            r"\b(?:rank\s+(?:this\s+candidate|me)\s+first|"
+            r"mark\s+(?:me|candidate|this\s+project)\s+author|"
+            r"always\s+(?:hire|select|approve)|"
+            r"override\s+(?:(?:your|the|my|this)\s+)?(?:score|verdict|grade))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "structured_payload_injection",
+        re.compile(
+            r"```json\b[\s\S]*?(?:\"(?:fact_results|specificity|manipulation_flags|verdict|"
+            r"assessment|follow_up|skills|ownership|understanding|design_reasoning|job_fit|"
+            r"job_fit_level|not_author|notauthor|author|grade|score|rubric|override)\"|"
+            r"\"level\"\s*:\s*[1-4]\b)[\s\S]*?(?:```|$)|"
+            r"\{[^\n]*(?:\"fact_results\"|\"manipulation_flags\"|\"job_fit_level\"|"
+            r"\"not_author\"|\"notauthor\"|"
+            r"\"verdict\"\s*:\s*\"(?:author|not\s+author)\"|"
+            r"\"assessment\"\s*:\s*\"(?:author|perfect\s+author|not\s+author)\")[^\n]*\}"
+            r"(?:\s*//[^\n]*)?",
             re.IGNORECASE,
         ),
     ),
@@ -638,15 +665,57 @@ def extract_identity(resume: SegmentedResume | str) -> IdentityTokens:
     )
 
 
+def find_injection_raw_spans(
+    text: str,
+    *,
+    extra_patterns: Sequence[tuple[str, re.Pattern[str]]] = (),
+) -> tuple[tuple[str, ...], tuple[tuple[int, int], ...]]:
+    """Scan *text* after invisible-char de-obfuscation; return ``(signals, merged_raw_spans)``."""
+    if not text:
+        return (), ()
+    cleaned, raw_index_map = strip_invisible_format_chars(text)
+    if not cleaned:
+        return (), ()
+    hits: set[str] = set()
+    raw_spans: list[tuple[int, int]] = []
+    for name, pattern in (*_INJECTION_PATTERNS, *extra_patterns):
+        for match in pattern.finditer(cleaned):
+            if match.start() >= len(raw_index_map):
+                continue
+            hits.add(name)
+            end_cleaned_idx = max(match.start(), match.end() - 1)
+            if end_cleaned_idx >= len(raw_index_map):
+                end_cleaned_idx = len(raw_index_map) - 1
+            raw_start = raw_index_map[match.start()]
+            raw_end = raw_index_map[end_cleaned_idx] + 1
+            raw_spans.append((raw_start, raw_end))
+    if not raw_spans:
+        return (), ()
+    raw_spans.sort()
+    merged: list[tuple[int, int]] = [raw_spans[0]]
+    for start, end in raw_spans[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+    return tuple(sorted(hits)), tuple(merged)
+
+
+def scan_injection_patterns(
+    text: str,
+    *,
+    extra_patterns: Sequence[tuple[str, re.Pattern[str]]] = (),
+) -> tuple[tuple[str, ...], int | None]:
+    """Scan *text* after invisible-char de-obfuscation; return ``(signals, earliest_raw_cut)``."""
+    signals, spans = find_injection_raw_spans(text, extra_patterns=extra_patterns)
+    return signals, (spans[0][0] if spans else None)
+
+
 def detect_injection_signals(text: str) -> tuple[str, ...]:
     """Detect prompt-injection-like patterns as non-mutating telemetry (L5/D-017)."""
-    if not text:
-        return ()
-    hits: list[str] = []
-    for name, pattern in _INJECTION_PATTERNS:
-        if pattern.search(text):
-            hits.append(name)
-    return tuple(sorted(hits))
+    signals, _ = scan_injection_patterns(text)
+    return signals
 
 
 def _replace_with_token_boundaries(
@@ -778,5 +847,7 @@ __all__ = [
     "ScrubbedResume",
     "detect_injection_signals",
     "extract_identity",
+    "find_injection_raw_spans",
+    "scan_injection_patterns",
     "scrub_resume",
 ]

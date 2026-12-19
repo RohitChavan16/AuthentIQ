@@ -1,0 +1,7 @@
+Tanya Bose
+Kolkata, West Bengal | tanya.bose@example.invalid | https://gitforge.example/ho-copied
+
+PROJECTS
+BusLite - lightweight JS event bus (Sep 2026)
+https://gitforge.example/ho-copied/buslite
+- Built TopicBus with Map-indexed Set subscribers and unsubscribe closures.

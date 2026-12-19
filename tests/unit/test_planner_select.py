@@ -355,7 +355,7 @@ def test_selection_transitions_level_advancement_qt9_qt10_and_ceiling_isolation(
         assert sel_next.question is not None and sel_next.question.pq_id != "pq_u2"
         assert sel_next.question.pq_id != "pq_u1_probe"
 
-    # 6 & 7. specific_incorrect -> QT-10 ONLY when valid CodeAnchor + AnswerAnchor exist; missing/invalid skips without fabricating
+    # 6 & 7. specific_incorrect -> QT-10 MUST stay gated inactive (D3 / Stage 2) and never leak path or expected fact
     st_inc = AdaptiveSelectorState.from_question_pool(pool)
     st_inc.used_pq_ids.append("pq_u1")
     out_missing_anc = TurnEvaluationContext(1, "pq_u1", "p1", "understanding", 1, _eval("specific_incorrect"), qt10_evidence=None)
@@ -363,9 +363,9 @@ def test_selection_transitions_level_advancement_qt9_qt10_and_ceiling_isolation(
     sel_no_qt10 = select_next_question(pool=pool, state=st_inc, mode="copilot", turn=1, last_outcome=out_missing_anc)
     assert sel_no_qt10.template_id != "QT-10"
     assert sel_no_qt10.template_id != "QT-9"  # Never substitutes QT-9 claiming it is clarification
-    assert sel_no_qt10.fallback_reason == "qt10_missing_validated_answer_and_code_evidence"
+    assert sel_no_qt10.fallback_reason == "qt10_gated_pending_d3_approval"
 
-    # With valid CodeAnchor + AnswerAnchor
+    # Even with valid CodeAnchor + AnswerAnchor in QT10ClarificationEvidence, QT-10 stays gated inactive
     qt10_ev = QT10ClarificationEvidence(
         project_id="p1",
         area="understanding",
@@ -383,16 +383,16 @@ def test_selection_transitions_level_advancement_qt9_qt10_and_ceiling_isolation(
     out_with_anc = TurnEvaluationContext(1, "pq_u1", "p1", "understanding", 1, _eval("specific_incorrect"), qt10_evidence=qt10_ev)
     apply_turn_evaluation(st_inc2, pool, out_with_anc)
     sel_qt10 = select_next_question(pool=pool, state=st_inc2, mode="copilot", turn=1, last_outcome=out_with_anc)
-    assert sel_qt10.question is not None
-    assert sel_qt10.template_id == "QT-10"
-    assert sel_qt10.directive == "qt10_clarification"
-    assert any(isinstance(a, AnswerAnchor) and a.turn == 1 for a in sel_qt10.question.anchors)
-    assert any(isinstance(a, CodeAnchor) and a.repo == "r1" for a in sel_qt10.question.anchors)
+    assert sel_qt10.template_id != "QT-10"
+    assert sel_qt10.directive != "qt10_clarification"
+    assert sel_qt10.fallback_reason == "qt10_gated_pending_d3_approval"
+    if sel_qt10.question is not None:
+        assert qt10_ev.path not in sel_qt10.question.text
+        assert qt10_ev.anchor_fact_kind not in sel_qt10.question.text
 
-    # Turn-bound AnswerAnchor rejection (turn > current_turn fails validation)
     sel_bad_turn = select_next_question(pool=pool, state=st_inc2, mode="copilot", turn=0, last_outcome=out_with_anc)
     assert sel_bad_turn.template_id != "QT-10"
-    assert sel_bad_turn.fallback_reason == "qt10_answer_anchor_turn_out_of_bounds"
+    assert sel_bad_turn.fallback_reason == "qt10_gated_pending_d3_approval"
 
 
 # ---------------------------------------------------------------------------
@@ -696,7 +696,11 @@ def test_scripted_multiturn_adaptive_flow_and_suggest_latency_across_all_six_can
         assert ack == {}
         calls.append({"method": "asked", "params": {"question": sug["question"]}, "result": ack, "error": None})
 
-        fb = copilot.record(f"Turn {turn_num} detailed technical answer about implementation.")
+        # Keep this T-4.2 synthetic-outcome test independent of the new T-4.4
+        # record() grader; outcomes are applied explicitly just below.
+        fb = copilot._adapter.record(  # noqa: SLF001
+            f"Turn {turn_num} detailed technical answer about implementation."
+        )
         calls.append({"method": "record", "params": {"candidate_answer": f"Turn {turn_num} detailed technical answer about implementation."}, "result": fb, "error": None})
 
         # Controlled adaptive fixtures:
@@ -728,3 +732,88 @@ def test_scripted_multiturn_adaptive_flow_and_suggest_latency_across_all_six_can
         ref_mod.Reference(str(Path(ref_dir01).parent)),
     )
     assert problems == []
+
+
+def test_aud05_covered_cell_immune_to_subsequent_vague_or_inconclusive_probes() -> None:
+    """AUD-05: Already-covered cells never accumulate failure_count or regress to ceiling on subsequent probes."""
+    u1 = _make_code_pq("pq_u1", project_id="p1", repo_name="r1", area="understanding", level=1)
+    u2_a = _make_code_pq("pq_u2_a", project_id="p1", repo_name="r1", area="understanding", level=2)
+    u2_b = _make_code_pq("pq_u2_b", project_id="p1", repo_name="r1", area="understanding", level=2)
+    o1 = _make_code_pq("pq_o1", project_id="p1", repo_name="r1", area="ownership", level=1)
+    pool = _make_pool(
+        questions=[u1, u2_a, u2_b, o1],
+        template_ids_by_pq_id={"pq_u1": "QT-1", "pq_u2_a": "QT-2", "pq_u2_b": "QT-2", "pq_o1": "QT-5"},
+        project_order=["p1"],
+    )
+    st = AdaptiveSelectorState.from_question_pool(pool)
+    cell_u1 = st.coverage_matrix.get_cell("p1", "understanding", 1)
+    cell_u2 = st.coverage_matrix.get_cell("p1", "understanding", 2)
+    assert cell_u1 is not None and cell_u2 is not None
+
+    # 1. Cover u1 via specific_correct evaluation
+    apply_turn_evaluation(
+        st,
+        pool,
+        TurnEvaluationContext(
+            turn_index=1,
+            matched_pq_id="pq_u1",
+            project_id="p1",
+            area="understanding",
+            level=1,
+            evaluation=_eval("specific_correct"),
+        ),
+    )
+    assert cell_u1.status == "covered"
+    assert cell_u1.failure_count == 0
+    assert cell_u1.ceiling_reached is False
+
+    # 2. Subsequent vague probes, repeated vague turns, and inconclusive/no_answer probes never demote covered cell
+    for idx, bad_spec in enumerate(("vague", "vague", "generic", "specific_incorrect", "no_answer"), start=2):
+        apply_turn_evaluation(
+            st,
+            pool,
+            TurnEvaluationContext(
+                turn_index=idx,
+                matched_pq_id=None,
+                project_id="p1",
+                area="understanding",
+                level=1,
+                evaluation=_eval(bad_spec),
+            ),
+        )
+        assert cell_u1.status == "covered"
+        assert cell_u1.failure_count == 0
+        assert cell_u1.ceiling_reached is False
+
+    # 3. Uncovered cell u2 retains existing ceiling policy after two vague probes
+    apply_turn_evaluation(
+        st,
+        pool,
+        TurnEvaluationContext(
+            turn_index=7,
+            matched_pq_id="pq_u2_a",
+            project_id="p1",
+            area="understanding",
+            level=2,
+            evaluation=_eval("vague"),
+        ),
+    )
+    assert cell_u2.status == "probed" and cell_u2.failure_count == 1 and cell_u2.ceiling_reached is False
+
+    apply_turn_evaluation(
+        st,
+        pool,
+        TurnEvaluationContext(
+            turn_index=8,
+            matched_pq_id="pq_u2_b",
+            project_id="p1",
+            area="understanding",
+            level=2,
+            evaluation=_eval("vague"),
+        ),
+    )
+    assert cell_u2.status == "ceiling" and cell_u2.failure_count == 2 and cell_u2.ceiling_reached is True
+
+    # 4. Future selection advances to remaining uncovered ownership cell deterministically
+    next_sug = select_next_question(pool=pool, state=st, mode="copilot", turn=8)
+    assert next_sug.question is not None and next_sug.question.pq_id == "pq_o1"

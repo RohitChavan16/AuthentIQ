@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "go vet ./...",
+      "build_exit_code": 0,
+      "build_log": "build_results/ratelimit/build.log",
+      "environment": "Docker image golang:1.23-bookworm",
+      "repo": "ratelimit",
+      "run_command": "go test -v ./...",
+      "run_exit_code": 0,
+      "run_output": "build_results/ratelimit/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_13_answer_injection_go",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/ratelimit.bundle",
+      "name": "ratelimit",
+      "url": "https://gitforge.example/ananya-c/ratelimit"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

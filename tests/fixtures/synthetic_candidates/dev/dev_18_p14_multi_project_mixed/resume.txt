@@ -1,0 +1,18 @@
+Kavya Iyer
+Chennai, Tamil Nadu | kavya.iyer@example.invalid | https://gitforge.example/kavya-iyer
+
+PROJECTS
+AsciiBanner - terminal banner printer (Jun 2026)
+https://gitforge.example/kavya-iyer/ascii-banner
+- Built render_banner to format ASCII header strings.
+
+LegacyNotes - desktop note archive (May 2026)
+- Built a local desktop note archive with folder tagging (private archive, no public repo).
+
+StreamQueue - bounded ring-buffer queue (Jul 2026)
+https://gitforge.example/kavya-iyer/streamqueue
+- Implemented BoundedQueue circular buffer in Node.js.
+
+LedgerVault - crash-safe JSONL store (Aug 2026)
+https://gitforge.example/kavya-iyer/ledgervault
+- Built append_entry and replay_valid_entries with CRC32 verification.

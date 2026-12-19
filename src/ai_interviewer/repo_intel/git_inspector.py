@@ -10,14 +10,16 @@ and never logs raw candidate identity attributes.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, BinaryIO, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -61,6 +63,10 @@ class _RepoIntelModel(BaseModel):
 
 class GitBlobReadError(RuntimeError):
     """Raised when reading a committed ``main`` blob fails unexpectedly."""
+
+
+class GitBlobTimeoutError(GitBlobReadError):
+    """Raised when a Git blob or batch read exceeds its timeout/deadline."""
 
 
 class BlobTooLargeError(ValueError):
@@ -769,6 +775,344 @@ def inspect_git_repos(
     return tuple(results)
 
 
+_OBJECT_ID_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
+_BATCH_HEADER_RE = re.compile(rb"^([0-9a-fA-F]{40,64}) ([a-z]+) (\d+)\r?\n$")
+_MAX_BATCH_STDERR_BYTES = 16 * 1024
+_MAX_OVERSIZED_DRAIN_BYTES = 64 * 1024 * 1024
+
+
+def _validate_timeout_budget(timeout_seconds: float) -> float:
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise ValueError(f"timeout_seconds must be a positive finite number, got {timeout_seconds!r}")
+    return float(timeout_seconds)
+
+
+def _read_exact_stream(stream: BinaryIO, count: int) -> bytes:
+    """Read strictly *count* bytes from *stream*, raising ``GitBlobReadError`` on early EOF."""
+    remaining = count
+    chunks: list[bytes] = []
+    while remaining > 0:
+        chunk = stream.read(remaining)
+        if not chunk:
+            raise GitBlobReadError(
+                f"Unexpected EOF reading git cat-file --batch payload ({count - remaining}/{count} bytes)"
+            )
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def _discard_exact_stream(stream: BinaryIO, count: int) -> None:
+    """Consume and discard *count* bytes in bounded chunks to keep batch framing synced."""
+    remaining = count
+    while remaining > 0:
+        chunk = stream.read(min(65536, remaining))
+        if not chunk:
+            raise GitBlobReadError(
+                f"Unexpected EOF discarding oversized git cat-file --batch payload ({count - remaining}/{count} bytes)"
+            )
+        remaining -= len(chunk)
+
+
+class GitBatchBlobReader:
+    """Bounded persistent ``git cat-file --batch`` reader for committed blobs.
+
+    Starts at most one read-only ``git cat-file --batch`` process on demand,
+    drains ``stderr`` on a background thread to avoid pipe deadlocks, reads
+    exact byte lengths regardless of binary NULs or embedded newlines, enforces
+    ``max_bytes`` before buffering oversized payloads, and cleans up on timeout
+    or exit.
+    """
+
+    def __init__(
+        self,
+        repo_path: str | Path,
+        *,
+        timeout_seconds: float = DEFAULT_GIT_TIMEOUT_SECONDS,
+        deadline_monotonic: float | None = None,
+    ) -> None:
+        malformed, path_err = _is_malformed_repo_path(repo_path)
+        if malformed:
+            raise GitBlobReadError(path_err or "Invalid repository path")
+        target = Path(repo_path)
+        if not target.is_dir():
+            raise GitBlobReadError(f"Repository path is not an accessible directory: {repo_path!r}")
+
+        self._repo_path = target
+        self._timeout_seconds = _validate_timeout_budget(timeout_seconds)
+        self._deadline_monotonic = deadline_monotonic
+        self._proc: subprocess.Popen[bytes] | None = None
+        self._stderr_chunks: list[bytes] = []
+        self._stderr_bytes = 0
+        self._stderr_thread: threading.Thread | None = None
+        self._closed = False
+        self._broken = False
+
+    @property
+    def is_closed(self) -> bool:
+        """Return True after ``close()`` has been called."""
+        return self._closed
+
+    @property
+    def is_usable(self) -> bool:
+        """Return True while the reader has not been closed or broken."""
+        return not self._closed and not self._broken
+
+    def __enter__(self) -> GitBatchBlobReader:
+        return self
+
+    def __exit__(self, _exc_type: object, _exc: object, _tb: object) -> None:
+        self.close()
+
+    def _stderr_text(self) -> str:
+        return b"".join(self._stderr_chunks).decode("utf-8", "replace").strip()
+
+    def _ensure_started(self) -> subprocess.Popen[bytes]:
+        if self._closed:
+            raise GitBlobReadError("GitBatchBlobReader is closed")
+        if self._broken:
+            raise GitBlobReadError("GitBatchBlobReader stream failed on an earlier read")
+        if self._proc is not None:
+            return self._proc
+
+        command = [
+            "git",
+            "-c",
+            "safe.directory=*",
+            "-C",
+            str(self._repo_path),
+            "--literal-pathspecs",
+            "cat-file",
+            "--batch",
+        ]
+        try:
+            proc = subprocess.Popen(
+                command,
+                env=_git_env(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+        except (OSError, ValueError) as exc:
+            self._broken = True
+            raise GitBlobReadError(f"git cat-file --batch execution failed: {exc}") from exc
+
+        if proc.stdin is None or proc.stdout is None or proc.stderr is None:
+            self._proc = proc
+            self.close()
+            raise GitBlobReadError("git cat-file --batch failed to open stdio pipes")
+
+        def _drain_stderr() -> None:
+            stderr = proc.stderr
+            if stderr is None:
+                return
+            try:
+                while True:
+                    chunk = stderr.read(4096)
+                    if not chunk:
+                        break
+                    if self._stderr_bytes < _MAX_BATCH_STDERR_BYTES:
+                        keep = chunk[: _MAX_BATCH_STDERR_BYTES - self._stderr_bytes]
+                        self._stderr_chunks.append(keep)
+                        self._stderr_bytes += len(keep)
+            except (OSError, ValueError):
+                pass
+
+        thread = threading.Thread(target=_drain_stderr, daemon=True)
+        thread.start()
+        self._proc = proc
+        self._stderr_thread = thread
+        return proc
+
+    def read_blob(
+        self,
+        object_id: str,
+        *,
+        max_bytes: int | None = None,
+        timeout_seconds: float | None = None,
+    ) -> bytes | None:
+        """Read raw bytes for committed *object_id* through the active batch process."""
+        if not isinstance(object_id, str) or _OBJECT_ID_RE.fullmatch(object_id) is None:
+            raise ValueError(f"Invalid git object id {object_id!r}")
+        if max_bytes is not None and max_bytes < 0:
+            raise ValueError(f"max_bytes must be >= 0, got {max_bytes}")
+
+        op_timeout = self._timeout_seconds if timeout_seconds is None else _validate_timeout_budget(timeout_seconds)
+        if self._deadline_monotonic is not None:
+            remaining = self._deadline_monotonic - time.monotonic()
+            if remaining <= 0:
+                self.close()
+                raise GitBlobTimeoutError("Repository blob batch deadline reached")
+            op_timeout = min(op_timeout, remaining)
+        op_timeout = max(0.05, op_timeout)
+
+        proc = self._ensure_started()
+        assert proc.stdin is not None
+        assert proc.stdout is not None
+
+        timed_out = threading.Event()
+
+        def _kill_on_timeout() -> None:
+            timed_out.set()
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+            except OSError:
+                pass
+
+        timer = threading.Timer(op_timeout, _kill_on_timeout)
+        timer.daemon = True
+        timer.start()
+        try:
+            proc.stdin.write(object_id.encode("ascii") + b"\n")
+            proc.stdin.flush()
+
+            header_line = proc.stdout.readline()
+            if timed_out.is_set():
+                raise GitBlobTimeoutError(f"git cat-file --batch timed out reading {object_id!r}")
+            if not header_line or not header_line.endswith(b"\n"):
+                stderr_txt = self._stderr_text()
+                raise GitBlobReadError(
+                    stderr_txt or f"Unexpected EOF from git cat-file --batch for {object_id!r}"
+                )
+
+            stripped = header_line[:-1].rstrip(b"\r")
+            if stripped == f"{object_id} missing".encode("ascii") or stripped.endswith(b" missing"):
+                return None
+            if stripped.endswith(b" ambiguous"):
+                raise GitBlobReadError(f"Ambiguous git object id {object_id!r}")
+
+            match = _BATCH_HEADER_RE.fullmatch(header_line)
+            if match is None:
+                decoded = stripped.decode("utf-8", "replace")
+                raise GitBlobReadError(f"Malformed git cat-file --batch header for {object_id!r}: {decoded!r}")
+
+            obj_type = match.group(2)
+            size = int(match.group(3))
+
+            if obj_type != b"blob":
+                if size <= _MAX_OVERSIZED_DRAIN_BYTES:
+                    _discard_exact_stream(proc.stdout, size + 1)
+                    if timed_out.is_set():
+                        raise GitBlobTimeoutError(f"git cat-file --batch timed out skipping non-blob {object_id!r}")
+                else:
+                    self._broken = True
+                    self.close()
+                return None
+
+            if max_bytes is not None and size > max_bytes:
+                if size <= _MAX_OVERSIZED_DRAIN_BYTES:
+                    _discard_exact_stream(proc.stdout, size)
+                    trailer = _read_exact_stream(proc.stdout, 1)
+                    if trailer != b"\n":
+                        raise GitBlobReadError(f"Malformed git cat-file --batch delimiter for {object_id!r}")
+                else:
+                    self._broken = True
+                    self.close()
+                raise BlobTooLargeError(
+                    f"Blob {object_id!r} size {size} bytes exceeds limit {max_bytes} bytes"
+                )
+
+            payload = _read_exact_stream(proc.stdout, size)
+            trailer = _read_exact_stream(proc.stdout, 1)
+            if timed_out.is_set():
+                raise GitBlobTimeoutError(f"git cat-file --batch timed out reading {object_id!r}")
+            if trailer != b"\n":
+                raise GitBlobReadError(f"Malformed git cat-file --batch trailing delimiter for {object_id!r}")
+            return payload
+        except BlobTooLargeError:
+            raise
+        except GitBlobTimeoutError:
+            self._broken = True
+            self.close()
+            raise
+        except (OSError, ValueError, GitBlobReadError) as exc:
+            if timed_out.is_set():
+                self._broken = True
+                self.close()
+                raise GitBlobTimeoutError(f"git cat-file --batch timed out reading {object_id!r}") from exc
+            self._broken = True
+            self.close()
+            if isinstance(exc, GitBlobReadError):
+                raise
+            stderr_txt = self._stderr_text()
+            raise GitBlobReadError(stderr_txt or f"git cat-file --batch failed for {object_id!r}: {exc}") from exc
+        finally:
+            timer.cancel()
+
+    def close(self) -> None:
+        """Close stdin gracefully and terminate/reap the batch subprocess cleanly."""
+        if self._closed:
+            return
+        self._closed = True
+        proc = self._proc
+        if proc is not None:
+            for stream_name in ("stdin",):
+                stream = getattr(proc, stream_name, None)
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except (OSError, ValueError):
+                        pass
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=1.0)
+                    except (OSError, subprocess.TimeoutExpired):
+                        try:
+                            proc.kill()
+                            proc.wait(timeout=2.0)
+                        except (OSError, subprocess.TimeoutExpired):
+                            pass
+            for stream_name in ("stdout", "stderr"):
+                stream = getattr(proc, stream_name, None)
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except (OSError, ValueError):
+                        pass
+        thread = self._stderr_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
+
+
+def read_main_blobs_batch(
+    repo_path: str | Path,
+    object_ids: Sequence[str],
+    *,
+    max_bytes: int | None = None,
+    timeout_seconds: float = DEFAULT_GIT_TIMEOUT_SECONDS,
+    deadline_monotonic: float | None = None,
+) -> dict[str, bytes | None]:
+    """Read multiple unique committed *object_ids* in order via one ``git cat-file --batch`` process."""
+    ordered_unique: list[str] = []
+    seen: set[str] = set()
+    for obj_id in object_ids:
+        if obj_id not in seen:
+            seen.add(obj_id)
+            ordered_unique.append(obj_id)
+    if not ordered_unique:
+        return {}
+
+    results: dict[str, bytes | None] = {}
+    with GitBatchBlobReader(
+        repo_path,
+        timeout_seconds=timeout_seconds,
+        deadline_monotonic=deadline_monotonic,
+    ) as reader:
+        for obj_id in ordered_unique:
+            results[obj_id] = reader.read_blob(obj_id, max_bytes=max_bytes)
+    return results
+
+
 def read_main_blob(
     repo_path: str | Path,
     path: str,
@@ -807,7 +1151,7 @@ def read_main_blob(
         timeout_seconds=timeout_seconds,
     )
     if timed_out:
-        raise GitBlobReadError(err or f"git ls-tree timed out reading {path!r}")
+        raise GitBlobTimeoutError(err or f"git ls-tree timed out reading {path!r}")
     if tree_proc is None or tree_proc.returncode != 0:
         stderr_txt = tree_proc.stderr.decode("utf-8", "replace").strip() if tree_proc else err
         raise GitBlobReadError(stderr_txt or f"git ls-tree failed for {path!r}")
@@ -848,7 +1192,7 @@ def read_main_blob(
         timeout_seconds=timeout_seconds,
     )
     if timed_out:
-        raise GitBlobReadError(err or f"git cat-file timed out reading {path!r}")
+        raise GitBlobTimeoutError(err or f"git cat-file timed out reading {path!r}")
     if blob_proc is None or blob_proc.returncode != 0:
         stderr_txt = blob_proc.stderr.decode("utf-8", "replace").strip() if blob_proc else err
         raise GitBlobReadError(stderr_txt or f"git cat-file failed for {path!r}")
@@ -863,7 +1207,9 @@ def read_main_blob(
 __all__ = [
     "DEFAULT_GIT_TIMEOUT_SECONDS",
     "BlobTooLargeError",
+    "GitBatchBlobReader",
     "GitBlobReadError",
+    "GitBlobTimeoutError",
     "GitCommitInfo",
     "GitInspectionResult",
     "GitInspectionStatus",
@@ -873,4 +1219,5 @@ __all__ = [
     "inspect_git_repo",
     "inspect_git_repos",
     "read_main_blob",
+    "read_main_blobs_batch",
 ]

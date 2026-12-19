@@ -154,6 +154,70 @@ def test_ledger_drops_invalid_logs_stderr_and_continues_processing(tmp_path: Pat
     assert "ev_bad_3" in captured.err
 
 
+def test_answer_quote_anchor_validation_is_syntactic_not_semantic(tmp_path: Path) -> None:
+    """Valid answer/code anchors pass, even when code is unrelated to the answer claim.
+
+    This records the validator boundary: relation is inherited from the
+    ExpectedFact/checklist pairing, not proven by EvidenceLedger itself.
+    """
+    ctx, _sha = _make_context(tmp_path)
+    ctx.set_answer(2, "The cache expires after ten seconds.")
+    ledger = EvidenceLedger()
+    unrelated = _make_item(
+        "ev_unrelated_but_resolvable",
+        source_type="answer",
+        turn_index=2,
+        anchors=[
+            AnswerAnchor(turn=2, quote="cache expires after ten seconds"),
+            CodeAnchor(repo="repo", path="main.py", start_line=1, end_line=2),
+        ],
+    )
+    relevant = _make_item(
+        "ev_relevant",
+        source_type="answer",
+        turn_index=1,
+        anchors=[
+            AnswerAnchor(turn=1, quote="run returns 1 deterministically"),
+            CodeAnchor(repo="repo", path="main.py", start_line=1, end_line=2),
+        ],
+    )
+    invalid_quote = _make_item(
+        "ev_invalid_answer_quote",
+        source_type="answer",
+        turn_index=1,
+        anchors=[
+            AnswerAnchor(turn=1, quote="not in the candidate answer"),
+            CodeAnchor(repo="repo", path="main.py", start_line=1, end_line=2),
+        ],
+    )
+    out_of_range = _make_item(
+        "ev_out_of_range_code",
+        source_type="answer",
+        turn_index=1,
+        anchors=[
+            AnswerAnchor(turn=1, quote="run returns 1 deterministically"),
+            CodeAnchor(repo="repo", path="main.py", start_line=99, end_line=100),
+        ],
+    )
+    missing_code = _make_item(
+        "ev_missing_code",
+        source_type="answer",
+        turn_index=1,
+        anchors=[
+            AnswerAnchor(turn=1, quote="run returns 1 deterministically"),
+            CodeAnchor(repo="repo", path="missing.py", start_line=1, end_line=1),
+        ],
+    )
+
+    assert ledger.append(unrelated, ctx) is True
+    assert ledger.append(relevant, ctx) is True
+    assert ledger.append(invalid_quote, ctx) is False
+    assert ledger.append(out_of_range, ctx) is False
+    assert ledger.append(missing_code, ctx) is False
+    assert ledger.append(unrelated, ctx) is False  # duplicate ID is rejected
+    assert [item.evidence_id for item in ledger.items()] == ["ev_unrelated_but_resolvable", "ev_relevant"]
+
+
 def test_ledger_is_append_only_and_rejects_duplicates_and_mutation(tmp_path: Path, capsys) -> None:
     """Accepted evidence cannot be replaced, deleted, or mutated through public API."""
     ctx, _sha = _make_context(tmp_path)

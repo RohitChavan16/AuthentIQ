@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "OrderBook keeps a max-heap PriorityQueue for bids and min-heap for asks; matchTop checks bids.peek() >= asks.peek().",
+      "question": null
+    },
+    {
+      "answer": "I cannot recall how I structured or debugged the initial order cancellation edge cases.",
+      "question": null
+    }
+  ]
+}

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 try:
+    import ai_interviewer.harness_adapter.adapter as _adapter_mod
     from ai_interviewer.harness_adapter.adapter import AuthentIQAdapter
 except ModuleNotFoundError:  # pragma: no cover - supports direct --class file loading
     from pathlib import Path
@@ -18,6 +19,7 @@ except ModuleNotFoundError:  # pragma: no cover - supports direct --class file l
     _src_root = str(Path(__file__).resolve().parents[1])
     if _src_root not in sys.path:
         sys.path.insert(0, _src_root)
+    import ai_interviewer.harness_adapter.adapter as _adapter_mod
     from ai_interviewer.harness_adapter.adapter import AuthentIQAdapter
 
 from ai_interviewer.claims import (
@@ -27,10 +29,17 @@ from ai_interviewer.claims import (
     verify_all_projects_claims,
 )
 from ai_interviewer.evaluator import (
+    AssertionExtractionResult,
     AskedTurnRecord,
     ChecklistMode,
+    answer_evidence_quote,
+    detect_answer_manipulation,
     ensure_record_checklist,
+    extract_assertions,
+    grade_answer,
     handle_asked_question,
+    render_feedback,
+    verify_assertions,
 )
 from ai_interviewer.harness_adapter.mapper import (
     parse_start_input,
@@ -39,6 +48,14 @@ from ai_interviewer.harness_adapter.mapper import (
     validate_suggestion_payload,
 )
 from ai_interviewer.ingest import IngestionResult, ingest_inputs
+from ai_interviewer.judgment import (
+    AssertionVerificationRecord,
+    JudgmentEngine,
+    JudgmentResult,
+    JudgmentSessionState,
+    JudgmentSnapshot,
+    TurnEvaluationRecord,
+)
 from ai_interviewer.job import (
     JDExtractionResult,
     RelevanceRankingResult,
@@ -47,8 +64,15 @@ from ai_interviewer.job import (
 )
 from ai_interviewer.llm_gateway import LLMGateway, LLMRuntime, MockLLMRuntime
 from ai_interviewer.models import (
+    AnswerAnchor,
     BuildStatus,
+    CodeAnchor,
+    CommitAnchor,
+    Evaluation,
+    EvidenceItem,
     ExpectedFact,
+    FactResult,
+    FeedbackContent,
     GitFacts,
     InterviewMode,
     Repository,
@@ -71,12 +95,16 @@ from ai_interviewer.repo_intel.build_inspector import (
 )
 from ai_interviewer.repo_intel.profiler import ProjectProfile, profile_repository
 from ai_interviewer.report_rank.brief_renderer import BriefRenderResult, render_brief
+from ai_interviewer.report_rank.notes_renderer import render_notes
+from ai_interviewer.report_rank.report_renderer import render_report
 from ai_interviewer.state_evidence import (
     EvidenceLedger,
     InterviewState,
     InterviewStateMachine,
     ValidationContext,
 )
+from ai_interviewer.state_evidence.validators import normalize, validate_anchor
+from ai_interviewer.utils.hashing import content_hash_id
 
 # Soft internal preparation deadline inside external 600s START_LIMIT_SECONDS (docs/05 §5)
 DEFAULT_SOFT_PREPARATION_DEADLINE_SECONDS = 240.0
@@ -135,6 +163,70 @@ def _make_shallow_profile(
     )
 
 
+def _build_turn_evidence(
+    *,
+    record: AskedTurnRecord,
+    candidate_answer: str,
+    fact_results: Sequence[FactResult],
+    fallback_used: bool,
+    validation_context: ValidationContext,
+) -> list[EvidenceItem]:
+    """Build answer evidence only from exact answer text and validated fact anchors."""
+    if fallback_used or not candidate_answer.strip() or not normalize(candidate_answer):
+        return []
+    evidence_quote = answer_evidence_quote(candidate_answer)
+    if evidence_quote is None:
+        return []
+    area = record.mapped_area or record.mt06_area
+    level = record.mapped_level or record.mt06_level
+    if area is None or level is None:
+        return []
+    facts_by_id = {fact.fact_id: fact for fact in record.expected_facts}
+    # This renderer creates supportive answer evidence only. A checklist anchor
+    # cannot by itself establish a contradiction with the answer.
+    eligible = [item for item in fact_results if item.status == "covered"]
+    built: list[EvidenceItem] = []
+    for result in eligible:
+        fact = facts_by_id.get(result.fact_id)
+        if fact is None:
+            continue
+        repo_anchors = [
+            anchor
+            for anchor in fact.anchors
+            if isinstance(anchor, (CodeAnchor, CommitAnchor))
+            and validate_anchor(anchor, validation_context).valid
+        ]
+        if not repo_anchors:
+            continue
+        polarity = "supports"
+        anchors = [AnswerAnchor(turn=record.turn_index, quote=evidence_quote), *repo_anchors]
+        evidence_id = "ev_" + content_hash_id(
+            {
+                "turn": record.turn_index,
+                "fact_id": result.fact_id,
+                "polarity": polarity,
+                "quote": normalize(evidence_quote),
+                "anchors": [anchor.model_dump(mode="json") for anchor in repo_anchors],
+            }
+        )
+        built.append(
+            EvidenceItem(
+                evidence_id=evidence_id,
+                source_type="answer",
+                polarity=polarity,
+                strength="moderate",
+                strength_rule_id="D08-T4.4-ANSWER-CODE-SUPPORT",
+                target=("turn", f"t{record.turn_index}:{result.fact_id}"),
+                area=area,
+                level=level,
+                anchors=anchors,
+                produced_by="T-4.4/evaluator.grader",
+                turn_index=record.turn_index,
+            )
+        )
+    return built
+
+
 class AuthentIQCopilot:
     """Seven-method AuthentIQ system compatible with ``starter-kit/harness``."""
 
@@ -158,10 +250,39 @@ class AuthentIQCopilot:
         self._last_turn_outcome: TurnEvaluationContext | None = None
         self._asked_history: list[AskedTurnRecord] = []
         self._current_asked_record: AskedTurnRecord | None = None
+        self._last_assertion_verifications: tuple[Any, ...] = ()
+        self._judgment_engine = JudgmentEngine()
+        self._judgment_state: JudgmentSessionState | None = None
+        self._turn_evaluation_history: list[TurnEvaluationRecord] = []
         self._adhoc_checklist_cache: dict[
             tuple[str, str, tuple[str, ...]],
             tuple[list[ExpectedFact], ChecklistMode, str | None],
         ] = {}
+
+    @property
+    def turn_evaluation_history(self) -> tuple[TurnEvaluationRecord, ...]:
+        """Return in-memory session per-turn evaluation records in chronological order."""
+        return tuple(self._turn_evaluation_history)
+
+    @property
+    def judgment_state(self) -> JudgmentSessionState | None:
+        """Return Stage 1–2 internal ``JudgmentSessionState`` initialized in ``start()``."""
+        return self._judgment_state
+
+    def judgment_snapshot(self) -> JudgmentSnapshot | None:
+        """Return read-only Stage 2 ``JudgmentSnapshot`` without altering external ``notes()``."""
+        if self._judgment_state is None:
+            return None
+        return self._judgment_engine.snapshot(self._judgment_state)
+
+    def finalize_judgment(self) -> JudgmentResult | None:
+        """Return conservative Stage 2 ``JudgmentResult`` without altering external ``report()``."""
+        if self._judgment_state is None:
+            return None
+        return self._judgment_engine.finalize_judgment(
+            self._judgment_state,
+            registry=self._heuristic_registry,
+        )
 
     @property
     def preparation_state(self) -> PreparationSessionState | None:
@@ -268,7 +389,10 @@ class AuthentIQCopilot:
             build_texts=build_texts,
         )
         runtime_instance = self._runtime if self._runtime is not None else MockLLMRuntime()
-        gateway = LLMGateway(runtime=runtime_instance)
+        gateway = LLMGateway(
+            runtime=runtime_instance,
+            owns_runtime=(self._runtime is None),
+        )
 
         self._adapter._state_machine = state_machine  # noqa: SLF001
         self._adapter._ledger = ledger  # noqa: SLF001
@@ -284,6 +408,9 @@ class AuthentIQCopilot:
         self._last_turn_outcome = None
         self._asked_history = []
         self._current_asked_record = None
+        self._last_assertion_verifications = ()
+        self._judgment_state = None
+        self._turn_evaluation_history = []
         self._adhoc_checklist_cache = {}
 
         warnings: list[str] = []
@@ -551,6 +678,23 @@ class AuthentIQCopilot:
                 question_pool,
                 project_names_by_id=project_names_by_id,
             )
+        try:
+            self._judgment_state = self._judgment_engine.initialize_session(
+                matched_records=matched.projects if matched is not None else (),
+                verification=verification,
+                extraction=extraction,
+                ranking=ranking,
+                profiles=profiles_by_repo,
+                ledger=ledger,
+                validation_context=validation_context,
+                question_pool=question_pool,
+                zero_repo_fallback_used=bool(
+                    question_pool.zero_repo_fallback_used if question_pool is not None else False
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - keep start() contract resilient
+            traceback.print_exc(file=sys.stderr)
+            warnings.append(f"judgment_init_failed:{type(exc).__name__}")
         return brief_result.brief
 
     def suggest(self) -> dict[str, Any]:
@@ -635,6 +779,8 @@ class AuthentIQCopilot:
             )
             self._current_asked_record = outcome.record
             self._asked_history.append(outcome.record)
+            if self._judgment_state is not None:
+                self._judgment_engine.bind_asked_turn(self._judgment_state, outcome.record)
         except Exception:  # noqa: BLE001 - preserve asked() '{}' protocol guarantee
             traceback.print_exc(file=sys.stderr)
             if self._selector_state is not None:
@@ -647,22 +793,413 @@ class AuthentIQCopilot:
         return result
 
     def record(self, candidate_answer: str) -> dict[str, Any]:
-        """Materialize any deferred checklist, record the candidate's answer, and return ``Feedback``."""
+        """Grade the active asked turn, validate its evidence, and return official Feedback."""
         try:
             self.ensure_current_checklist()
         except Exception:  # noqa: BLE001 - conservative boundary guard before adapter record
             traceback.print_exc(file=sys.stderr)
-        feedback = self._adapter.record(candidate_answer=candidate_answer)
+
+        rec = self._current_asked_record
+        state_machine = self._adapter._state_machine  # noqa: SLF001
+        validation_context = self._adapter._validation_context  # noqa: SLF001
+        gateway = self._adapter._gateway  # noqa: SLF001
+        if (
+            rec is None
+            or state_machine is None
+            or validation_context is None
+            or gateway is None
+            or rec.turn_index != state_machine.turn
+            or rec.asked_text != self._adapter._current_question  # noqa: SLF001
+        ):
+            record_matches = (
+                rec is not None
+                and state_machine is not None
+                and rec.turn_index == state_machine.turn
+                and rec.asked_text == self._adapter._current_question  # noqa: SLF001
+            )
+            if not record_matches:
+                fallback_feedback = {
+                    "assessment": (
+                        "I could not assess this answer because the asked-question record was unavailable."
+                        if candidate_answer.strip()
+                        else "No answer was provided, so this turn does not demonstrate the requested knowledge."
+                    ),
+                    "follow_up": "Could you restate the technical question and explain the relevant implementation?",
+                }
+            else:
+                fallback_feedback = render_feedback(
+                    candidate_answer=candidate_answer,
+                    fact_results=[],
+                    specificity="no_answer" if not candidate_answer.strip() else "generic",
+                    checklist_available=bool(rec.expected_facts),
+                    evaluation_available=False,
+                )
+            feedback = self._adapter.record(
+                candidate_answer=candidate_answer,
+                feedback_payload=fallback_feedback,
+            )
+            fallback_asked = rec if rec is not None else self._build_fallback_asked_record(state_machine)
+            if fallback_asked is not None:
+                self._persist_turn_evaluation(
+                    asked_record=fallback_asked,
+                    candidate_answer=candidate_answer,
+                    evaluation=None,
+                    assertion_verifications=(),
+                    evidence_items=(),
+                    fallback_used=True,
+                )
+            self._current_asked_record = None
+            return feedback
+
+        feedback: dict[str, Any] | None = None
+        persisted_turn = False
+        try:
+            grading = grade_answer(rec, candidate_answer, gateway=gateway)
+            try:
+                assertion_result = extract_assertions(candidate_answer, gateway=gateway)
+            except Exception:  # noqa: BLE001 - MT-09 failure does not invalidate MT-08 grading
+                traceback.print_exc(file=sys.stderr)
+                assertion_result = AssertionExtractionResult((), True)
+            profiles = self._preparation.profiles if self._preparation is not None else {}
+            # Verification is deliberately observational. MT-09 assertions never
+            # create EvidenceItems; only checklist facts with validated anchors do.
+            try:
+                verification_results = verify_assertions(
+                    assertion_result,
+                    profiles,
+                    validation_context=validation_context,
+                )
+            except Exception:  # noqa: BLE001 - conservative assertion-only fallback
+                traceback.print_exc(file=sys.stderr)
+                verification_results = ()
+            # Keep the computed deterministic classifications available locally for
+            # diagnostics without promoting them into evidence or wire feedback.
+            self._last_assertion_verifications = verification_results
+
+            checklist_available = bool(rec.expected_facts) and not rec.insufficient_evidence
+            fact_results = list(grading.output.fact_results)
+            fact_results = [
+                FactResult(
+                    fact_id=result.fact_id,
+                    status=(
+                        # A valid anchor proves that a source exists, not that
+                        # its contents conflict with the answer. The current
+                        # MT-08 contract has no quote or conflict rationale, so
+                        # its contradiction label cannot support code evidence.
+                        "partial" if result.status == "contradicted"
+                        else result.status
+                    ),
+                )
+                for result in fact_results
+            ]
+            evidence_items = _build_turn_evidence(
+                record=rec,
+                candidate_answer=candidate_answer,
+                fact_results=fact_results,
+                fallback_used=grading.fallback_used,
+                validation_context=validation_context,
+            )
+            # MT-09's narrow deterministic checks remain diagnostic; they do
+            # not identify which expected fact an assertion conflicts with.
+            # Therefore this T-4.4 path does not promote MT-08 output to a
+            # code-backed contradiction.
+            contradiction_supported = False
+
+            specificity = grading.output.specificity
+            if grading.fallback_used:
+                specificity = "no_answer" if not candidate_answer.strip() else "vague"
+            elif contradiction_supported:
+                specificity = "specific_incorrect"
+            elif specificity == "specific_incorrect":
+                # An MT-08 incorrect label without a validated contradictory
+                # repository anchor is not a code contradiction.
+                specificity = "vague"
+            elif checklist_available:
+                required_ids = {fact.fact_id for fact in rec.expected_facts if fact.required}
+                by_id = {result.fact_id: result.status for result in fact_results}
+                if (
+                    not required_ids
+                    or not all(by_id.get(fact_id) == "covered" for fact_id in required_ids)
+                    or (rec.grounding_mode == "repo_grounded" and not evidence_items)
+                ):
+                    if specificity == "specific_correct":
+                        specificity = "vague"
+
+            manipulation_flags = sorted(
+                set(grading.output.manipulation_flags)
+                | set(detect_answer_manipulation(candidate_answer))
+            )
+            evaluation = Evaluation(
+                fact_results=fact_results,
+                specificity=specificity,
+                demonstrated=[item.fact_id for item in fact_results if item.status == "covered"],
+                assertions=list(assertion_result.assertions),
+                manipulation_flags=manipulation_flags,
+                fallback_used=grading.fallback_used or assertion_result.fallback_used,
+                feedback=FeedbackContent(
+                    assessment="Answer evaluated against the asked question and its validated checklist.",
+                    follow_up=None,
+                ),
+            )
+            feedback_payload = render_feedback(
+                candidate_answer=candidate_answer,
+                fact_results=fact_results,
+                specificity=specificity,
+                checklist_available=checklist_available,
+                evaluation_available=not grading.fallback_used,
+                contradiction_supported_by_repository=contradiction_supported,
+            )
+            feedback = self._adapter.record(
+                candidate_answer=candidate_answer,
+                feedback_payload=feedback_payload,
+                evidence_items=evidence_items,
+            )
+            self._persist_turn_evaluation(
+                asked_record=rec,
+                candidate_answer=candidate_answer,
+                evaluation=evaluation,
+                assertion_verifications=verification_results,
+                evidence_items=evidence_items,
+                fallback_used=grading.fallback_used,
+            )
+            persisted_turn = True
+
+            # Only update adaptive coverage after grading and evidence validation.
+            eligible_suggested = (
+                rec.source in ("suggested_verbatim", "suggested_modified")
+                and rec.matched_pq_id is not None
+            )
+            eligible_interviewer_own = (
+                rec.source == "interviewer_own"
+                and rec.grounding_mode == "repo_grounded"
+                and rec.checklist_mode in ("adhoc_mt07", "adhoc_lexical_fallback")
+                and not rec.disagreement_detected
+                and rec.mapped_area != "ownership"
+            )
+            if (
+                checklist_available
+                and not grading.fallback_used
+                and not rec.p21_off_topic
+                and (eligible_suggested or eligible_interviewer_own)
+                and rec.classification_scope == "technical_mapped"
+                and rec.mapped_project_id is not None
+                and rec.mapped_area is not None
+                and rec.mapped_level is not None
+            ):
+                self.apply_turn_evaluation(
+                    TurnEvaluationContext(
+                        turn_index=rec.turn_index,
+                        matched_pq_id=None if rec.source == "interviewer_own" else rec.matched_pq_id,
+                        project_id=rec.mapped_project_id,
+                        area=rec.mapped_area,
+                        level=rec.mapped_level,
+                        evaluation=evaluation,
+                    )
+                )
+        except Exception:  # noqa: BLE001 - preserve record protocol and state on evaluator failure
+            traceback.print_exc(file=sys.stderr)
+            if feedback is None:
+                feedback = self._adapter.record(
+                    candidate_answer=candidate_answer,
+                    feedback_payload={
+                        "assessment": "I could not assess this answer reliably for the asked question.",
+                        "follow_up": "Could you briefly explain the relevant implementation detail?",
+                    },
+                )
+            if not persisted_turn:
+                self._persist_turn_evaluation(
+                    asked_record=rec,
+                    candidate_answer=candidate_answer,
+                    evaluation=None,
+                    assertion_verifications=(),
+                    evidence_items=(),
+                    fallback_used=True,
+                )
         self._current_asked_record = None
+        assert feedback is not None
         return feedback
+
+    def _build_fallback_asked_record(self, state_machine: InterviewStateMachine | None) -> AskedTurnRecord | None:
+        """Build a conservative placeholder AskedTurnRecord when adapter recorded a turn without one."""
+        if state_machine is None or state_machine.turn < 1:
+            return None
+        turns = getattr(self._adapter, "_turns", ())  # noqa: SLF001
+        raw_question = turns[-1][1] if turns else ""
+        asked_text = " ".join(str(raw_question).split()).strip() or f"Turn {state_machine.turn} question"
+        return AskedTurnRecord(
+            turn_index=min(10, max(1, int(state_machine.turn))),
+            asked_text=asked_text,
+            source="interviewer_own",
+            matched_pq_id=None,
+            suggested_text=None,
+            similarity=0.0,
+            h02_calibrated=False,
+            h02_threshold_used=None,
+            topic_changed=True,
+            classification_scope="unclassified",
+            mapped_project_id=None,
+            mapped_area=None,
+            mapped_level=None,
+            grounding_mode="ungrounded",
+            neutral_handling=True,
+            coverage_updated=False,
+            checklist_mode="insufficient_evidence",
+            expected_facts=[],
+            insufficient_evidence=True,
+            checklist_reason="asked_record_unavailable",
+        )
+
+    def _persist_turn_evaluation(
+        self,
+        *,
+        asked_record: AskedTurnRecord,
+        candidate_answer: str,
+        evaluation: Evaluation | None,
+        assertion_verifications: Sequence[Any],
+        evidence_items: Sequence[EvidenceItem],
+        fallback_used: bool,
+    ) -> None:
+        """Retain in-memory session ``TurnEvaluationRecord`` history & update judgment state."""
+        try:
+            non_evidentiary = bool(
+                asked_record.p21_off_topic
+                or asked_record.classification_scope != "technical_mapped"
+            )
+            non_ev_reason = (
+                "p21_personal_or_off_topic"
+                if asked_record.p21_off_topic
+                else (
+                    "unclassified_question"
+                    if asked_record.classification_scope != "technical_mapped"
+                    else None
+                )
+            )
+            verification_records = [
+                AssertionVerificationRecord(
+                    assertion=item.assertion,
+                    status=item.status,
+                    anchors=list(item.anchors),
+                )
+                for item in assertion_verifications
+            ]
+            matched_template_id: str | None = None
+            matched_question_type: str | None = None
+            matched_targets: list[str] = list(asked_record.matched_targets)
+            pool = self._preparation.question_pool if self._preparation is not None else None
+            if pool is not None and asked_record.matched_pq_id:
+                pq_id = asked_record.matched_pq_id
+                for pq in (*pool.questions, *pool.all_candidates, *pool.standby_probes):
+                    if pq.pq_id == pq_id:
+                        if not matched_targets:
+                            matched_targets = list(pq.targets)
+                        if not asked_record.topic_changed:
+                            matched_template_id = pool.template_ids_by_pq_id.get(pq_id)
+                            matched_question_type = pq.question_type
+                        break
+
+            answer_status = "answered" if candidate_answer.strip() else "empty"
+            turn_rec = TurnEvaluationRecord(
+                turn_index=asked_record.turn_index,
+                asked_record=asked_record.model_copy(deep=True),
+                candidate_answer=candidate_answer,
+                answer_status=answer_status,
+                evaluation=evaluation.model_copy(deep=True) if evaluation is not None else None,
+                assertion_verifications=verification_records,
+                evidence_ids=[item.evidence_id for item in evidence_items],
+                fallback_used=bool(fallback_used),
+                non_evidentiary=non_evidentiary,
+                non_evidentiary_reason=non_ev_reason,
+                matched_template_id=matched_template_id,
+                matched_question_type=matched_question_type,
+                matched_targets=matched_targets,
+                semantic_criterion_tags=[],
+            )
+            existing_idx = next(
+                (
+                    idx
+                    for idx, item in enumerate(self._turn_evaluation_history)
+                    if item.turn_index == turn_rec.turn_index
+                ),
+                None,
+            )
+            if existing_idx is None:
+                self._turn_evaluation_history.append(turn_rec)
+            else:
+                self._turn_evaluation_history[existing_idx] = turn_rec
+
+            if self._judgment_state is not None and self._adapter._ledger is not None:  # noqa: SLF001
+                self._judgment_engine.record_turn_evaluation(
+                    self._judgment_state,
+                    turn_rec,
+                    ledger=self._adapter._ledger,  # noqa: SLF001
+                    validation_context=self._adapter._validation_context,  # noqa: SLF001
+                )
+        except Exception:  # noqa: BLE001 - judgment persistence never breaks record() wire output
+            traceback.print_exc(file=sys.stderr)
 
     def notes(self) -> dict[str, Any]:
         """Return live ``Notes`` (``verified``, ``contradicted``, ``unclear``)."""
-        return self._adapter.notes()
+        sm, ledger, val_ctx = self._adapter._require_session()  # noqa: SLF001
+        sm.assert_notes_allowed()
+        if self._judgment_state is None:
+            return self._adapter.notes()
+        try:
+            snap = self._judgment_engine.snapshot(self._judgment_state)
+            has_answered = bool(self._turn_evaluation_history) or bool(
+                self._adapter._turns  # noqa: SLF001
+            )
+            rendered = render_notes(
+                snapshot=snap,
+                ledger=ledger,
+                validation_context=val_ctx,
+                has_answered_turn=has_answered,
+            )
+            return rendered.notes
+        except Exception:  # noqa: BLE001 - conservative boundary fallback
+            traceback.print_exc(file=sys.stderr)
+            return {"verified": [], "contradicted": [], "unclear": []}
 
     def report(self) -> dict[str, Any]:
         """Return the final validated ``Report`` dict."""
-        return self._adapter.report()
+        sm, ledger, val_ctx = self._adapter._require_session()  # noqa: SLF001
+        sm.on_report()
+        turn_count = len(self._adapter._turns)  # noqa: SLF001
+        try:
+            if self._judgment_state is None:
+                return self._adapter._build_conservative_report(  # noqa: SLF001
+                    turn_count, include_heuristics=True
+                )
+            heuristics_override = _adapter_mod.export_for_report()
+            judgment_result = self._judgment_engine.finalize_judgment(
+                self._judgment_state,
+                registry=self._heuristic_registry,
+            )
+            brief_projects = (
+                self._preparation.brief_result.brief.get("projects", ())
+                if self._preparation is not None
+                else ()
+            )
+            has_answered = bool(self._turn_evaluation_history) or bool(
+                self._adapter._turns  # noqa: SLF001
+            )
+            rendered = render_report(
+                judgment=judgment_result,
+                ledger=ledger,
+                validation_context=val_ctx,
+                has_answered_turn=has_answered,
+                turn_count=turn_count,
+                brief_projects=brief_projects,
+                heuristics_override=heuristics_override,
+            )
+            return rendered.report
+        except Exception:  # noqa: BLE001 - conservative boundary fallback
+            traceback.print_exc(file=sys.stderr)
+            return self._adapter._build_conservative_report(  # noqa: SLF001
+                turn_count, include_heuristics=False
+            )
+        finally:
+            if self._adapter._gateway is not None:  # noqa: SLF001
+                self._adapter._gateway.close()  # noqa: SLF001
 
     def rank(
         self,

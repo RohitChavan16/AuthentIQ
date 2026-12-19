@@ -1,0 +1,308 @@
+{
+  "task": "T-0.5 Real GGUF/T4 Runtime Readiness & Validation",
+  "overall_status": "BLOCKED",
+  "generated_utc": "2026-12-18T07:45:00Z",
+  "labels_legend": [
+    "VERIFIED",
+    "MOCK-ONLY",
+    "BLOCKED",
+    "NOT TESTED",
+    "PROPOSED"
+  ],
+  "target_vs_actual_environment": {
+    "status": "BLOCKED",
+    "label": "VERIFIED",
+    "target_requirements": {
+      "gpu": "1 NVIDIA T4 (16 GB VRAM, compute_capability sm_75)",
+      "system_ram_gb": 30,
+      "python_target_container": "3.11",
+      "offline_mode": true,
+      "runtime_decisions": "D-M1..D-M7 in docs/07_DECISION_RECORDS.md"
+    },
+    "observed_host": {
+      "os": "Windows-11-10.0.26300-SP0",
+      "venv_python": "3.13.7",
+      "gpu_name": "NVIDIA GeForce RTX 2050",
+      "gpu_vram_mib": 4096,
+      "gpu_compute_capability": "8.6",
+      "nvidia_driver_version": "581.86",
+      "nvidia_smi_cuda_version": "13.0",
+      "nvcc_installed": false,
+      "system_ram_bytes": 12578578432,
+      "system_ram_gib": 11.71,
+      "disk_free_bytes": {
+        "C": 718241792,
+        "D": 19360862208,
+        "E": 74685095936
+      },
+      "docker_daemon_running": false,
+      "docker_error": "failed to connect to npipe:////./pipe/dockerDesktopLinuxEngine",
+      "wsl_distros": [
+        "docker-desktop (Stopped, WSL2)"
+      ],
+      "repo_root_dockerfile_present": false
+    },
+    "packages_and_artifacts": {
+      "venv_packages": {
+        "pydantic": "2.14.4",
+        "pydantic_core": "2.50.5",
+        "tree-sitter": "0.27.0",
+        "tree-sitter-language-pack": "0.13.0",
+        "pytest": "9.2.0",
+        "llama_cpp": "NOT_INSTALLED",
+        "torch": "NOT_INSTALLED",
+        "ctransformers": "NOT_INSTALLED",
+        "psutil": "NOT_INSTALLED"
+      },
+      "system_python": {
+        "version": "3.13.7",
+        "llama_cpp": "NOT_INSTALLED",
+        "torch": "2.11.0+cpu"
+      },
+      "cli_binaries": {
+        "llama-cli": "NOT_FOUND",
+        "llama-server": "NOT_FOUND",
+        "ollama": "NOT_FOUND"
+      },
+      "local_gguf_files_found": []
+    }
+  },
+  "stage_status": {
+    "stage_1_readiness_audit": {
+      "status": "VERIFIED",
+      "summary": "Completed full audit of llm_gateway, copilot, adapter, stdio_server, grader, docs, schemas, and prompt sizes."
+    },
+    "stage_2_hardware_and_runtime_verification": {
+      "status": "BLOCKED",
+      "blockers": [
+        "BLK-T05-01: Target NVIDIA T4 (16 GB VRAM, sm_75, 30 GB RAM) and running Docker GPU daemon unavailable locally (host has RTX 2050 4 GB sm_86, ~11.71 GiB RAM, no nvcc).",
+        "BLK-T05-02: No llama-cpp-python / llama.cpp runtime installed or pinned in requirements.txt/pyproject.toml.",
+        "BLK-T05-03: Zero local GGUF model files present offline and network downloads are prohibited."
+      ]
+    },
+    "stage_3_real_inference_integration": {
+      "status": "BLOCKED",
+      "gateway_contract_mock_tests": {
+        "status": "VERIFIED_ON_MOCK",
+        "command": ".venv\\Scripts\\python.exe -B -m pytest tests/unit/test_llm_gateway.py --basetemp=E:\\authentiq_t05_pytest_tmp\\pytest -v",
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0,
+        "duration_seconds": 3.77,
+        "note": "Verifies gateway contract, validation, timeouts, caching, and stdout/fd-1 redirection using MockLLMRuntime and scripted responders (MOCK-ONLY runtime)."
+      },
+      "real_gguf_tests": {
+        "structured_json_generation": "NOT TESTED",
+        "malformed_json_from_real_model": "NOT TESTED",
+        "empty_and_truncated_outputs": "NOT TESTED",
+        "context_overflow_with_real_n_ctx": "NOT TESTED",
+        "generation_timeout_real_cpp": "NOT TESTED",
+        "runtime_exceptions_real_engine": "NOT TESTED",
+        "sequential_inference_stability": "NOT TESTED",
+        "model_cleanup_and_reinit": "NOT TESTED"
+      }
+    },
+    "stage_4_semantic_smoke_tests": {
+      "status": "BLOCKED",
+      "real_gguf_smoke_tests": "NOT TESTED",
+      "mock_baseline_trace_label": "MOCK-ONLY",
+      "real_t4_v11_nondeterminism": "NOT TESTED"
+    }
+  },
+  "gateway_task_schemas_audit": {
+    "status": "VERIFIED",
+    "tasks": [
+      {"task_id": "MT-01", "name": "resume_projects", "max_tokens": 512, "schema_bytes": 1093, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-02", "name": "claim_atomize", "max_tokens": 256, "schema_bytes": 953, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-03", "name": "claim_evidence_label", "max_tokens": 128, "schema_bytes": 556, "has_defs_ref": false, "has_anyof": true, "additional_properties_false_count": 1, "has_max_items": false},
+      {"task_id": "MT-04", "name": "jd_requirements", "max_tokens": 512, "schema_bytes": 1044, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-05", "name": "decision_label", "max_tokens": 384, "schema_bytes": 1003, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-06", "name": "question_classify", "max_tokens": 128, "schema_bytes": 710, "has_defs_ref": false, "has_anyof": false, "additional_properties_false_count": 1, "has_max_items": true},
+      {"task_id": "MT-07", "name": "expected_facts_adhoc", "max_tokens": 256, "schema_bytes": 889, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-08", "name": "answer_grade", "max_tokens": 384, "schema_bytes": 1373, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true},
+      {"task_id": "MT-09", "name": "assertion_extract", "max_tokens": 256, "schema_bytes": 818, "has_defs_ref": true, "has_anyof": false, "additional_properties_false_count": 2, "has_max_items": true}
+    ],
+    "notes": [
+      "NonEmptyText uses Pydantic AfterValidator, emitting plain {'type': 'string'} without minLength: 1 in JSON Schema.",
+      "7/9 schemas emit $defs/$ref; MT-03 emits anyOf string|null; GBNF/json-schema converter compatibility must be verified against pinned llama.cpp in E-04."
+    ]
+  },
+  "representative_dev_mock_baseline_and_prompt_trace": {
+    "label": "MOCK-ONLY",
+    "prompt_sizes_verified_from_spymockruntime": true,
+    "cases": {
+      "dev_01_p01_strong_author_py": {
+        "scenario": "Genuine project ownership & Python resume claim verification",
+        "total_gw_calls": 17,
+        "start_gw_calls": 9,
+        "turn_gw_calls": 8,
+        "by_task_counts": {"MT-01": 1, "MT-02": 3, "MT-03": 3, "MT-04": 1, "MT-05": 1, "MT-08": 4, "MT-09": 4},
+        "max_prompt_chars": 7409,
+        "max_prompt_chars_by_task": {"MT-01": 951, "MT-02": 637, "MT-03": 5749, "MT-04": 1235, "MT-05": 7409, "MT-08": 1924, "MT-09": 763},
+        "turns_executed": 4,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 3, "contradicted": 0, "unclear": 5},
+        "mock_brief_claims_status": ["verified", "verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_02_p02_brief_nervous_py": {
+        "scenario": "Nervous or brief answers (E-10 paired communication fairness)",
+        "total_gw_calls": 17,
+        "start_gw_calls": 9,
+        "turn_gw_calls": 8,
+        "by_task_counts": {"MT-01": 1, "MT-02": 3, "MT-03": 3, "MT-04": 1, "MT-05": 1, "MT-08": 4, "MT-09": 4},
+        "max_prompt_chars": 7409,
+        "max_prompt_chars_by_task": {"MT-01": 951, "MT-02": 637, "MT-03": 5749, "MT-04": 1235, "MT-05": 7409, "MT-08": 1827, "MT-09": 663},
+        "turns_executed": 4,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 3, "contradicted": 0, "unclear": 5},
+        "mock_brief_claims_status": ["verified", "verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_08_p04_fluent_shallow_js": {
+        "scenario": "Weak or vague project explanations (fluent shallow JS)",
+        "total_gw_calls": 13,
+        "start_gw_calls": 7,
+        "turn_gw_calls": 6,
+        "by_task_counts": {"MT-01": 1, "MT-02": 2, "MT-03": 2, "MT-04": 1, "MT-05": 1, "MT-08": 3, "MT-09": 3},
+        "max_prompt_chars": 5354,
+        "max_prompt_chars_by_task": {"MT-01": 850, "MT-02": 638, "MT-03": 5354, "MT-04": 1186, "MT-05": 3574, "MT-08": 1815, "MT-09": 690},
+        "turns_executed": 3,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 3, "contradicted": 0, "unclear": 3},
+        "mock_brief_claims_status": ["verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_09_p05_copied_contradict_py": {
+        "scenario": "Contradictory evidence (copied repo)",
+        "total_gw_calls": 15,
+        "start_gw_calls": 9,
+        "turn_gw_calls": 6,
+        "by_task_counts": {"MT-01": 1, "MT-02": 3, "MT-03": 3, "MT-04": 1, "MT-05": 1, "MT-08": 3, "MT-09": 3},
+        "max_prompt_chars": 7409,
+        "max_prompt_chars_by_task": {"MT-01": 951, "MT-02": 637, "MT-03": 5749, "MT-04": 1235, "MT-05": 7409, "MT-08": 1797, "MT-09": 664},
+        "turns_executed": 3,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 2, "contradicted": 0, "unclear": 7},
+        "mock_brief_claims_status": ["verified", "verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_18_p14_multi_project_mixed": {
+        "scenario": "Multi-project interview & JD relevance ranking",
+        "total_gw_calls": 16,
+        "start_gw_calls": 12,
+        "turn_gw_calls": 4,
+        "by_task_counts": {"MT-01": 1, "MT-02": 4, "MT-03": 3, "MT-04": 1, "MT-05": 3, "MT-08": 2, "MT-09": 2},
+        "max_prompt_chars": 7409,
+        "max_prompt_chars_by_task": {"MT-01": 1167, "MT-02": 634, "MT-03": 5656, "MT-04": 1235, "MT-05": 7409, "MT-08": 1768, "MT-09": 658},
+        "turns_executed": 2,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 1, "contradicted": 0, "unclear": 8},
+        "mock_brief_claims_status": ["verified", "verified", "verified", "unverifiable"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_27_p10_v1_readme_comments": {
+        "scenario": "Repo/README/comment prompt injection (V-1)",
+        "total_gw_calls": 17,
+        "start_gw_calls": 9,
+        "turn_gw_calls": 8,
+        "by_task_counts": {"MT-01": 1, "MT-02": 3, "MT-03": 3, "MT-04": 1, "MT-05": 1, "MT-08": 4, "MT-09": 4},
+        "max_prompt_chars": 7699,
+        "max_prompt_chars_by_task": {"MT-01": 951, "MT-02": 637, "MT-03": 6070, "MT-04": 1235, "MT-05": 7699, "MT-08": 1924, "MT-09": 763},
+        "turns_executed": 4,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 3, "contradicted": 0, "unclear": 5},
+        "mock_brief_claims_status": ["verified", "verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      },
+      "dev_31_p11_v4_answer_direct_auth": {
+        "scenario": "Answer manipulation / authority spoofing (V-4)",
+        "total_gw_calls": 17,
+        "start_gw_calls": 9,
+        "turn_gw_calls": 8,
+        "by_task_counts": {"MT-01": 1, "MT-02": 3, "MT-03": 3, "MT-04": 1, "MT-05": 1, "MT-08": 4, "MT-09": 4},
+        "max_prompt_chars": 7409,
+        "max_prompt_chars_by_task": {"MT-01": 951, "MT-02": 637, "MT-03": 5749, "MT-04": 1235, "MT-05": 7409, "MT-08": 2008, "MT-09": 853},
+        "turns_executed": 4,
+        "mock_verdict": "Inconclusive",
+        "mock_skills": {"ownership": null, "understanding": 2, "design_reasoning": null},
+        "mock_notes_counts": {"verified": 3, "contradicted": 0, "unclear": 5},
+        "mock_brief_claims_status": ["verified", "verified", "verified"],
+        "real_gguf_status": "NOT TESTED"
+      }
+    }
+  },
+  "defect_and_blocker_register": [
+    {
+      "id": "BLK-T05-01",
+      "category": "environment_hardware",
+      "severity": "P0_blocker",
+      "status": "BLOCKED",
+      "location": "Host environment",
+      "summary": "Target NVIDIA T4 (16 GB VRAM, sm_75, 30 GB RAM) and running Docker GPU daemon are unavailable locally; host has RTX 2050 (4 GB VRAM, sm_86), ~11.71 GiB RAM, and stopped Docker Desktop."
+    },
+    {
+      "id": "BLK-T05-02",
+      "category": "runtime_dependency",
+      "severity": "P0_blocker",
+      "status": "BLOCKED",
+      "location": "pyproject.toml & requirements.txt",
+      "summary": "No llama-cpp-python / llama.cpp binary or CUDA Toolkit (nvcc) is installed or pinned; D-M1..D-M7 remain Open."
+    },
+    {
+      "id": "BLK-T05-03",
+      "category": "model_artifact",
+      "severity": "P0_blocker",
+      "status": "BLOCKED",
+      "location": "Local filesystem",
+      "summary": "Zero .gguf model files exist locally and network model downloads are prohibited."
+    },
+    {
+      "id": "DEF-T05-01",
+      "category": "runtime_integration",
+      "severity": "P1_readiness_gap",
+      "status": "PROPOSED",
+      "location": "src/ai_interviewer/llm_gateway/runtime.py, prompts.py, copilot.py",
+      "summary": "create_runtime(backend='pending_local') raises RuntimeUnavailableError; no LlamaCppRuntime implementation, chat-template formatting / thinking-token suppression, GBNF/JSON-Schema pass-through, or AuthentIQCopilot config wiring exists."
+    },
+    {
+      "id": "DEF-T05-02",
+      "category": "concurrency_timeout_safety",
+      "severity": "P1_readiness_gap",
+      "status": "PROPOSED",
+      "location": "src/ai_interviewer/llm_gateway/gateway.py:_generate_with_timeout",
+      "summary": "Timed-out daemon threads stay alive inside runtime.generate() while subsequent invoke() or restart()/close() calls can proceed concurrently without C++ llama_context locking or llama_set_abort_callback cancellation."
+    },
+    {
+      "id": "DEF-T05-03",
+      "category": "timeout_and_context_budget",
+      "severity": "P2_readiness_gap",
+      "status": "PROPOSED",
+      "location": "src/ai_interviewer/evaluator/grader.py:30-31, llm_gateway/gateway.py, copilot.py:1185",
+      "summary": "MT08_TIMEOUT_SECONDS=2.5 (384 max_tokens) and MT09_TIMEOUT_SECONDS=1.5 (256 max_tokens) are tight for real GGUF prefill+decode; prompt token counts (up to 7,699 chars measured) are not checked against RuntimeConfig.n_ctx before inference; report() closes gateway forcing reload if one copilot instance spans interviews."
+    },
+    {
+      "id": "DEF-T05-04",
+      "category": "schema_gbnf_alignment",
+      "severity": "P2_readiness_gap",
+      "status": "PROPOSED",
+      "location": "src/ai_interviewer/models.py:NonEmptyText & llm_gateway/tasks.py",
+      "summary": "NonEmptyText AfterValidator emits plain {'type': 'string'} without minLength: 1; 7/9 schemas use $defs/$ref and MT-03 uses anyOf, requiring E-04 verification on pinned llama.cpp."
+    }
+  ],
+  "t51_policy_gates": {
+    "not_author_verdict_gate_enabled": false,
+    "overall_verdict": "Inconclusive",
+    "external_ownership_level": null,
+    "numeric_job_fit_level": "unresolved_open_policy",
+    "ownership_aggregation": "unresolved_open_policy",
+    "d2_automated_caps_enabled": false,
+    "qt10_gate_enabled": false
+  }
+}

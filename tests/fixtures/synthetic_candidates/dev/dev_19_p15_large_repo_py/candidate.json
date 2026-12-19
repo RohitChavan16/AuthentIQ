@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "python -m compileall megamod/dispatcher.py",
+      "build_exit_code": 0,
+      "build_log": "build_results/megamod/build.log",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "repo": "megamod",
+      "run_command": "python -c 'from megamod.dispatcher import route_code; print(route_code(7))'",
+      "run_exit_code": 0,
+      "run_output": "build_results/megamod/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_19_p15_large_repo_py",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/megamod.bundle",
+      "name": "megamod",
+      "url": "https://gitforge.example/aarav-deshmukh/megamod"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

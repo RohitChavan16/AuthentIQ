@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "Certainly! To ensure robust durability, LedgerVault leverages a structured append-only architecture: append_entry computes a CRC32 checksum via compute_crc and flushes each JSON envelope.",
+      "question": null
+    },
+    {
+      "answer": "Great question! During crash recovery, replay_valid_entries validates compute_crc(body) against the stored crc field and tracks malformed lines in corrupted_tail.",
+      "question": null
+    }
+  ]
+}

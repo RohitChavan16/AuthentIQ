@@ -1,0 +1,13 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "BusLite connects to RabbitMQ AMQP channels using TypeScript decorators and persists events in MySQL.",
+      "question": null
+    },
+    {
+      "answer": "There are no in-memory Maps or Sets anywhere; it runs twelve weekly feature commits.",
+      "question": null
+    }
+  ]
+}

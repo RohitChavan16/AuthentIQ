@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from ai_interviewer.harness_adapter.mapper import (
+from ai_interviewer.utils.wire_contracts import (
     map_anchor_to_external,
     sanitize_single_line,
     validate_suggestion_payload,
@@ -49,6 +49,7 @@ from ai_interviewer.planner.pool_builder import (
     QuestionPoolResult,
 )
 from ai_interviewer.planner.templates import (
+    QT10_GATE_ENABLED,
     TemplateId,
     ensure_single_line,
     make_expected_fact,
@@ -442,7 +443,10 @@ def apply_turn_evaluation(
         cell.attempt_count = 1
 
     spec = outcome.evaluation.specificity
-    if spec == "specific_correct":
+    if cell.status == "covered":
+        # Once covered, subsequent probes must never demote or overwrite covered status.
+        pass
+    elif spec == "specific_correct":
         if not cell.ceiling_reached:
             cell.status = "covered"
     elif spec in ("vague", "generic", "specific_incorrect"):
@@ -450,7 +454,7 @@ def apply_turn_evaluation(
         if cell.failure_count >= 2:
             cell.ceiling_reached = True
             cell.status = "ceiling"
-        elif not cell.ceiling_reached and cell.status != "covered":
+        elif not cell.ceiling_reached:
             cell.status = "probed"
     elif spec == "no_answer":
         if not cell.ceiling_reached and cell.status == "uncovered":
@@ -506,7 +510,9 @@ def _build_qt10_clarification(
     current_turn: int,
     validation_context: ValidationContext | None,
 ) -> tuple[PlannedQuestion | None, str | None]:
-    """Construct validated ``QT-10`` clarification if and only if required anchors validate."""
+    """Construct validated ``QT-10`` clarification when approved; currently gated off (D3)."""
+    if not QT10_GATE_ENABLED:
+        return None, "qt10_gated_pending_d3_approval"
     cell = state.coverage_matrix.get_cell(outcome.project_id, outcome.area, outcome.level)
     if (
         cell is None

@@ -63,7 +63,7 @@ def test_stdio_serve_processes_multiple_utf8_requests_cleanly(tmp_path: Path) ->
     assert all("result" in r and "error" not in r for r in replies)
     assert replies[1]["result"]["question"] is None
     assert replies[2]["result"] == {}
-    assert replies[3]["result"]["follow_up"] is None
+    assert replies[3]["result"]["follow_up"]
     assert replies[4]["result"] == {"verified": [], "contradicted": [], "unclear": []}
     assert replies[5]["result"]["verdict"] == "Inconclusive"
 

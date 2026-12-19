@@ -121,3 +121,52 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
 4. **`D-019` Approved:** Do not invent `must-have` / `preferred` requirement tiers; `rank()` uses `job_description.path` and `reports[]` per official evidence-based criteria (`RNK-1`–`RNK-5`). Any future requirement categorisation must be documented explicitly as an optional AuthentIQ enhancement.
 5. **Differentiating feature:** Counterfactual Engineering Challenge (`10_DIFFERENTIATING_FEATURE.md`) deferred until the core interview, reporting, and ranking flow works (`WP-18` adjusted in `11` and `13`).
 6. **`docs/` directory kept unchanged:** Final `docs/` vs `doc/` submission packaging check (`OQ-10`) recorded as a pending task at `WP-24` (`11_ROADMAP_ACCEPTANCE_AND_RISKS.md`).
+
+---
+
+## 10. T-5.1A Judgment Policy Documentation (2026-12-15)
+
+- Added `docs/engineering/policies/T-5.1A_JUDGMENT_POLICY.md` as a separate supporting policy artifact for original task T-5.1.
+- Added `docs/engineering/CHANGE_REGISTER.md` with entry `CHG-T51A-01` (a change ID, not a decision ID).
+- Added references and status clarification to `docs/16_IMPLEMENTATION_TASK_REGISTER.md`; original Phase 5 task IDs and T-5.1 Not Started status remain unchanged.
+- Recorded the documentation-only work in `docs/engineering_log.md` entry L-0029.
+- Policy status is Under Review; no new decision was marked Approved and implementation authorization remains Not Granted. D-017 and D-018 remain approved.
+- `docs/15_PHASE_WISE_IMPLEMENTATION_PLAN.md` and `docs/07_DECISION_RECORDS.md` were not changed. No source code, schema, test, prompt, or starter-kit file was changed.
+- Verification: document references reviewed and `git diff --check` run; no implementation tests run for this documentation-only change.
+- **Historical-list reconciliation:** Changelog §§5–6 retain the earlier pre-approval checklist and OQ-17 entry. The later decision update in §9 and current `docs/07_DECISION_RECORDS.md` supersede those entries for D-017 and D-018: both are approved, and OQ-17 is resolved. This T-5.1A documentation update does not approve any additional policy.
+
+---
+
+## 11. T-5.1B Owner-Approved Ownership Policy Decisions (2026-12-15)
+
+- Added `docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`, recording owner-approved B-01 through B-08.
+- Updated D-006 in `docs/07_DECISION_RECORDS.md` to **Approved**, with the B-06 clarification that ownership and understanding remain separate dimensions while shared evidence is allowed only when it independently meets each dimension's criteria.
+- Updated the D-006 status table and reconciled T-5.1A cross-references/UQ-7 and B-07 null-reason status. Added change-register entry `CHG-T51B-01`.
+- Implementation remains unauthorized. T-5.1, T-5.2, and T-5.3 task statuses, the original Phase 5 plan, source, schemas, prompts, and tests were not changed.
+- B-01 leaves external ownership-level derivation open; B-05 leaves candidate-level aggregation open. Other remaining questions are listed in the B decision record.
+
+---
+
+## 12. T-5.1B Contribution Scope and Attribution Addendum (2026-12-15)
+
+- Updated `docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md` with B-09 (contribution-specific assessment), B-10 (team contribution attribution), and B-11 (claimed versus demonstrated scope).
+- Recorded B-09 through B-11 as owner-selected, pending formal consolidation. B-01 through B-08 remain owner-approved; D-006 remains approved with B-06 clarification.
+- Added change-register entry `CHG-T51B-02`. D-006 and its status were not changed by this addendum.
+- Remaining qualitative sufficiency, clarification procedure, external level derivation, and candidate-level aggregation questions remain open. No weights, thresholds, counts, or formulas were added.
+- No task register, original Phase 5 plan, source code, schema, prompt, test, or runtime behavior was changed. T-5.1 remains Not Started.
+
+## 13. T-5.1B Contribution Knowledge and Attribution Confidence (2026-12-15)
+
+- Recorded B-12 as an owner-selected policy direction in `docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`.
+- B-12 keeps contribution/process assessment distinct from attribution confidence: candidate explanations may support the former, while attribution requires independent corroboration beyond the explanation itself. Repository evidence is not mandatory, and absence of corroboration is not negative attribution.
+- Updated `CHG-T51B-02` to reference B-12 and its remaining evidence and external-level questions. B-01, B-03, and B-07 are preserved; external `skills.ownership.level` derivation remains unresolved.
+- No implementation, schema, test, prompt, task-register, or original Phase 5 plan changes were made. T-5.1 remains Not Started and implementation authorization remains Not Granted.
+
+## 14. T-5.1B Final Policy Consolidation and Documentation Reconciliation (2026-12-15)
+
+- Consolidated owner-approved B-01–B-21 and T-5.1B D1–D9 in `docs/engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`, including the four-level rubric, evidence-specific same-scope cap, neutral clarification, project relevance, contradiction standard, evidence record requirements, and adaptive question-coverage constraints.
+- Updated `docs/engineering/policies/T-5.1A_JUDGMENT_POLICY.md`, `docs/05_SYSTEM_ARCHITECTURE_AND_MODULES.md`, `docs/06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`, and `docs/07_DECISION_RECORDS.md` to distinguish approved policy from current implementation and proposals. D-005 remains Proposed; D-006, D-017, and D-018 remain approved.
+- Corrected `docs/16_IMPLEMENTATION_TASK_REGISTER.md` so T-5.2 and T-5.3 verification commands are proposed future checks, not evidence that those unstarted tasks are implemented. Added only a supporting-policy/status reference in `docs/15_PHASE_WISE_IMPLEMENTATION_PLAN.md`; the original Phase 0–8 structure and task IDs remain unchanged. T-5.1, T-5.2, and T-5.3 remain Not Started.
+- Reconciled `docs/engineering/CHANGE_REGISTER.md`; implementation remains unauthorized. External schemas, source, prompts, tests, starter-kit, `RESEARCH.md`, and `SOLUTION.md` were not changed.
+- Audit found T-5.1 judgment aggregation absent; per-turn T-4.4 grading and selector coverage exist, but approved attribution state, atomic/cross-turn claim identity, full contradiction validation, QT-10 neutrality, and external ownership-level derivation are not implemented. See supporting records for detailed capability gaps and open decisions.
+- Verification: documentation references and decision statuses reviewed; `git diff --check` run. No implementation tests were run.

@@ -1,0 +1,44 @@
+{
+  "build_results": [
+    {
+      "build_command": "g++ -std=c++17 src/window.cpp -o ringstat",
+      "build_exit_code": 1,
+      "build_log": "build_results/ringstat/build.log",
+      "environment": "Docker image gcc:14.2.0",
+      "repo": "ringstat",
+      "run_command": null,
+      "run_exit_code": null,
+      "run_output": null,
+      "status": "failure"
+    },
+    {
+      "build_command": "vql-lint rules/",
+      "build_exit_code": 0,
+      "build_log": "build_results/vortexql/build.log",
+      "environment": "Docker image debian:bookworm-slim",
+      "repo": "vortexql",
+      "run_command": "vql-eval rules/latency.vql",
+      "run_exit_code": 0,
+      "run_output": "build_results/vortexql/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "ho_14_edge_failed_build_unsupported",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/ringstat.bundle",
+      "name": "ringstat",
+      "url": "https://gitforge.example/karthik-subramanian/ringstat"
+    },
+    {
+      "bundle": "repos/vortexql.bundle",
+      "name": "vortexql",
+      "url": "https://gitforge.example/karthik-subramanian/vortexql"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

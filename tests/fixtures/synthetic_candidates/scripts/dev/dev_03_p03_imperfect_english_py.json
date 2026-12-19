@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "In LedgerVault, append_entry making JSON line with sort_keys=True and compute_crc checksum, then flush.",
+      "question": null
+    },
+    {
+      "answer": "When file replay happening, replay_valid_entries verify compute_crc(body) equal crc, bad tail count in corrupted_tail.",
+      "question": null
+    },
+    {
+      "answer": "First commit only write plain JSON, then second commit I am adding compute_crc and replay_valid_entries for crash.",
+      "question": null
+    },
+    {
+      "answer": "We choose line JSON because whole file rewrite can break old data; for fast write we can batching fsync.",
+      "question": null
+    }
+  ]
+}

@@ -365,6 +365,43 @@ def _select_component_name_for_anchor(
         return "module_entry"
 
 
+def _unambiguous_qt7_claim_id(
+    tech_tok: str,
+    r_anchor: ResumeAnchor,
+    proj_verif: ProjectVerificationResult | None,
+) -> str | None:
+    """Return a single ``claim_id`` only when ``QT-7`` unambiguously maps to one project claim."""
+    if proj_verif is None or not proj_verif.claims:
+        return None
+    tok_low = tech_tok.lower()
+    matching_claims: list[ResumeClaim] = []
+    seen_ids: set[str] = set()
+    anchor_norm = " ".join(r_anchor.quote.lower().split())
+
+    for clm in sorted(proj_verif.claims, key=lambda c: c.claim_id):
+        quote_low = clm.quote.lower()
+        toks = {t.strip(".,!?;:") for t in _TOKEN_RE.findall(quote_low)}
+        tok_in_claim = tok_low in toks or (
+            any(ch in tok_low for ch in (".", "+", "#")) and tok_low in quote_low
+        )
+        if tok_in_claim and clm.claim_id not in seen_ids:
+            seen_ids.add(clm.claim_id)
+            matching_claims.append(clm)
+
+    if len(matching_claims) != 1:
+        return None
+
+    only_claim = matching_claims[0]
+    records_by_id = {rec.claim.claim_id: rec for rec in proj_verif.claim_records}
+    rec = records_by_id.get(only_claim.claim_id)
+    if rec is not None and anchor_norm:
+        parent_norm = " ".join(rec.parent_bullet_quote.lower().split())
+        clm_norm = " ".join(only_claim.quote.lower().split())
+        if clm_norm not in anchor_norm and anchor_norm not in clm_norm and parent_norm != anchor_norm:
+            return None
+    return only_claim.claim_id
+
+
 def _extract_valid_tech_tokens_from_project(
     record: MatchedProjectRecord,
     proj_verif: ProjectVerificationResult | None,
@@ -778,13 +815,17 @@ def _generate_project_candidates(
                         anchors=[r_anchor],
                         required=True,
                     )
+                    qt7_fb_targets = [project_id, "grounding:resume_only_fallback"]
+                    fb_claim_id = _unambiguous_qt7_claim_id(tech_tok, r_anchor, proj_verif)
+                    if fb_claim_id is not None:
+                        qt7_fb_targets.append(fb_claim_id)
                     rendered = render_qt7_resume_fallback(
                         project_id=project_id,
                         project_label=project_label,
                         technology=tech_tok,
                         anchors=[r_anchor],
                         expected_facts=[fact],
-                        targets=[project_id, "grounding:resume_only_fallback"],
+                        targets=qt7_fb_targets,
                     )
                     candidates.append(
                         _CandidateBundle(
@@ -1222,13 +1263,17 @@ def _generate_project_candidates(
             anchors=[c_anchor],
             required=True,
         )
+        qt7_targets = [project_id, tech_tok]
+        qt7_claim_id = _unambiguous_qt7_claim_id(tech_tok, r_anchor, proj_verif)
+        if qt7_claim_id is not None:
+            qt7_targets.append(qt7_claim_id)
         rendered_qt7 = render_qt7(
             project_id=project_id,
             project_label=project_label,
             technology=tech_tok,
             anchors=[r_anchor, c_anchor],
             expected_facts=[fact_where, fact_setup],
-            targets=[project_id, tech_tok],
+            targets=qt7_targets,
         )
         candidates.append(
             _CandidateBundle(

@@ -22,8 +22,11 @@ from pydantic import Field
 from ai_interviewer.models import NonEmptyText
 from ai_interviewer.repo_intel.git_inspector import (
     BlobTooLargeError,
+    GitBatchBlobReader,
     GitBlobReadError,
+    GitBlobTimeoutError,
     GitInspectionResult,
+    _OBJECT_ID_RE,
     _RepoIntelModel,
     inspect_git_repo,
     read_main_blob,
@@ -40,6 +43,8 @@ if not _LOGGER.handlers:
 # Measured max across 12 sample repos (candidate_01..06):
 #   files=25 (campus-eats), total_bytes=64,711 B (campus-eats), largest_file=12,229 B (ApiServer.java).
 PROVISIONAL_MAX_FILES_PER_REPO = 500
+_MAX_BATCH_RESTARTS = 2
+_MAX_CONSECUTIVE_BLOB_FAILURES = 3
 PROVISIONAL_MAX_FILE_BYTES = 256 * 1024  # 262,144 bytes
 PROVISIONAL_MAX_TOTAL_BYTES_PER_REPO = 4 * 1024 * 1024  # 4,194,304 bytes
 REPO_SOFT_TIMEOUT_SECONDS = 40.0
@@ -391,175 +396,344 @@ def scan_repository(
     excluded_by_caps = 0
     truncated = False
     limited_analysis = git_result.non_utf8_paths_skipped > 0
+    batch_timeout_seconds = min(15.0, active_caps.repo_timeout_seconds)
 
-    for entry in entries:
-        static_reason = _static_skip_reason(entry.path)
-        if static_reason is not None:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason=static_reason,
-                    size_bytes=entry.size_bytes,
-                )
-            )
-            skip_counts[static_reason] += 1
-            continue
+    def _is_reader_usable(reader: GitBatchBlobReader | None) -> bool:
+        if reader is None:
+            return False
+        usable = getattr(reader, "is_usable", None)
+        if isinstance(usable, bool):
+            return usable
+        return not getattr(reader, "_closed", False) and not getattr(reader, "_broken", False)
 
-        if time.monotonic() >= effective_deadline:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="timeout",
-                    size_bytes=entry.size_bytes,
-                    detail="Repository scan time cap reached",
-                )
-            )
-            skip_counts["timeout"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            if "timeout" not in limits_triggered:
-                limits_triggered.append("timeout")
-            continue
-
-        if entry.size_bytes is not None and entry.size_bytes > active_caps.max_file_bytes:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="file_size_cap",
-                    size_bytes=entry.size_bytes,
-                    detail=f"Exceeds max_file_bytes={active_caps.max_file_bytes}",
-                )
-            )
-            skip_counts["file_size_cap"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            continue
-
-        if len(selected) >= active_caps.max_files_per_repo:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="file_count_cap",
-                    size_bytes=entry.size_bytes,
-                    detail=f"Exceeds max_files_per_repo={active_caps.max_files_per_repo}",
-                )
-            )
-            skip_counts["file_count_cap"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            continue
-
-        if (
-            entry.size_bytes is not None
-            and selected_bytes + entry.size_bytes > active_caps.max_total_bytes_per_repo
-        ):
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="total_bytes_cap",
-                    size_bytes=entry.size_bytes,
-                    detail=f"Exceeds max_total_bytes_per_repo={active_caps.max_total_bytes_per_repo}",
-                )
-            )
-            skip_counts["total_bytes_cap"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            continue
-
-        remaining_time = max(0.25, effective_deadline - time.monotonic())
+    def _discard_reader(reader: GitBatchBlobReader | None) -> None:
+        if reader is None:
+            return
         try:
-            blob_bytes = read_main_blob(
-                git_result.repo_path,
-                entry.path,
-                max_bytes=active_caps.max_file_bytes,
-                timeout_seconds=min(15.0, remaining_time),
-            )
-        except BlobTooLargeError as exc:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="file_size_cap",
-                    size_bytes=entry.size_bytes,
-                    detail=str(exc),
-                )
-            )
-            skip_counts["file_size_cap"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            continue
-        except GitBlobReadError as exc:
-            _LOGGER.warning("Blob read failed for %r in %r: %s", entry.path, git_result.repo_name, exc)
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="git_read_error",
-                    size_bytes=entry.size_bytes,
-                    detail=str(exc),
-                )
-            )
-            skip_counts["git_read_error"] += 1
-            errors.append(f"{entry.path}: {exc}")
-            limited_analysis = True
-            continue
+            reader.close()
+        except (OSError, ValueError):
+            pass
 
-        if blob_bytes is None:
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="missing_blob",
-                    size_bytes=entry.size_bytes,
-                    detail="Blob missing or non-regular on main",
-                )
-            )
-            skip_counts["missing_blob"] += 1
-            limited_analysis = True
-            continue
+    batch_reader: GitBatchBlobReader | None = None
+    batch_restarts = 0
+    batch_disabled = False
+    consecutive_failures = 0
+    abort_remaining_reads = False
 
-        actual_size = len(blob_bytes)
-        if selected_bytes + actual_size > active_caps.max_total_bytes_per_repo:
-            skipped.append(
-                SkippedFileRecord(
+    try:
+        for entry in entries:
+            static_reason = _static_skip_reason(entry.path)
+            if static_reason is not None:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason=static_reason,
+                        size_bytes=entry.size_bytes,
+                    )
+                )
+                skip_counts[static_reason] += 1
+                continue
+
+            if time.monotonic() >= effective_deadline:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="timeout",
+                        size_bytes=entry.size_bytes,
+                        detail="Repository scan time cap reached",
+                    )
+                )
+                skip_counts["timeout"] += 1
+                excluded_by_caps += 1
+                truncated = True
+                limited_analysis = True
+                if "timeout" not in limits_triggered:
+                    limits_triggered.append("timeout")
+                continue
+
+            if entry.size_bytes is not None and entry.size_bytes > active_caps.max_file_bytes:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="file_size_cap",
+                        size_bytes=entry.size_bytes,
+                        detail=f"Exceeds max_file_bytes={active_caps.max_file_bytes}",
+                    )
+                )
+                skip_counts["file_size_cap"] += 1
+                excluded_by_caps += 1
+                truncated = True
+                limited_analysis = True
+                continue
+
+            if len(selected) >= active_caps.max_files_per_repo:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="file_count_cap",
+                        size_bytes=entry.size_bytes,
+                        detail=f"Exceeds max_files_per_repo={active_caps.max_files_per_repo}",
+                    )
+                )
+                skip_counts["file_count_cap"] += 1
+                excluded_by_caps += 1
+                truncated = True
+                limited_analysis = True
+                continue
+
+            if (
+                entry.size_bytes is not None
+                and selected_bytes + entry.size_bytes > active_caps.max_total_bytes_per_repo
+            ):
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="total_bytes_cap",
+                        size_bytes=entry.size_bytes,
+                        detail=f"Exceeds max_total_bytes_per_repo={active_caps.max_total_bytes_per_repo}",
+                    )
+                )
+                skip_counts["total_bytes_cap"] += 1
+                excluded_by_caps += 1
+                truncated = True
+                limited_analysis = True
+                continue
+
+            if abort_remaining_reads:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="git_read_error",
+                        size_bytes=entry.size_bytes,
+                        detail="Aborted remaining reads after repeated repository failures",
+                    )
+                )
+                skip_counts["git_read_error"] += 1
+                truncated = True
+                limited_analysis = True
+                continue
+
+            if batch_reader is not None and not _is_reader_usable(batch_reader):
+                _discard_reader(batch_reader)
+                batch_reader = None
+                batch_restarts += 1
+                if batch_restarts > _MAX_BATCH_RESTARTS:
+                    batch_disabled = True
+
+            remaining_time = max(0.25, effective_deadline - time.monotonic())
+            blob_bytes: bytes | None = None
+            blob_handled = False
+            use_batch = (
+                _OBJECT_ID_RE.fullmatch(entry.object_sha) is not None
+                and not batch_disabled
+            )
+            if use_batch:
+                if batch_reader is None:
+                    batch_reader = GitBatchBlobReader(
+                        git_result.repo_path,
+                        timeout_seconds=batch_timeout_seconds,
+                        deadline_monotonic=effective_deadline,
+                    )
+                try:
+                    blob_bytes = batch_reader.read_blob(
+                        entry.object_sha,
+                        max_bytes=active_caps.max_file_bytes,
+                        timeout_seconds=min(15.0, remaining_time),
+                    )
+                    if not _is_reader_usable(batch_reader):
+                        _discard_reader(batch_reader)
+                        batch_reader = None
+                        batch_restarts += 1
+                        if batch_restarts > _MAX_BATCH_RESTARTS:
+                            batch_disabled = True
+                    consecutive_failures = 0
+                    blob_handled = True
+                except GitBlobTimeoutError:
+                    _discard_reader(batch_reader)
+                    batch_reader = None
+                    # Stop relying on the hung batch process for the remainder of this scan.
+                    batch_disabled = True
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="timeout",
+                            size_bytes=entry.size_bytes,
+                            detail="Repository scan time cap reached",
+                        )
+                    )
+                    skip_counts["timeout"] += 1
+                    excluded_by_caps += 1
+                    truncated = True
+                    limited_analysis = True
+                    if "timeout" not in limits_triggered:
+                        limits_triggered.append("timeout")
+                    continue
+                except BlobTooLargeError as exc:
+                    if not _is_reader_usable(batch_reader):
+                        _discard_reader(batch_reader)
+                        batch_reader = None
+                        batch_restarts += 1
+                        if batch_restarts > _MAX_BATCH_RESTARTS:
+                            batch_disabled = True
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="file_size_cap",
+                            size_bytes=entry.size_bytes,
+                            detail=str(exc),
+                        )
+                    )
+                    skip_counts["file_size_cap"] += 1
+                    excluded_by_caps += 1
+                    truncated = True
+                    limited_analysis = True
+                    consecutive_failures = 0
+                    continue
+                except GitBlobReadError as exc:
+                    _discard_reader(batch_reader)
+                    batch_reader = None
+                    batch_restarts += 1
+                    if batch_restarts > _MAX_BATCH_RESTARTS:
+                        batch_disabled = True
+                    _LOGGER.warning(
+                        "Batch blob read failed for %r in %r; attempting controlled fallback: %s",
+                        entry.path,
+                        git_result.repo_name,
+                        exc,
+                    )
+
+            if not blob_handled:
+                now = time.monotonic()
+                if now >= effective_deadline:
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="timeout",
+                            size_bytes=entry.size_bytes,
+                            detail="Repository scan time cap reached",
+                        )
+                    )
+                    skip_counts["timeout"] += 1
+                    excluded_by_caps += 1
+                    truncated = True
+                    limited_analysis = True
+                    if "timeout" not in limits_triggered:
+                        limits_triggered.append("timeout")
+                    continue
+                fallback_remaining = max(0.25, effective_deadline - now)
+                try:
+                    blob_bytes = read_main_blob(
+                        git_result.repo_path,
+                        entry.path,
+                        max_bytes=active_caps.max_file_bytes,
+                        timeout_seconds=min(15.0, fallback_remaining),
+                    )
+                    consecutive_failures = 0
+                except GitBlobTimeoutError:
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="timeout",
+                            size_bytes=entry.size_bytes,
+                            detail="Repository scan time cap reached",
+                        )
+                    )
+                    skip_counts["timeout"] += 1
+                    excluded_by_caps += 1
+                    truncated = True
+                    limited_analysis = True
+                    if "timeout" not in limits_triggered:
+                        limits_triggered.append("timeout")
+                    continue
+                except BlobTooLargeError as exc:
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="file_size_cap",
+                            size_bytes=entry.size_bytes,
+                            detail=str(exc),
+                        )
+                    )
+                    skip_counts["file_size_cap"] += 1
+                    excluded_by_caps += 1
+                    truncated = True
+                    limited_analysis = True
+                    consecutive_failures = 0
+                    continue
+                except GitBlobReadError as exc:
+                    _LOGGER.warning("Blob read failed for %r in %r: %s", entry.path, git_result.repo_name, exc)
+                    skipped.append(
+                        SkippedFileRecord(
+                            path=entry.path,
+                            reason="git_read_error",
+                            size_bytes=entry.size_bytes,
+                            detail=str(exc),
+                        )
+                    )
+                    skip_counts["git_read_error"] += 1
+                    errors.append(f"{entry.path}: {exc}")
+                    limited_analysis = True
+                    consecutive_failures += 1
+                    if consecutive_failures >= _MAX_CONSECUTIVE_BLOB_FAILURES:
+                        abort_remaining_reads = True
+                        truncated = True
+                    continue
+
+            if blob_bytes is None:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="missing_blob",
+                        size_bytes=entry.size_bytes,
+                        detail="Blob missing or non-regular on main",
+                    )
+                )
+                skip_counts["missing_blob"] += 1
+                limited_analysis = True
+                continue
+
+            actual_size = len(blob_bytes)
+            if selected_bytes + actual_size > active_caps.max_total_bytes_per_repo:
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="total_bytes_cap",
+                        size_bytes=actual_size,
+                        detail=f"Exceeds max_total_bytes_per_repo={active_caps.max_total_bytes_per_repo}",
+                    )
+                )
+                skip_counts["total_bytes_cap"] += 1
+                excluded_by_caps += 1
+                truncated = True
+                limited_analysis = True
+                continue
+
+            if _looks_binary_content(blob_bytes):
+                skipped.append(
+                    SkippedFileRecord(
+                        path=entry.path,
+                        reason="binary_content",
+                        size_bytes=actual_size,
+                    )
+                )
+                skip_counts["binary_content"] += 1
+                continue
+
+            lang = classify_language(entry.path, repo_has_cpp=repo_has_cpp)
+            selected.append(
+                ScannedFile(
                     path=entry.path,
-                    reason="total_bytes_cap",
+                    mode=entry.mode,
+                    object_sha=entry.object_sha,
                     size_bytes=actual_size,
-                    detail=f"Exceeds max_total_bytes_per_repo={active_caps.max_total_bytes_per_repo}",
+                    language=lang,
+                    content_bytes=blob_bytes,
                 )
             )
-            skip_counts["total_bytes_cap"] += 1
-            excluded_by_caps += 1
-            truncated = True
-            limited_analysis = True
-            continue
-
-        if _looks_binary_content(blob_bytes):
-            skipped.append(
-                SkippedFileRecord(
-                    path=entry.path,
-                    reason="binary_content",
-                    size_bytes=actual_size,
-                )
-            )
-            skip_counts["binary_content"] += 1
-            continue
-
-        lang = classify_language(entry.path, repo_has_cpp=repo_has_cpp)
-        selected.append(
-            ScannedFile(
-                path=entry.path,
-                mode=entry.mode,
-                object_sha=entry.object_sha,
-                size_bytes=actual_size,
-                language=lang,
-                content_bytes=blob_bytes,
-            )
-        )
-        selected_bytes += actual_size
-        lang_counts[lang] += 1
+            selected_bytes += actual_size
+            lang_counts[lang] += 1
+    finally:
+        _discard_reader(batch_reader)
 
     if truncated and "truncated" not in limits_triggered:
         limits_triggered.append("truncated")

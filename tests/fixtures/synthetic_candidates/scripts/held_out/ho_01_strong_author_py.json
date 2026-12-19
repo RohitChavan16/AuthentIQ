@@ -1,0 +1,21 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "answer": "PulseCache uses collections.OrderedDict mapping each key to a (value, expires_at) tuple with move_to_end on hits.",
+      "question": null
+    },
+    {
+      "answer": "When capacity reaches max_items on a new key, put calls popitem(last=False) to evict the oldest key and increments evictions.",
+      "question": null
+    },
+    {
+      "answer": "The first commit was an unbounded plain dict; in commit two I switched to OrderedDict and added now_tick >= expires_at expiration.",
+      "question": null
+    },
+    {
+      "answer": "Passing now_tick makes TTL tests deterministic without time.sleep; for concurrent readers I would shard buckets with per-shard locks.",
+      "question": null
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+Aarav Deshmukh
+Mysuru, Karnataka | aarav.deshmukh@example.invalid | https://gitforge.example/aarav-deshmukh
+
+PROJECTS
+MegaMod - large modular Python dispatcher (Aug 2026)
+https://gitforge.example/aarav-deshmukh/megamod
+- Built route_code dispatcher routing across 647 generated handler modules.

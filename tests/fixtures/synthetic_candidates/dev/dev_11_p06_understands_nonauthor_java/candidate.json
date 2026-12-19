@@ -1,0 +1,28 @@
+{
+  "build_results": [
+    {
+      "build_command": "javac -d out src/taskledger/TaskStore.java test/taskledger/TaskStoreTest.java",
+      "build_exit_code": 0,
+      "build_log": "build_results/taskledger/build.log",
+      "environment": "Docker image eclipse-temurin:17.0.13_11-jdk-jammy",
+      "repo": "taskledger",
+      "run_command": "java -ea -cp out taskledger.TaskStoreTest",
+      "run_exit_code": 0,
+      "run_output": "build_results/taskledger/run_output.txt",
+      "status": "success"
+    }
+  ],
+  "id": "dev_11_p06_understands_nonauthor_java",
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "bundle": "repos/taskledger.bundle",
+      "name": "taskledger",
+      "url": "https://gitforge.example/rohan-menon/taskledger"
+    }
+  ],
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  }
+}

@@ -1,0 +1,7 @@
+Rohan Menon
+Kochi, Kerala | rohan.m@example.invalid | https://gitforge.example/rohan-menon
+
+PROJECTS
+TaskLedger - concurrent state transition store (Aug 2026)
+https://gitforge.example/rohan-menon/taskledger
+- Built TaskStore in Java using ConcurrentHashMap atomic replace and putIfAbsent transitions.
