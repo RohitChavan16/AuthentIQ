@@ -1,6 +1,6 @@
 """Local LLM gateway with bounded schemas and deterministic fallbacks."""
 
-from ai_interviewer.llm_gateway.gateway import GatewayResponse, LLMGateway
+from ai_interviewer.llm_gateway.gateway import GatewayResponse, LLMGateway, TaskDiagnostic
 from ai_interviewer.llm_gateway.prompts import (
     BuiltPrompt,
     build_prompt,
@@ -64,6 +64,7 @@ __all__ = [
     "PINNED_LLAMA_CPP_VERSION",
     "PINNED_LLAMA_CPP_WRAPPER_COMMIT",
     "TASK_REGISTRY",
+    "TaskDiagnostic",
     "BuiltPrompt",
     "ChecklistItem",
     "CancellationToken",

@@ -16,6 +16,7 @@ from ai_interviewer.report_rank.ranker import (
     canonical_report_digest,
     compare_job_fit_pareto,
     compare_optional_skill,
+    compare_secondary_skill_vector,
     extract_candidate_projection,
     rank_candidates,
     rank_candidates_from_reports,
@@ -115,6 +116,44 @@ def _jd_param(tmp_path: Path, body: str = "# Requirements\n- Req1\n- Req2\n") ->
     return {"path": str(jd_path)}
 
 
+def test_rank_rejects_job_fit_quote_from_different_job_description(tmp_path: Path) -> None:
+    jd = _jd_param(tmp_path, "# Requirements\n- Requires PostgreSQL query design.\n")
+    foreign_report = _make_report(
+        job_fit=[
+            (
+                "Redis caching",
+                3,
+                [{"type": "job_description", "quote": "Requires Redis caching."}],
+            )
+        ]
+    )
+
+    with pytest.raises(ValueError, match="absent from the supplied job_description.path"):
+        rank_candidates(jd, [{"candidate": "cand_a", "report": foreign_report}])
+
+
+def test_rank_accepts_job_fit_quote_present_in_supplied_job_description(tmp_path: Path) -> None:
+    jd = _jd_param(tmp_path, "# Requirements\n- Requires PostgreSQL query design.\n")
+    same_job_report = _make_report(
+        job_fit=[
+            (
+                "PostgreSQL query design",
+                None,
+                [
+                    {
+                        "type": "job_description",
+                        "quote": "Requires PostgreSQL query design.",
+                    }
+                ],
+            )
+        ]
+    )
+
+    result = rank_candidates(jd, [{"candidate": "cand_a", "report": same_job_report}])
+
+    assert [item["candidate"] for item in result["ranking"]] == ["cand_a"]
+
+
 # ---------------------------------------------------------------------------
 # R-1 through R-7 Acceptance Tests
 # ---------------------------------------------------------------------------
@@ -181,6 +220,7 @@ def test_r2_inconclusive_outranks_not_author_even_with_equal_or_inferior_fit(tmp
     ])
     assert [row["candidate"] for row in result["ranking"]] == ["c_inconclusive", "c_not_author"]
     assert "Inconclusive (attribution unresolved; not Not Author)" in result["ranking"][0]["reason"]
+    assert "RNK-P2 Not Author partition" in result["ranking"][0]["reason"]
 
 
 def test_r3_strict_pareto_author_vs_inconclusive_variants(tmp_path: Path) -> None:
@@ -239,6 +279,7 @@ def test_r4_permutation_invariance_with_3_candidate_cycle_and_identical_reports(
     rep_a = _make_report(
         verdict="Author",
         understanding=(3, None),
+        design_reasoning=(3, None),
         job_fit=[("Req1", 1, _ev_pair()), ("Req2", 1, _ev_pair())],
     )
     rep_b = _make_report(
@@ -249,6 +290,7 @@ def test_r4_permutation_invariance_with_3_candidate_cycle_and_identical_reports(
     rep_c = _make_report(
         verdict="Author",
         understanding=(1, None),
+        design_reasoning=(1, None),
         job_fit=[("Req1", 2, _ev_pair()), ("Req2", None, [])],
     )
     base_items = [
@@ -263,13 +305,21 @@ def test_r4_permutation_invariance_with_3_candidate_cycle_and_identical_reports(
     assert set(first.edges) == {
         ("cand_b", "cand_a", "step2.2_r3_strict_pareto"),
         ("cand_c", "cand_b", "step2.2_author_over_inconclusive"),
-        ("cand_a", "cand_c", "step2.4_understanding"),
+        ("cand_a", "cand_c", "step2.4_secondary_pareto"),
     }
     for entry in first.entries:
         assert entry.in_cycle is True
         assert entry.tie_broken is True
         assert "non-transitive preference cycle" in entry.reason
         assert "not evidence of superiority" in entry.reason
+
+    reason_by_id = {entry.candidate_id: entry.reason for entry in first.entries}
+    assert "Placed below cand_b under R-3 strict job-fit Pareto precedence" in reason_by_id["cand_a"]
+    assert "Preferred over cand_c under RNK-P3 complete-vector Pareto" in reason_by_id["cand_a"]
+    assert "Preferred over cand_b under R-3 Author-over-Inconclusive precedence" in reason_by_id["cand_c"]
+    assert "Placed below cand_a under RNK-P3 complete-vector Pareto" in reason_by_id["cand_c"]
+    assert all("consistent overall winner" not in reason for reason in reason_by_id.values())
+    assert all("fallback is not evidence of superiority or quality" in reason for reason in reason_by_id.values())
 
     baseline_json = json.dumps(first.ranking_payload, sort_keys=True)
     for perm in itertools.permutations(base_items):
@@ -421,7 +471,7 @@ def test_focused_author_vs_author_joint_pareto_cases(tmp_path: Path) -> None:
     ])
     assert [e["candidate"] for e in r["ranking"]] == ["high", "low"]
 
-    # 3. Ownership vs job_fit trade-off -> primary incomparable -> falls through to RNK-P3 understanding
+    # 3. Ownership vs job_fit trade-off -> primary incomparable; incomplete RNK-P3 cannot decide.
     a_trade = _make_report(
         verdict="Author",
         ownership=(4, None),
@@ -438,7 +488,7 @@ def test_focused_author_vs_author_joint_pareto_cases(tmp_path: Path) -> None:
         {"candidate": "a_own_high", "report": a_trade},
         {"candidate": "b_jf_high", "report": b_trade},
     ])
-    assert res_trade.edges == (("b_jf_high", "a_own_high", "step2.4_understanding"),)
+    assert res_trade.edges == ()
     assert "ownership vs job_fit primary conflict" in res_trade.entries[0].reason
 
     # 4. Null ownership with comparable job_fit -> no null penalty; better job_fit wins
@@ -453,7 +503,7 @@ def test_focused_author_vs_author_joint_pareto_cases(tmp_path: Path) -> None:
         {"candidate": "own_3", "report": _make_report(verdict="Author", ownership=(3, None), understanding=(2, None), design_reasoning=(1, None), job_fit=[("Req1", 3, _ev_pair())])},
         {"candidate": "own_null", "report": _make_report(verdict="Author", ownership=(None, []), understanding=(2, None), design_reasoning=(3, None), job_fit=[("Req1", 3, _ev_pair())])},
     ])
-    assert res_null_tied.edges == (("own_null", "own_3", "step2.4_design_reasoning"),)
+    assert res_null_tied.edges == (("own_null", "own_3", "step2.4_secondary_pareto"),)
 
     # 6. Author vs Author Example #6: comparable ownership (4 > 3) decides when job_fit coverage is incomparable ([3, null] vs [3, 3])
     res_ex6 = rank_candidates_from_reports(jd, [
@@ -471,7 +521,7 @@ def test_focused_author_vs_author_joint_pareto_cases(tmp_path: Path) -> None:
         {"candidate": "b", "report": _make_report(verdict="Author", job_fit=[("Req1", 2, _ev_pair()), ("Req2", 2, _ev_pair())], understanding=(4, None))},
     ])
     assert compare_job_fit_pareto({"Req1": 4, "Req2": None}, {"Req1": 2, "Req2": 2}) == "incomparable_coverage"
-    assert res_incov.edges == (("b", "a", "step2.4_understanding"),)
+    assert res_incov.edges == ()
 
     # 7. Mixed Pareto [4,1] vs [3,2] with higher ownership on A -> still incomparable on primary (B beats A on Req2)
     res_mixed = rank_candidates_from_reports(jd, [
@@ -479,11 +529,282 @@ def test_focused_author_vs_author_joint_pareto_cases(tmp_path: Path) -> None:
         {"candidate": "b", "report": _make_report(verdict="Author", ownership=(3, None), job_fit=[("Req1", 3, _ev_pair()), ("Req2", 2, _ev_pair())], design_reasoning=(3, None))},
     ])
     assert compare_job_fit_pareto({"Req1": 4, "Req2": 1}, {"Req1": 3, "Req2": 2}) == "incomparable_mixed"
-    assert res_mixed.edges == (("b", "a", "step2.4_design_reasoning"),)
+    assert res_mixed.edges == ()
+
+
+def test_pairwise_reason_strings_name_the_actual_decisive_policy(tmp_path: Path) -> None:
+    jd = _jd_param(tmp_path)
+
+    p1 = rank_candidates_from_reports(
+        jd,
+        [
+            {
+                "candidate": "fit_low",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(3, None),
+                    job_fit=[("Req1", 2, _ev_pair()), ("Req2", 3, _ev_pair())],
+                ),
+            },
+            {
+                "candidate": "fit_high",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(3, None),
+                    job_fit=[("Req1", 4, _ev_pair()), ("Req2", 3, _ev_pair())],
+                ),
+            },
+        ],
+    )
+    p1_reason = p1.entries[0].reason
+    assert "RNK-P2 joint primary" in p1_reason
+    assert "RNK-P1 verified job-fit Pareto comparison" in p1_reason
+    assert "Req1 4>2" in p1_reason
+    assert "src/app.py" not in p1_reason
+
+    p2 = rank_candidates_from_reports(
+        jd,
+        [
+            {
+                "candidate": "own_low",
+                "report": _make_report(verdict="Author", ownership=(2, None)),
+            },
+            {
+                "candidate": "own_high",
+                "report": _make_report(verdict="Author", ownership=(4, None)),
+            },
+        ],
+    )
+    assert "RNK-P2 joint primary" in p2.entries[0].reason
+    assert "ownership 4>2" in p2.entries[0].reason
+
+    r3 = rank_candidates_from_reports(
+        jd,
+        [
+            {
+                "candidate": "author",
+                "report": _make_report(
+                    verdict="Author", job_fit=[("Req1", 2, _ev_pair())]
+                ),
+            },
+            {
+                "candidate": "inconclusive",
+                "report": _make_report(
+                    verdict="Inconclusive", job_fit=[("Req1", 4, _ev_pair())]
+                ),
+            },
+        ],
+    )
+    assert "R-3 strict job-fit Pareto precedence" in r3.entries[0].reason
+    assert "Req1 4>2" in r3.entries[0].reason
+
+    r3_author_precedence = rank_candidates_from_reports(
+        jd,
+        [
+            {
+                "candidate": "author",
+                "report": _make_report(
+                    verdict="Author", job_fit=[("Req1", 2, _ev_pair())]
+                ),
+            },
+            {
+                "candidate": "inconclusive",
+                "report": _make_report(
+                    verdict="Inconclusive", job_fit=[("Req1", 2, _ev_pair())]
+                ),
+            },
+        ],
+    )
+    assert "R-3 Author-over-Inconclusive precedence" in r3_author_precedence.entries[0].reason
+    assert "does not label Inconclusive as Not Author" in r3_author_precedence.entries[0].reason
+
+    p3 = rank_candidates_from_reports(
+        jd,
+        [
+            {
+                "candidate": "skill_low",
+                "report": _make_report(
+                    understanding=(2, None), design_reasoning=(3, None)
+                ),
+            },
+            {
+                "candidate": "skill_high",
+                "report": _make_report(
+                    understanding=(4, None), design_reasoning=(3, None)
+                ),
+            },
+        ],
+    )
+    assert "RNK-P3 complete-vector Pareto" in p3.entries[0].reason
+    assert "both skill dimensions are demonstrated" in p3.entries[0].reason
+    assert "at least as strong in both" in p3.entries[0].reason
+    assert "strictly stronger in understanding" in p3.entries[0].reason
+
+    crossed = rank_candidates_from_reports(
+        jd,
+        [
+            {"candidate": "cross_a", "report": _make_report(understanding=(4, None), design_reasoning=(2, None))},
+            {"candidate": "cross_b", "report": _make_report(understanding=(3, None), design_reasoning=(3, None))},
+        ],
+    )
+    assert crossed.edges == ()
+    assert all("no preference for crossed skill advantages" in row.reason for row in crossed.entries)
+
+    incomplete = rank_candidates_from_reports(
+        jd,
+        [
+            {"candidate": "inc_a", "report": _make_report(understanding=(4, None))},
+            {"candidate": "inc_b", "report": _make_report(design_reasoning=(3, None))},
+        ],
+    )
+    assert incomplete.edges == ()
+    assert all("both understanding and design_reasoning must be demonstrated" in row.reason for row in incomplete.entries)
+
+    tied = rank_candidates_from_reports(
+        jd,
+        [
+            {"candidate": "equal_a", "report": _make_report(understanding=(3, None), design_reasoning=(2, None))},
+            {"candidate": "equal_b", "report": _make_report(understanding=(3, None), design_reasoning=(2, None))},
+        ],
+    )
+    assert all("RNK-P3 complete skill vectors tied" in row.reason for row in tied.entries)
+    assert all("deterministic fallback" in row.reason for row in tied.entries)
+    assert all("not evidence of quality or superiority" in row.reason for row in tied.entries)
+
+
+def test_ownership_decisive_reason_with_incomparable_job_fit_coverage(tmp_path: Path) -> None:
+    result = rank_candidates_from_reports(
+        _jd_param(tmp_path),
+        [
+            {
+                "candidate": "ownership_low",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(3, None),
+                    job_fit=[("Req1", 3, _ev_pair())],
+                ),
+            },
+            {
+                "candidate": "ownership_high",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(4, None),
+                    job_fit=[("Req1", 3, _ev_pair()), ("Req2", 3, _ev_pair())],
+                ),
+            },
+        ],
+    )
+
+    assert result.edges == (("ownership_high", "ownership_low", "step2.3_joint_primary"),)
+    reason = result.entries[0].reason
+    assert "ownership 4>3" in reason
+    assert "job-fit evidence coverage was incomparable and non-distinguishing" in reason
+    assert "RNK-P1 verified job-fit Pareto comparison" not in reason
+
+
+def test_pairwise_outcome_truncation_is_accurate_and_permutation_invariant(tmp_path: Path) -> None:
+    jd = _jd_param(tmp_path)
+    items = [
+        {
+            "candidate": "inc_top",
+            "report": _make_report(
+                verdict="Inconclusive", job_fit=[("Req1", 4, _ev_pair())]
+            ),
+        },
+        *[
+            {
+                "candidate": f"author_{peer}",
+                "report": _make_report(
+                    verdict="Author",
+                    job_fit=[("Req1", level, _ev_pair())],
+                ),
+            }
+            for peer, level in (("a", 1), ("b", 2), ("c", 3))
+        ],
+    ]
+
+    baseline = rank_candidates_from_reports(jd, items)
+    baseline_reason = next(row.reason for row in baseline.entries if row.candidate_id == "inc_top")
+    assert baseline_reason.count("Preferred over author_") == 2
+    assert "Preferred over author_a" in baseline_reason
+    assert "Preferred over author_b" in baseline_reason
+    assert "Preferred over author_c" not in baseline_reason
+    assert "plus 1 other pairwise policy outcome(s)" in baseline_reason
+
+    for permuted in itertools.permutations(items):
+        result = rank_candidates_from_reports(jd, list(permuted))
+        reason = next(row.reason for row in result.entries if row.candidate_id == "inc_top")
+        assert reason == baseline_reason
+
+
+def test_transitive_graph_order_does_not_claim_an_unrecorded_endpoint_comparison(
+    tmp_path: Path,
+) -> None:
+    result = rank_candidates_from_reports(
+        _jd_param(tmp_path),
+        [
+            {
+                "candidate": "chain_a",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(2, None),
+                    job_fit=[("Req1", 4, _ev_pair())],
+                ),
+            },
+            {
+                "candidate": "chain_b",
+                "report": _make_report(
+                    verdict="Inconclusive",
+                    job_fit=[("Req1", 3, _ev_pair())],
+                ),
+            },
+            {
+                "candidate": "chain_c",
+                "report": _make_report(
+                    verdict="Author",
+                    ownership=(4, None),
+                    job_fit=[("Req1", 2, _ev_pair())],
+                ),
+            },
+        ],
+    )
+
+    assert result.edges == (
+        ("chain_a", "chain_b", "step2.2_author_over_inconclusive"),
+        ("chain_b", "chain_c", "step2.2_r3_strict_pareto"),
+    )
+    assert [row.candidate_id for row in result.entries] == ["chain_a", "chain_b", "chain_c"]
+    reason_by_id = {row.candidate_id: row.reason for row in result.entries}
+    assert "Preferred over chain_b under R-3 Author-over-Inconclusive precedence" in reason_by_id["chain_a"]
+    assert "Placed below chain_b under R-3 strict job-fit Pareto precedence" in reason_by_id["chain_c"]
+    assert "chain_c" not in reason_by_id["chain_a"]
+    assert "chain_a" not in reason_by_id["chain_c"]
+
+
+@pytest.mark.parametrize(
+    ("vector_a", "vector_b", "expected"),
+    [
+        ((3, 1), (2, 2), "incomparable"),
+        ((4, 4), (2, 2), "a"),
+        ((4, None), (2, 2), "incomparable"),
+        ((2, 2), (2, 2), "tied"),
+        ((None, None), (2, 2), "incomparable"),
+        ((3, 3), (2, 1), "a"),
+        ((3, 1), (2, 3), "incomparable"),
+    ],
+)
+def test_rnk_p3_complete_vector_pareto_in_both_directions(
+    vector_a: tuple[int | None, int | None],
+    vector_b: tuple[int | None, int | None],
+    expected: str,
+) -> None:
+    assert compare_secondary_skill_vector(*vector_a, *vector_b) == expected
+    reverse_expected = {"a": "b", "b": "a"}.get(expected, expected)
+    assert compare_secondary_skill_vector(*vector_b, *vector_a) == reverse_expected
 
 
 def test_secondary_null_non_comparison_all_required_cases(tmp_path: Path) -> None:
-    """RNK-P3: Level 2 vs null, null vs null, Level 2 vs 3, understanding null + design_reasoning, both null."""
+    """RNK-P3 requires both dimensions; null states remain non-distinguishing."""
     jd = _jd_param(tmp_path)
 
     # Level 2 vs null -> non-distinguishing
@@ -499,13 +820,16 @@ def test_secondary_null_non_comparison_all_required_cases(tmp_path: Path) -> Non
     assert res_2_null.edge_count == 0
     assert all(e.tie_broken for e in res_2_null.entries)
 
-    # Understanding null vs populated, design_reasoning 3 vs 2 -> design_reasoning decides
+    # A demonstrated design advantage cannot decide when understanding is missing.
     res_dr = rank_candidates_from_reports(jd, [
         {"candidate": "c_low_dr", "report": _make_report(understanding=(4, None), design_reasoning=(2, None))},
         {"candidate": "c_high_dr", "report": _make_report(understanding=(None, []), design_reasoning=(3, None))},
     ])
-    assert res_dr.edges == (("c_high_dr", "c_low_dr", "step2.4_design_reasoning"),)
-    assert [e.candidate_id for e in res_dr.entries] == ["c_high_dr", "c_low_dr"]
+    assert res_dr.edges == ()
+    assert all(
+        "RNK-P3 established no preference for incomplete skill vectors" in e.reason
+        for e in res_dr.entries
+    )
 
     # Both null -> no edges -> deterministic canonical tie-break
     res_both_null = rank_candidates_from_reports(jd, [
@@ -544,6 +868,7 @@ def test_focused_scc_multi_component_topological_and_cyclic_ordering(tmp_path: P
     cyc_a = _make_report(
         verdict="Author",
         understanding=(3, None),
+        design_reasoning=(3, None),
         job_fit=[("Req1", 1, _ev_pair()), ("Req2", 1, _ev_pair())],
     )
     cyc_b = _make_report(
@@ -554,6 +879,7 @@ def test_focused_scc_multi_component_topological_and_cyclic_ordering(tmp_path: P
     cyc_c = _make_report(
         verdict="Author",
         understanding=(1, None),
+        design_reasoning=(1, None),
         job_fit=[("Req1", 2, _ev_pair()), ("Req2", None, [])],
     )
     bot = _make_report(verdict="Not Author", understanding=(4, None))

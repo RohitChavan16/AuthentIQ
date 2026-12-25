@@ -2304,9 +2304,15 @@ def update_dimensions_from_turn(
         asked_text=asked.asked_text,
     )
     valid_answer_ev = _has_valid_candidate_answer_evidence(turn_record, links)
+    required_ids = {f.fact_id for f in asked.expected_facts if f.required}
+    all_required_covered = (
+        (not required_ids or required_ids.issubset(covered_ids))
+        and bool(covered_ids)
+    )
     if non_sub is not None:
         covered_ids = set()
         partial_ids = set()
+        all_required_covered = False
     # Placeholder / empty turns lack usable candidate evidence (insufficient_evidence rather than not_demonstrated).
     treat_as_insufficient_answer = non_sub in ("empty", "placeholder")
 
@@ -2314,7 +2320,12 @@ def update_dimensions_from_turn(
     if route == "design_hypothetical":
         current_dr = state.design_reasoning_assessments[project_id]
         dr_links = sorted({*current_dr.supporting_link_ids, *link_ids})
-        if covered_ids and valid_answer_ev:
+        l4_downgraded = (
+            asked.source == "suggested_modified"
+            and asked.mapped_level is not None
+            and asked.mapped_level < 4
+        )
+        if all_required_covered and valid_answer_ev and not l4_downgraded:
             rec_id = "hyp_" + content_hash_id(
                 {"project_id": project_id, "turn": turn_record.turn_index, "q": normalize(asked.asked_text)}
             )
@@ -2338,7 +2349,16 @@ def update_dimensions_from_turn(
                     "rationale": "Demonstrated hypothetical adaptation (kept separate from D1 historical ownership).",
                 }
             )
-        elif turn_record.fallback_used or turn_record.answer_status == "empty" or asked.insufficient_evidence or treat_as_insufficient_answer or not valid_answer_ev:
+        elif (
+            turn_record.fallback_used
+            or turn_record.answer_status == "empty"
+            or asked.insufficient_evidence
+            or treat_as_insufficient_answer
+            or not valid_answer_ev
+            or l4_downgraded
+            or bool(partial_ids)
+            or bool(covered_ids)
+        ):
             if current_dr.demonstrated_level == 0:
                 state.design_reasoning_assessments[project_id] = current_dr.model_copy(
                     update={"null_reason": "insufficient_evidence"}
@@ -2356,7 +2376,7 @@ def update_dimensions_from_turn(
     if route == "understanding":
         current_u = state.understanding_assessments[project_id]
         u_links = sorted({*current_u.supporting_link_ids, *link_ids})
-        if covered_ids and valid_answer_ev:
+        if all_required_covered and valid_answer_ev:
             pq_id = asked.matched_pq_id
             tpl_id = turn_record.matched_template_id or (
                 state.template_by_pq_id.get(pq_id) if pq_id else None
@@ -2368,11 +2388,20 @@ def update_dimensions_from_turn(
                 for f in asked.expected_facts
                 if f.fact_id in covered_ids
             )
-            # Never infer Understanding L2 merely from question text ("walk me through"):
-            # require grounded QT-2 flow evidence or explicit flow ExpectedFact coverage.
+            # Never infer Understanding L2 merely from question text ("walk me through")
+            # or from a QT-2 template that was reworded down to Level 1.
+            qt2_not_downgraded = (
+                tpl_id == "QT-2"
+                and not asked.topic_changed
+                and not (
+                    asked.source == "suggested_modified"
+                    and asked.mapped_level is not None
+                    and asked.mapped_level < 2
+                )
+            )
             inferred_u_level = (
                 2
-                if ((tpl_id == "QT-2" and not asked.topic_changed) or flow_fact_covered)
+                if (qt2_not_downgraded or flow_fact_covered)
                 else 1
             )
             state.understanding_assessments[project_id] = current_u.model_copy(
@@ -2383,7 +2412,15 @@ def update_dimensions_from_turn(
                     "rationale": "Project understanding updated strictly separately from personal ownership (D-006/B-06).",
                 }
             )
-        elif turn_record.fallback_used or turn_record.answer_status == "empty" or asked.insufficient_evidence or treat_as_insufficient_answer:
+        elif (
+            turn_record.fallback_used
+            or turn_record.answer_status == "empty"
+            or asked.insufficient_evidence
+            or treat_as_insufficient_answer
+            or not valid_answer_ev
+            or bool(partial_ids)
+            or bool(covered_ids)
+        ):
             if current_u.demonstrated_level == 0:
                 state.understanding_assessments[project_id] = current_u.model_copy(
                     update={"null_reason": "insufficient_evidence"}
@@ -2392,17 +2429,50 @@ def update_dimensions_from_turn(
             state.understanding_assessments[project_id] = current_u.model_copy(
                 update={"null_reason": "not_demonstrated"}
             )
-        elif not valid_answer_ev and current_u.demonstrated_level == 0:
-            state.understanding_assessments[project_id] = current_u.model_copy(
-                update={"null_reason": "insufficient_evidence"}
-            )
         return
 
     # 3. Design trade-offs (L3 why) -> DesignReasoningAssessment ONLY (B-06)
     if route == "design_reasoning":
         current_dr = state.design_reasoning_assessments[project_id]
         dr_links = sorted({*current_dr.supporting_link_ids, *link_ids})
-        if covered_ids and valid_answer_ev:
+        pq_id = asked.matched_pq_id
+        tpl_id = turn_record.matched_template_id or (
+            state.template_by_pq_id.get(pq_id) if pq_id else None
+        )
+        qt3_grounded = (
+            tpl_id == "QT-3"
+            and not asked.topic_changed
+            and not (
+                asked.source == "suggested_modified"
+                and asked.mapped_level is not None
+                and asked.mapped_level < 3
+            )
+        )
+        adhoc_l3_substantiated = (
+            asked.mapped_level is not None
+            and asked.mapped_level >= 3
+            and (
+                any(
+                    state.fact_roles_by_id.get(f.fact_id) in ("QT-3:design_rationale", "QT-3:design_tradeoff")
+                    for f in asked.expected_facts
+                    if f.fact_id in covered_ids
+                )
+                or any(
+                    any(
+                        cue in normalize(f.text).lower()
+                        for cue in ("trade-off", "tradeoff", "rationale", "alternative", "why ")
+                    )
+                    for f in asked.expected_facts
+                    if f.fact_id in covered_ids
+                )
+                or any(
+                    cue in normalize(asked.asked_text).lower()
+                    for cue in ("trade-off", "tradeoff", "alternative", "why ")
+                )
+            )
+        )
+        l3_substantiated = qt3_grounded or adhoc_l3_substantiated
+        if all_required_covered and valid_answer_ev and l3_substantiated:
             state.design_reasoning_assessments[project_id] = current_dr.model_copy(
                 update={
                     "level_3_why_status": "demonstrated",
@@ -2412,7 +2482,16 @@ def update_dimensions_from_turn(
                     "rationale": "Design trade-off reasoning demonstrated (B-06 separated from ownership unless candidate choice verified).",
                 }
             )
-        elif turn_record.fallback_used or turn_record.answer_status == "empty" or asked.insufficient_evidence or treat_as_insufficient_answer or not valid_answer_ev:
+        elif (
+            turn_record.fallback_used
+            or turn_record.answer_status == "empty"
+            or asked.insufficient_evidence
+            or treat_as_insufficient_answer
+            or not valid_answer_ev
+            or not l3_substantiated
+            or bool(partial_ids)
+            or bool(covered_ids)
+        ):
             if current_dr.demonstrated_level == 0:
                 state.design_reasoning_assessments[project_id] = current_dr.model_copy(
                     update={"null_reason": "insufficient_evidence"}

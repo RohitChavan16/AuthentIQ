@@ -347,23 +347,42 @@ def detect_p21_personal_or_off_topic(
     return False, ()
 
 
+_CUE_OWNERSHIP_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:commit|commits|wrote|built|debug|debugged|broke|history|initial)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_CUE_DESIGN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:why|trade-off|tradeoff|alternative|alternatives|scale|scaling|change|adapt)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_CUE_JOB_FIT_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:requirement|requirements|role|job|production)(?![A-Za-z0-9_.-])",
+    re.IGNORECASE,
+)
+_CUE_L4_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:adapt|if|constraint|constraints|scale|scaling|change)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_CUE_L3_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:why|trade-off|tradeoff)(?![A-Za-z0-9_.])", re.IGNORECASE)
+_CUE_L2_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:how|walk me through|flow)(?![A-Za-z0-9_.])", re.IGNORECASE)
+
+
 def _heuristic_area_and_level_cues(question_text: str) -> tuple[AreaName, SkillLevel]:
     """Deterministic structural cue detector matching T-1.3 _fallback_mt06 rules."""
-    lowered = question_text.lower()
-    if any(tok in lowered for tok in ("commit", "wrote", "built", "debug", "broke", "history", "initial")):
+    if _CUE_OWNERSHIP_RE.search(question_text):
         area: AreaName = "ownership"
-    elif any(tok in lowered for tok in ("why", "trade-off", "tradeoff", "alternative", "scale", "change", "adapt")):
+    elif _CUE_DESIGN_RE.search(question_text):
         area = "design_reasoning"
-    elif any(tok in lowered for tok in ("requirement", "role", "job", "production")):
+    elif _CUE_JOB_FIT_RE.search(question_text):
         area = "job_fit"
     else:
         area = "understanding"
 
-    if any(tok in lowered for tok in ("adapt", "if ", "constraint", "scale", "change")):
+    if _CUE_L4_RE.search(question_text):
         level: SkillLevel = 4
-    elif any(tok in lowered for tok in ("why", "trade-off", "tradeoff")):
+    elif _CUE_L3_RE.search(question_text):
         level = 3
-    elif any(tok in lowered for tok in ("how", "walk me through", "flow")):
+    elif _CUE_L2_RE.search(question_text):
         level = 2
     else:
         level = 1

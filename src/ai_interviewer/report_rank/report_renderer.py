@@ -117,6 +117,9 @@ def _project_external_skill(
         and link.dimension == target_dimension
         and link.structural_valid
         and link.evidence_id is not None
+        and link.semantic_relevance != "unrelated"
+        and link.semantic_relation != "unrelated"
+        and link.contradiction_status != "unresolved_conflict"
     }
 
     paired_levels: list[int] = []
@@ -133,8 +136,12 @@ def _project_external_skill(
             # Unmatched / ambiguous / resume-only projects cannot claim repo-paired skill levels.
             continue
 
-        proj_paired_ev_ids: list[str] = []
-        for lid in proj_rec.supporting_link_ids:
+        proj_paired = False
+        scope_has_repo: dict[tuple[str, str, str, str], bool] = {}
+        scope_has_answer: dict[tuple[str, str, str, str], bool] = {}
+        scope_exts: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
+
+        for lid in sorted(set(proj_rec.supporting_link_ids)):
             link = links_by_key.get((pid, lid))
             if link is None or link.evidence_id is None:
                 continue
@@ -159,16 +166,33 @@ def _project_external_skill(
                     item_has_answer = True
                 item_exts.append(ext)
 
-            # Strictly require a co-bound repo + answer pair in the same EvidenceItem for pid.
+            if not item_exts:
+                continue
+
+            s_key = (
+                link.project_id or "",
+                link.contribution_scope or "",
+                link.claim_id or "",
+                link.proposition_id or "",
+            )
+            scope_has_repo[s_key] = scope_has_repo.get(s_key, False) or item_has_repo
+            scope_has_answer[s_key] = scope_has_answer.get(s_key, False) or item_has_answer
+            scope_exts.setdefault(s_key, []).extend(item_exts)
+
+            # Same-item pair OR explicit cross-item pair within the same compatible link scope.
             if item_has_repo and item_has_answer:
-                proj_paired_ev_ids.append(link.evidence_id)
-                for ext in item_exts:
+                proj_paired = True
+
+        for s_key, has_repo in scope_has_repo.items():
+            if has_repo and scope_has_answer.get(s_key, False):
+                proj_paired = True
+                for ext in scope_exts.get(s_key, ()):
                     k = json.dumps(ext, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                     if k not in seen_ev_keys:
                         seen_ev_keys.add(k)
                         paired_evidence.append(ext)
 
-        if proj_paired_ev_ids:
+        if proj_paired:
             paired_levels.append(proj_rec.demonstrated_level)
 
     if paired_levels and paired_evidence:
@@ -230,6 +254,9 @@ def _build_job_fit_entries(
             {
                 "requirement": jf.requirement_text,
                 "level": None,  # [OPEN]: D7/D-019 do not define an external 1..4 per-requirement scale.
+                # Additive field permitted by report.schema.json; explicitly
+                # separates assessment state from the JD quote in evidence[].
+                "assessment_status": jf.assessment_status,
                 "evidence": ext_evs,
             }
         )

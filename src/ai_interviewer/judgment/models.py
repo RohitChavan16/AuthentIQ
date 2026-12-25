@@ -435,6 +435,7 @@ class JobFitRequirementAssessment(_StrictModel):
     linked_link_ids: list[NonEmptyText] = Field(default_factory=list)
     repo_evidence_present: bool = False
     answer_explanation_present: bool = False
+    answer_explanation_project_ids: list[NonEmptyText] = Field(default_factory=list)
     non_repo_artifact_present: bool = False
     external_level_derivation: Literal["unresolved_open_policy"] = "unresolved_open_policy"
     null_reason: InternalNullReason | None = "not_assessed"
@@ -462,6 +463,9 @@ class TurnEvaluationRecord(_StrictModel):
     candidate_answer: str
     answer_status: Literal["answered", "empty"]
     evaluation: Evaluation | None = None
+    evaluation_provenance: Literal[
+        "mock_derived", "runtime_declared", "unverified"
+    ] = "unverified"
     assertion_verifications: list[AssertionVerificationRecord] = Field(default_factory=list)
     evidence_ids: list[NonEmptyText] = Field(default_factory=list)
     fallback_used: bool = False
@@ -530,7 +534,9 @@ class SnapshotNoteEntry(_StrictModel):
     text: NonEmptyText
     dimension: AssessmentDimension | Literal["claim_verification", "clarification"]
     project_id: NonEmptyText | None = None
+    contribution_scope: NonEmptyText | None = None
     evidence_ids: list[NonEmptyText] = Field(default_factory=list)
+    link_ids: list[NonEmptyText] = Field(default_factory=list)
 
 
 class JudgmentSnapshot(_StrictModel):
@@ -541,6 +547,7 @@ class JudgmentSnapshot(_StrictModel):
     contradicted_entries: list[NonEmptyText] = Field(default_factory=list)
     unclear_entries: list[NonEmptyText] = Field(default_factory=list)
     note_entries: list[SnapshotNoteEntry] = Field(default_factory=list)
+    evidence_links: list[EvidenceClaimLink] = Field(default_factory=list)
     project_contexts: list[ProjectAssessmentContext] = Field(default_factory=list)
     attribution_summary: dict[NonEmptyText, AttributionState] = Field(default_factory=dict)
 

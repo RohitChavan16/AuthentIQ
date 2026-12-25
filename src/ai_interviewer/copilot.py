@@ -62,7 +62,13 @@ from ai_interviewer.job import (
     extract_jd_requirements,
     rank_projects_by_relevance,
 )
-from ai_interviewer.llm_gateway import LLMGateway, LLMRuntime, MockLLMRuntime
+from ai_interviewer.llm_gateway import (
+    LLMGateway,
+    LLMRuntime,
+    RuntimeConfig,
+    create_runtime,
+    get_gateway_logger,
+)
 from ai_interviewer.models import (
     AnswerAnchor,
     BuildStatus,
@@ -169,10 +175,16 @@ def _build_turn_evidence(
     candidate_answer: str,
     fact_results: Sequence[FactResult],
     fallback_used: bool,
+    evaluation_provenance: str = "unverified",
     validation_context: ValidationContext,
 ) -> list[EvidenceItem]:
     """Build answer evidence only from exact answer text and validated fact anchors."""
-    if fallback_used or not candidate_answer.strip() or not normalize(candidate_answer):
+    if (
+        evaluation_provenance != "runtime_declared"
+        or fallback_used
+        or not candidate_answer.strip()
+        or not normalize(candidate_answer)
+    ):
         return []
     evidence_quote = answer_evidence_quote(candidate_answer)
     if evidence_quote is None:
@@ -236,12 +248,19 @@ class AuthentIQCopilot:
         soft_deadline_seconds: float = DEFAULT_SOFT_PREPARATION_DEADLINE_SECONDS,
         clock: Callable[[], float] | None = None,
         runtime: LLMRuntime | None = None,
+        runtime_config: RuntimeConfig | None = None,
         heuristic_registry: HeuristicRegistry | None = None,
     ) -> None:
+        if runtime is not None and runtime_config is not None:
+            raise ValueError("Pass either runtime or runtime_config, not both")
         self._adapter = AuthentIQAdapter()
         self._soft_deadline_seconds = float(soft_deadline_seconds)
         self._clock: Callable[[], float] = time.monotonic if clock is None else clock
         self._runtime: LLMRuntime | None = runtime
+        self._runtime_config = runtime_config
+        self._runtime_identity: str | None = None
+        self._mock_derived_evaluation_seen = False
+        self._unverified_evaluation_seen = False
         self._heuristic_registry: HeuristicRegistry | None = heuristic_registry
         self._preparation: PreparationSessionState | None = None
         self._selector_state: AdaptiveSelectorState | None = None
@@ -263,6 +282,17 @@ class AuthentIQCopilot:
     def turn_evaluation_history(self) -> tuple[TurnEvaluationRecord, ...]:
         """Return in-memory session per-turn evaluation records in chronological order."""
         return tuple(self._turn_evaluation_history)
+
+    @property
+    def runtime_identity(self) -> str | None:
+        """Return the selected backend for the current or last finalized interview."""
+        return self._runtime_identity
+
+    @property
+    def task_diagnostics(self) -> tuple[Any, ...]:
+        """Return privacy-safe gateway diagnostics for the active session."""
+        gateway = self._adapter._gateway  # noqa: SLF001
+        return () if gateway is None else gateway.task_diagnostics
 
     @property
     def judgment_state(self) -> JudgmentSessionState | None:
@@ -367,6 +397,10 @@ class AuthentIQCopilot:
         # Reset adapter session state on the caller/worker thread cleanly
         if self._adapter._gateway is not None:  # noqa: SLF001
             self._adapter._gateway.close()  # noqa: SLF001
+        self._adapter._gateway = None  # noqa: SLF001
+        self._runtime_identity = None
+        self._mock_derived_evaluation_seen = False
+        self._unverified_evaluation_seen = False
 
         state_machine = InterviewStateMachine()
         state_machine.reset()
@@ -388,11 +422,28 @@ class AuthentIQCopilot:
             jd_text=parsed_input.jd_text,
             build_texts=build_texts,
         )
-        runtime_instance = self._runtime if self._runtime is not None else MockLLMRuntime()
+        runtime_instance = (
+            self._runtime
+            if self._runtime is not None
+            else create_runtime(self._runtime_config or RuntimeConfig())
+        )
         gateway = LLMGateway(
             runtime=runtime_instance,
             owns_runtime=(self._runtime is None),
         )
+
+        # Fail at startup for an explicitly selected real runtime instead of
+        # allowing the gateway's task-level deterministic fallback to hide an
+        # unavailable model/package. The gateway initializes this instance only
+        # once and reuses it for all methods in this interview.
+        try:
+            gateway.initialize()
+        except Exception:
+            gateway.close()
+            self._runtime_identity = None
+            raise
+        self._runtime_identity = gateway.runtime_identity
+        get_gateway_logger().info("Interview runtime selected: %s", self._runtime_identity)
 
         self._adapter._state_machine = state_machine  # noqa: SLF001
         self._adapter._ledger = ledger  # noqa: SLF001
@@ -851,10 +902,66 @@ class AuthentIQCopilot:
             self._current_asked_record = None
             return feedback
 
+        if gateway.runtime_identity == "mock":
+            # Mock responses are useful for wiring and demonstrations, but they do
+            # not evaluate technical correctness and must never enter judgment as
+            # covered answer evidence.
+            mock_feedback = {
+                "assessment": (
+                    "Simulation only: the mock runtime did not assess technical correctness. "
+                    "This answer cannot support a candidate skill or job-fit assessment."
+                ),
+                "follow_up": None,
+            }
+            feedback = self._adapter.record(
+                candidate_answer=candidate_answer,
+                feedback_payload=mock_feedback,
+            )
+            self._persist_turn_evaluation(
+                asked_record=rec,
+                candidate_answer=candidate_answer,
+                evaluation=None,
+                assertion_verifications=(),
+                evidence_items=(),
+                fallback_used=True,
+            )
+            self._current_asked_record = None
+            return feedback
+
         feedback: dict[str, Any] | None = None
         persisted_turn = False
         try:
             grading = grade_answer(rec, candidate_answer, gateway=gateway)
+            if (
+                grading.evaluation_invoked
+                and grading.evaluation_provenance != "runtime_declared"
+            ):
+                is_mock_derived = grading.evaluation_provenance == "mock_derived"
+                self._mock_derived_evaluation_seen |= is_mock_derived
+                self._unverified_evaluation_seen |= not is_mock_derived
+                withheld_feedback = {
+                    "assessment": (
+                        "Simulation only: MT-08 output was mock-derived, so this answer was not assessed."
+                        if is_mock_derived
+                        else "Assessment withheld: MT-08 evaluation provenance was missing or unverified."
+                    ),
+                    "follow_up": None,
+                }
+                feedback = self._adapter.record(
+                    candidate_answer=candidate_answer,
+                    feedback_payload=withheld_feedback,
+                )
+                self._persist_turn_evaluation(
+                    asked_record=rec,
+                    candidate_answer=candidate_answer,
+                    evaluation=None,
+                    assertion_verifications=(),
+                    evidence_items=(),
+                    fallback_used=True,
+                    evaluation_provenance=grading.evaluation_provenance,
+                )
+                self._current_asked_record = None
+                return feedback
             try:
                 assertion_result = extract_assertions(candidate_answer, gateway=gateway)
             except Exception:  # noqa: BLE001 - MT-09 failure does not invalidate MT-08 grading
@@ -897,6 +1004,7 @@ class AuthentIQCopilot:
                 candidate_answer=candidate_answer,
                 fact_results=fact_results,
                 fallback_used=grading.fallback_used,
+                evaluation_provenance=grading.evaluation_provenance,
                 validation_context=validation_context,
             )
             # MT-09's narrow deterministic checks remain diagnostic; they do
@@ -941,6 +1049,22 @@ class AuthentIQCopilot:
                     follow_up=None,
                 ),
             )
+            deterministic_contradiction = any(
+                item.status == "contradicted" and bool(item.anchors)
+                for item in verification_results
+            )
+            repo_names = tuple(
+                sorted(
+                    {
+                        *(self._preparation.profiles.keys() if self._preparation is not None else ()),
+                        *(
+                            [m.project.repo_name for m in self._preparation.matched.projects if m.project.repo_name]
+                            if self._preparation is not None and self._preparation.matched is not None
+                            else []
+                        ),
+                    }
+                )
+            )
             feedback_payload = render_feedback(
                 candidate_answer=candidate_answer,
                 fact_results=fact_results,
@@ -948,6 +1072,11 @@ class AuthentIQCopilot:
                 checklist_available=checklist_available,
                 evaluation_available=not grading.fallback_used,
                 contradiction_supported_by_repository=contradiction_supported,
+                deterministic_contradiction_detected=deterministic_contradiction,
+                expected_facts=rec.expected_facts,
+                mapped_area=rec.mapped_area,
+                mapped_level=rec.mapped_level,
+                repo_names=repo_names,
             )
             feedback = self._adapter.record(
                 candidate_answer=candidate_answer,
@@ -961,6 +1090,7 @@ class AuthentIQCopilot:
                 assertion_verifications=verification_results,
                 evidence_items=evidence_items,
                 fallback_used=grading.fallback_used,
+                evaluation_provenance=grading.evaluation_provenance,
             )
             persisted_turn = True
 
@@ -1058,6 +1188,7 @@ class AuthentIQCopilot:
         assertion_verifications: Sequence[Any],
         evidence_items: Sequence[EvidenceItem],
         fallback_used: bool,
+        evaluation_provenance: str = "unverified",
     ) -> None:
         """Retain in-memory session ``TurnEvaluationRecord`` history & update judgment state."""
         try:
@@ -1104,6 +1235,7 @@ class AuthentIQCopilot:
                 candidate_answer=candidate_answer,
                 answer_status=answer_status,
                 evaluation=evaluation.model_copy(deep=True) if evaluation is not None else None,
+                evaluation_provenance=evaluation_provenance,
                 assertion_verifications=verification_records,
                 evidence_ids=[item.evidence_id for item in evidence_items],
                 fallback_used=bool(fallback_used),
@@ -1166,40 +1298,66 @@ class AuthentIQCopilot:
         turn_count = len(self._adapter._turns)  # noqa: SLF001
         try:
             if self._judgment_state is None:
-                return self._adapter._build_conservative_report(  # noqa: SLF001
+                report_payload = self._adapter._build_conservative_report(  # noqa: SLF001
                     turn_count, include_heuristics=True
                 )
-            heuristics_override = _adapter_mod.export_for_report()
-            judgment_result = self._judgment_engine.finalize_judgment(
-                self._judgment_state,
-                registry=self._heuristic_registry,
-            )
-            brief_projects = (
-                self._preparation.brief_result.brief.get("projects", ())
-                if self._preparation is not None
-                else ()
-            )
-            has_answered = bool(self._turn_evaluation_history) or bool(
-                self._adapter._turns  # noqa: SLF001
-            )
-            rendered = render_report(
-                judgment=judgment_result,
-                ledger=ledger,
-                validation_context=val_ctx,
-                has_answered_turn=has_answered,
-                turn_count=turn_count,
-                brief_projects=brief_projects,
-                heuristics_override=heuristics_override,
-            )
-            return rendered.report
+            else:
+                heuristics_override = (
+                    self._heuristic_registry.export_for_report()
+                    if self._heuristic_registry is not None
+                    else _adapter_mod.export_for_report()
+                )
+                judgment_result = self._judgment_engine.finalize_judgment(
+                    self._judgment_state,
+                    registry=self._heuristic_registry,
+                )
+                brief_projects = (
+                    self._preparation.brief_result.brief.get("projects", ())
+                    if self._preparation is not None
+                    else ()
+                )
+                has_answered = bool(self._turn_evaluation_history) or bool(
+                    self._adapter._turns  # noqa: SLF001
+                )
+                rendered = render_report(
+                    judgment=judgment_result,
+                    ledger=ledger,
+                    validation_context=val_ctx,
+                    has_answered_turn=has_answered,
+                    turn_count=turn_count,
+                    brief_projects=brief_projects,
+                    heuristics_override=heuristics_override,
+                )
+                report_payload = rendered.report
         except Exception:  # noqa: BLE001 - conservative boundary fallback
             traceback.print_exc(file=sys.stderr)
-            return self._adapter._build_conservative_report(  # noqa: SLF001
+            report_payload = self._adapter._build_conservative_report(  # noqa: SLF001
                 turn_count, include_heuristics=False
             )
         finally:
             if self._adapter._gateway is not None:  # noqa: SLF001
                 self._adapter._gateway.close()  # noqa: SLF001
+
+        if self._runtime_identity == "mock" or self._mock_derived_evaluation_seen:
+            report_payload = dict(report_payload)
+            simulation_notice = (
+                "SIMULATION ONLY — mock runtime; technical correctness was not evaluated, "
+                "and this report is not a candidate assessment. "
+                if self._runtime_identity == "mock"
+                else "SIMULATION ONLY — mock-derived MT-08 output; technical correctness was "
+                "not assessed and this report is not a candidate assessment. "
+            )
+            report_payload["summary"] = (
+                simulation_notice + str(report_payload["summary"])
+            )
+        elif self._unverified_evaluation_seen:
+            report_payload = dict(report_payload)
+            report_payload["summary"] = (
+                "EVALUATION WITHHELD -- runtime evaluation provenance was not verified; "
+                "candidate answers were not assessed. "
+                + str(report_payload["summary"])
+            )
+        return report_payload
 
     def rank(
         self,

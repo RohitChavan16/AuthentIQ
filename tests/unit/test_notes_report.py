@@ -410,7 +410,11 @@ def test_report_renderer_preserves_open_boundaries_pair_fallbacks_and_null_reaso
     # Job fit preserves flat requirements with level=None and JD/linked evidence
     assert len(rep["job_fit"]) == 2
     assert all(jf["level"] is None for jf in rep["job_fit"])
-    assert any(ev["type"] == "job_description" for ev in rep["job_fit"][0]["evidence"])
+    assert [jf["assessment_status"] for jf in rep["job_fit"]] == ["not_assessed", "evidenced"]
+    assert rep["job_fit"][0]["evidence"] == [
+        {"type": "job_description", "quote": "Technical communication"}
+    ]
+    assert any(ev["type"] == "job_description" for ev in rep["job_fit"][1]["evidence"])
     # Heuristics remain unmeasured placeholders
     assert len(rep["heuristics"]) >= 1
     assert all(not is_measured_record(h) for h in rep["heuristics"])
@@ -604,16 +608,18 @@ def test_t52_answer_integrity_five_cases_and_demo_script_placeholder_guard(tmp_p
         assert rep_bad["skills"]["design_reasoning"] == {"level": None, "evidence": []}
         assert rep_bad["skills"]["ownership"] == {"level": None, "evidence": []}
 
-    # Case 5: Substantive explanation with paired repo evidence earns non-null understanding level cleanly
+    # Case 5: Even a substantive answer cannot earn assessment under the mock runtime.
     sub_ans = (
         "Input lines are persisted sequentially via store.py JSON-lines storage while find_tags "
         "scans message text with regex tokens and updates state atomically."
     )
-    notes_ok, rep_ok, p_ok, w_ok = _run_c01_with_answers("case_substantive", [sub_ans, sub_ans])
-    assert p_ok == [] and w_ok == []
-    assert len(notes_ok["verified"]) >= 1
-    assert rep_ok["skills"]["understanding"]["level"] in (1, 2)
-    assert rep_ok["skills"]["ownership"] == {"level": None, "evidence": []}
+    notes_sim, rep_sim, p_sim, w_sim = _run_c01_with_answers("case_substantive", [sub_ans, sub_ans])
+    assert p_sim == [] and w_sim == []
+    assert notes_sim["verified"] == []
+    assert rep_sim["summary"].startswith("SIMULATION ONLY — mock runtime")
+    assert rep_sim["skills"]["understanding"] == {"level": None, "evidence": []}
+    assert rep_sim["skills"]["design_reasoning"] == {"level": None, "evidence": []}
+    assert rep_sim["skills"]["ownership"] == {"level": None, "evidence": []}
 
 
 def test_t52_scoped_pairing_blocks_cross_project_and_unlinked_pairs(tmp_path: Path) -> None:
@@ -773,3 +779,319 @@ def test_t52_scoped_pairing_blocks_cross_project_and_unlinked_pairs(tmp_path: Pa
         brief_projects=[{"name": "UnmatchedProj", "repo": None}],
     ).report
     assert rep["skills"]["understanding"] == {"level": None, "evidence": []}
+
+
+def test_copilot_report_preserves_custom_heuristic_registry_and_default_status(tmp_path: Path) -> None:
+    """AuthentIQCopilot.report() preserves injected custom HeuristicRegistry without marking measured."""
+    from ai_interviewer.registry import HeuristicDefinition, HeuristicRegistry
+
+    repo_dir = tmp_path / "mini_repo"
+    _init_git_repo(repo_dir, {"app.py": "def main():\n    return 1\n"})
+    resume_txt = tmp_path / "resume.txt"
+    resume_txt.write_text("# Projects\n## MiniApp\n- Built app.py\n", encoding="utf-8")
+    resume_pdf = tmp_path / "resume.pdf"
+    resume_pdf.write_bytes(b"%PDF-1.4\n")
+    jd_md = tmp_path / "job_description.md"
+    jd_md.write_text("# Requirements\n- Python\n", encoding="utf-8")
+    build_log = tmp_path / "build.log"
+    build_log.write_text("ok\n", encoding="utf-8")
+    run_out = tmp_path / "run_output.txt"
+    run_out.write_text("ok\n", encoding="utf-8")
+    params = {
+        "resume": {"pdf_path": str(resume_pdf), "text_path": str(resume_txt)},
+        "repos": [{"name": "mini_repo", "url": "https://gitforge.example/u/mini_repo", "path": str(repo_dir)}],
+        "job_description": {"path": str(jd_md)},
+        "build_results": [
+            {
+                "repo": "mini_repo",
+                "status": "success",
+                "environment": "python:3.11",
+                "build_command": "python -m py_compile app.py",
+                "build_exit_code": 0,
+                "build_log_path": str(build_log),
+                "run_command": "python app.py",
+                "run_exit_code": 0,
+                "run_output_path": str(run_out),
+            }
+        ],
+        "mode": "copilot",
+    }
+
+    custom_entries = (
+        HeuristicDefinition(
+            heuristic_id="H-01",
+            name="Custom Repository Match",
+            raw_signal="Custom signal",
+            threshold="TBD-custom",
+            verdict_effect="Custom effect",
+            source="Custom-Test-Registry",
+            calibrated=False,
+            optional=False,
+        ),
+        HeuristicDefinition(
+            heuristic_id="H-03",
+            name="Custom Bulk Commit",
+            raw_signal="Custom commit share",
+            threshold="TBD-bulk",
+            verdict_effect="Custom bulk effect",
+            source="Custom-Test-Registry",
+            calibrated=False,
+            optional=False,
+        ),
+    )
+    custom_reg = HeuristicRegistry(definitions=custom_entries)
+
+    cp_custom = AuthentIQCopilot(heuristic_registry=custom_reg)
+    cp_custom.start(**params)
+    rep_custom = cp_custom.report()
+
+    _assert_matches_starter_kit_schema_keys(report=rep_custom)
+    assert [h["name"] for h in rep_custom["heuristics"]] == [
+        "Custom Repository Match",
+        "Custom Bulk Commit",
+    ]
+    assert all(h["source"] == "Custom-Test-Registry" for h in rep_custom["heuristics"])
+    assert all(not is_measured_record(h) for h in rep_custom["heuristics"])
+
+    # Default registry behavior remains unchanged
+    cp_default = AuthentIQCopilot()
+    cp_default.start(**params)
+    rep_default = cp_default.report()
+    assert len(rep_default["heuristics"]) > 2
+    assert all(not is_measured_record(h) for h in rep_default["heuristics"])
+
+
+def test_cross_item_evidence_pairing_in_notes_and_report(tmp_path: Path) -> None:
+    """Separate repo & answer EvidenceItems pair ONLY via valid explicit same-project/scope links."""
+    from ai_interviewer.judgment.models import EvidenceClaimLink, JudgmentResult, OwnershipAggregationResult
+    from ai_interviewer.models import Verdict
+
+    repo_a = tmp_path / "repo_a"
+    repo_b = tmp_path / "repo_b"
+    _init_git_repo(repo_a, {"app.py": "def handle():\n    return 1\n"})
+    _init_git_repo(repo_b, {"other.py": "def other():\n    return 2\n"})
+
+    ledger = EvidenceLedger()
+    val_ctx = ValidationContext(
+        repo_paths={"repo_a": repo_a, "repo_b": repo_b},
+        answers={1: "handle validates inputs and returns 1."},
+    )
+    ev_repo_a = EvidenceItem(
+        evidence_id="ev_repo_a",
+        source_type="code",
+        polarity="supports",
+        strength="strong",
+        strength_rule_id="TEST",
+        target=("project", "p1"),
+        area="understanding",
+        level=2,
+        anchors=[CodeAnchor(repo="repo_a", path="app.py", start_line=1, end_line=2)],
+        produced_by="verifier",
+    )
+    ev_repo_b = EvidenceItem(
+        evidence_id="ev_repo_b",
+        source_type="code",
+        polarity="supports",
+        strength="strong",
+        strength_rule_id="TEST",
+        target=("project", "p2"),
+        area="understanding",
+        level=2,
+        anchors=[CodeAnchor(repo="repo_b", path="other.py", start_line=1, end_line=2)],
+        produced_by="verifier",
+    )
+    ev_ans = EvidenceItem(
+        evidence_id="ev_ans",
+        source_type="answer",
+        polarity="supports",
+        strength="moderate",
+        strength_rule_id="TEST",
+        target=("turn", "t1:f1"),
+        area="understanding",
+        level=2,
+        anchors=[AnswerAnchor(turn=1, quote="handle validates inputs and returns 1.")],
+        produced_by="grader",
+        turn_index=1,
+    )
+    ev_same_item = EvidenceItem(
+        evidence_id="ev_same_item",
+        source_type="answer",
+        polarity="supports",
+        strength="moderate",
+        strength_rule_id="TEST",
+        target=("turn", "t1:f_same"),
+        area="understanding",
+        level=2,
+        anchors=[
+            AnswerAnchor(turn=1, quote="handle validates inputs and returns 1."),
+            CodeAnchor(repo="repo_a", path="app.py", start_line=1, end_line=2),
+        ],
+        produced_by="grader",
+        turn_index=1,
+    )
+    assert ledger.append(ev_repo_a, val_ctx)
+    assert ledger.append(ev_repo_b, val_ctx)
+    assert ledger.append(ev_ans, val_ctx)
+    assert ledger.append(ev_same_item, val_ctx)
+
+    ctx_p1 = ProjectAssessmentContext(
+        project_id="p1",
+        project_name="ProjA",
+        repo_name="repo_a",
+        match_status="matched",
+        relevance_state="matched_and_relevant",
+        build_status="success",
+        evidence_quality_note="clean",
+    )
+
+    def _mk_link(
+        lid: str,
+        ev_id: str,
+        *,
+        pid: str = "p1",
+        scope: str | None = "scope_1",
+        valid: bool = True,
+    ) -> EvidenceClaimLink:
+        return EvidenceClaimLink(
+            link_id=lid,
+            provenance_id=f"prov_{lid}",
+            evidence_id=ev_id,
+            project_id=pid,
+            contribution_scope=scope,
+            dimension="project_understanding",
+            epistemic_capability="component_behavior",
+            structural_valid=valid,
+            semantic_relevance="topically_bound",
+            semantic_relation="model_labeled_supports",
+            contradiction_status="none",
+            independence_status="unverified",
+            validation_method="test",
+            rationale="test link",
+        )
+
+    l_repo_a = _mk_link("l_ra", "ev_repo_a", scope="scope_1")
+    l_ans_s1 = _mk_link("l_ans_s1", "ev_ans", scope="scope_1")
+    l_ans_s2 = _mk_link("l_ans_s2", "ev_ans", scope="scope_2")
+    l_repo_b = _mk_link("l_rb", "ev_repo_b", pid="p1", scope="scope_1")
+    l_invalid = _mk_link("l_inv", "ev_ans", scope="scope_1", valid=False)
+    l_same = _mk_link("l_same", "ev_same_item", scope="scope_same")
+
+    # 1. Notes: valid linked separate items (with duplicate IDs) pair; cross-project, unlinked,
+    # incompatible scope, and invalid link fail to pair; same-item remains compatible.
+    snap = JudgmentSnapshot(
+        turn_count=1,
+        project_contexts=[ctx_p1],
+        evidence_links=[l_repo_a, l_ans_s1, l_ans_s2, l_repo_b, l_invalid, l_same],
+        note_entries=[
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Valid cross-item pair.",
+                dimension="project_understanding",
+                project_id="p1",
+                contribution_scope="scope_1",
+                evidence_ids=["ev_repo_a", "ev_ans", "ev_ans"],
+                link_ids=["l_ra", "l_ans_s1", "l_ra"],
+            ),
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Cross-project repo_b with p1 answer.",
+                dimension="project_understanding",
+                project_id="p1",
+                contribution_scope="scope_1",
+                evidence_ids=["ev_repo_b", "ev_ans"],
+                link_ids=["l_rb", "l_ans_s1"],
+            ),
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Same-project without explicit link_ids.",
+                dimension="project_understanding",
+                project_id="p1",
+                evidence_ids=["ev_repo_a", "ev_ans"],
+                link_ids=[],
+            ),
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Incompatible contribution scopes.",
+                dimension="project_understanding",
+                project_id="p1",
+                evidence_ids=["ev_repo_a", "ev_ans"],
+                link_ids=["l_ra", "l_ans_s2"],
+            ),
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Invalid structural link.",
+                dimension="project_understanding",
+                project_id="p1",
+                evidence_ids=["ev_repo_a", "ev_ans"],
+                link_ids=["l_ra", "l_inv"],
+            ),
+            SnapshotNoteEntry(
+                bucket="verified",
+                text="Same-item pair.",
+                dimension="project_understanding",
+                project_id="p1",
+                evidence_ids=["ev_same_item"],
+                link_ids=["l_same"],
+            ),
+        ],
+    )
+    notes_res = render_notes(
+        snapshot=snap,
+        ledger=ledger,
+        validation_context=val_ctx,
+        has_answered_turn=True,
+    )
+    assert [e["text"] for e in notes_res.notes["verified"]] == [
+        "Valid cross-item pair.",
+        "Same-item pair.",
+    ]
+    assert notes_res.demoted_unpaired_count == 4
+
+    # 2. Report: valid cross-item pair preserves level=2; incompatible scope / invalid anchor -> null
+    def _run_report(links: list[EvidenceClaimLink], sup_ids: list[str], ctx_override=None) -> dict[str, Any]:
+        jr = JudgmentResult(
+            projects=[ctx_p1],
+            understanding_assessments=[
+                ProjectUnderstandingAssessment(
+                    project_id="p1",
+                    demonstrated_level=2,
+                    null_reason=None,
+                    supporting_link_ids=sup_ids,
+                    rationale="test",
+                )
+            ],
+            candidate_understanding=CandidateSkillAssessment(
+                area="understanding",
+                internal_level=2,
+                external_level=2,
+                null_reason=None,
+                assessed_project_ids=["p1"],
+                supporting_link_ids=sup_ids,
+                evidence_ids=["ev_repo_a", "ev_ans"],
+                rationale="test",
+            ),
+            evidence_links=links,
+            ownership_aggregation=OwnershipAggregationResult(rationale="open"),
+            verdict=Verdict(verdict="Inconclusive", reason="open"),
+        )
+        return render_report(
+            judgment=jr,
+            ledger=ledger,
+            validation_context=ctx_override or val_ctx,
+            has_answered_turn=True,
+            turn_count=1,
+            brief_projects=[{"name": "ProjA", "repo": "repo_a"}],
+        ).report
+
+    rep_ok = _run_report([l_repo_a, l_ans_s1], ["l_ra", "l_ans_s1", "l_ra"])
+    assert rep_ok["skills"]["understanding"]["level"] == 2
+    assert {e["type"] for e in rep_ok["skills"]["understanding"]["evidence"]} == {"code", "answer"}
+
+    rep_mismatch_scope = _run_report([l_repo_a, l_ans_s2], ["l_ra", "l_ans_s2"])
+    assert rep_mismatch_scope["skills"]["understanding"] == {"level": None, "evidence": []}
+
+    # Unresolved answer anchor in ValidationContext -> falls back to null
+    val_ctx_no_ans = ValidationContext(repo_paths={"repo_a": repo_a, "repo_b": repo_b}, answers={})
+    rep_bad_anchor = _run_report([l_repo_a, l_ans_s1], ["l_ra", "l_ans_s1"], ctx_override=val_ctx_no_ans)
+    assert rep_bad_anchor["skills"]["understanding"] == {"level": None, "evidence": []}
+

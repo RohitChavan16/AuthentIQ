@@ -136,6 +136,7 @@ def test_def_t62_01_dev24_idk_turn_is_never_credited_or_quoted(monkeypatch, tmp_
         candidate_answer=idk_answer,
         fact_results=grading.output.fact_results,
         fallback_used=grading.fallback_used,
+        evaluation_provenance="runtime_declared",
         validation_context=ValidationContext(),
     )
     assert evidence == []

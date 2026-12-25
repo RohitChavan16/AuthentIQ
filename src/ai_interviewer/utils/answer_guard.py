@@ -20,6 +20,8 @@ NonSubstantiveReason = Literal[
     "placeholder",
     "generic_acknowledgement",
     "question_echo",
+    "bare_assertion",
+    "keyword_only",
 ]
 
 _TOKEN_RE = re.compile(r"[a-z0-9_+#.'-]+")
@@ -72,6 +74,97 @@ _PLACEHOLDER_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"^\[?\s*(?:placeholder|tbd|todo|n/?a|sample\s+answer|example\s+answer|dummy\s+answer|test\s+answer)\s*\]?[.!]*$",
         re.IGNORECASE,
     ),
+)
+
+_BARE_OWNERSHIP_ASSERTION_RE = re.compile(
+    r"^(?:yes[,\s]+|yeah[,\s]+|actually[,\s]+|trust\s+me[,\s]+)?"
+    r"(?:i\s+)?(?:personally\s+|solely\s+|individually\s+)?"
+    r"(?:wrote|built|created|implemented|authored|did|made|coded|owned)\s+"
+    r"(?:it|this|that|everything|all\s+of\s+it|the\s+(?:whole|entire)\s+"
+    r"(?:thing|project|repo|repository|code|app|system|feature))"
+    r"(?:\s+(?:by\s+myself|myself|alone|on\s+my\s+own))?[.!]*$",
+    re.IGNORECASE,
+)
+
+_BARE_FEATURE_CLAIM_RE = re.compile(
+    r"^(?:yes[,\s]+|yeah[,\s]+|actually[,\s]+|trust\s+me[,\s]+)?"
+    r"i\s+(?:personally\s+|solely\s+|individually\s+)?"
+    r"(?:wrote|built|created|implemented|authored|coded|owned)\s+"
+    r"(?:the\s+|a\s+|an\s+)?[a-z0-9_.-]+(?:\s+[a-z0-9_.-]+){0,2}"
+    r"(?:\s*[\u2014\u2013-]\s*[a-z0-9_./+-]+)?[.!]*$",
+    re.IGNORECASE,
+)
+
+_MECHANISM_CUES_RE = re.compile(
+    r"\b(?:by|using|with|via|through|because|since|so|that|which|where|when|for|to|from|into|"
+    r"on|in|after|before|over|under|against|between)\b",
+    re.IGNORECASE,
+)
+
+_DIRECT_FACTUAL_WHICH_WHAT_RE = re.compile(
+    r"^\s*(?:which|what)\b",
+    re.IGNORECASE,
+)
+
+_TECH_BUZZWORD_TOKENS: frozenset[str] = frozenset(
+    {
+        "api",
+        "asyncio",
+        "c",
+        "c++",
+        "cache",
+        "caching",
+        "cli",
+        "css",
+        "csv",
+        "database",
+        "db",
+        "django",
+        "docker",
+        "express",
+        "fastapi",
+        "flask",
+        "git",
+        "go",
+        "graphql",
+        "grpc",
+        "html",
+        "http",
+        "https",
+        "java",
+        "javascript",
+        "js",
+        "json",
+        "jwt",
+        "kafka",
+        "kubernetes",
+        "linux",
+        "mongodb",
+        "mysql",
+        "node",
+        "nodejs",
+        "node.js",
+        "nosql",
+        "oauth",
+        "orm",
+        "postgres",
+        "postgresql",
+        "python",
+        "raft",
+        "react",
+        "redis",
+        "rest",
+        "rust",
+        "sql",
+        "sqlite",
+        "tcp",
+        "tls",
+        "ts",
+        "typescript",
+        "udp",
+        "unittest",
+        "pytest",
+    }
 )
 
 _GENERIC_OR_ACK_TOKENS: frozenset[str] = frozenset(
@@ -424,6 +517,11 @@ def classify_non_substantive_answer(
     if not ans_content:
         return "generic_acknowledgement"
 
+    if _BARE_OWNERSHIP_ASSERTION_RE.fullmatch(norm_answer):
+        return "bare_assertion"
+    if _BARE_FEATURE_CLAIM_RE.fullmatch(norm_answer) and not _MECHANISM_CUES_RE.search(norm_answer):
+        return "bare_assertion"
+
     if normalize(asked_text):
         q_content = {
             tok for tok in _extract_clean_tokens(asked_text) if tok not in _GENERIC_OR_ACK_TOKENS
@@ -440,6 +538,12 @@ def classify_non_substantive_answer(
             ):
                 return None
             return "question_echo"
+
+    # Pure technology/buzzword list with no explanatory reasoning or mechanism
+    if 1 <= len(ans_content) <= 4 and all(tok in _TECH_BUZZWORD_TOKENS for tok in ans_content):
+        if len(ans_content) == 1 and normalize(asked_text) and _DIRECT_FACTUAL_WHICH_WHAT_RE.match(asked_text):
+            return None
+        return "keyword_only"
 
     return None
 

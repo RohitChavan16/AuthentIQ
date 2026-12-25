@@ -213,6 +213,24 @@ def test_create_runtime_preserves_pending_local_gate_and_builds_llama_cpp(tmp_pa
     assert rt._llama is None
 
 
+def test_gateway_explicit_runtime_initialization_failure_is_not_hidden(tmp_path: Path) -> None:
+    model_file, _ = _make_dummy_gguf(tmp_path)
+
+    def missing_package():
+        raise ModuleNotFoundError("No module named 'llama_cpp'")
+
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file)),
+        llama_module_loader=missing_package,
+    )
+    gateway = LLMGateway(runtime=runtime, owns_runtime=True)
+    assert gateway.runtime_identity == "llama_cpp"
+    with pytest.raises(RuntimeUnavailableError, match="failed to import"):
+        gateway.initialize()
+    assert gateway.runtime_state == "unavailable"
+    gateway.close()
+
+
 def test_llama_cpp_runtime_initialize_rejects_missing_remote_corrupt_sha_version_and_cpu_only(
     tmp_path: Path,
 ) -> None:
@@ -326,6 +344,7 @@ def test_llama_cpp_runtime_gateway_inference_schema_and_stdout_isolation(
     try:
         resp = gw.invoke("MT-06", MT06Input(question_text="Why split WAL segments?"))
         assert resp.fallback_used is False
+        assert resp.evaluation_provenance == "runtime_declared"
         assert resp.output.area == "design_reasoning"
         assert resp.output.level == 3
         assert resp.output.identifiers == ["WALWriter"]
@@ -429,8 +448,12 @@ def test_llama_cpp_runtime_streaming_cancellation_restart_and_context_overflow(
         huge_inp = MT06Input(question_text="word " * 1200)
         overflow_resp = gw.invoke("MT-06", huge_inp)
         assert overflow_resp.fallback_used is True
+        assert overflow_resp.evaluation_provenance == "unverified"
         assert overflow_resp.error_reason is not None
         assert overflow_resp.error_reason.startswith("context_overflow")
+        overflow_diag = gw.task_diagnostics[-1]
+        assert overflow_diag.fallback_used is True
+        assert overflow_diag.inference_completed is False
         assert len(ctrl["instances"][1].chat_calls) == before_calls
 
         # 3) Cooperative streaming cancellation on raw runtime
@@ -508,3 +531,89 @@ def test_bench_runtime_cli_e01_mock_smoke_and_scope_guards(tmp_path: Path) -> No
     assert payload["gateway_checks"]["MT-01"]["passed"] is True
     assert payload["gateway_checks"]["MT-08"]["passed"] is True
     assert payload["stdout_isolation_check"]["passed"] is True
+
+
+def test_task_diagnostics_distinguish_real_inference_from_fallback(tmp_path: Path) -> None:
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, _ = _make_fake_llama_module(controller={"response_json": "{truncated"})
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file)),
+        llama_module_loader=lambda: fake_mod,
+    )
+    gateway = LLMGateway(runtime=runtime, owns_runtime=True)
+    response = gateway.invoke("MT-06", MT06Input(question_text="What does WALWriter do?"))
+    assert response.fallback_used is True
+    diag = gateway.task_diagnostics[-1]
+    assert diag.runtime_selected == "llama_cpp"
+    assert diag.runtime_initialized is True
+    assert diag.submitted_to_model is True
+    assert diag.inference_completed is True
+    assert diag.schema_validated is False
+    assert diag.fallback_used is True
+    assert "question" not in diag.model_dump_json()
+    gateway.close()
+
+
+def test_cpu_runtime_configuration_passes_zero_gpu_layers_and_disables_gpu_requirement(
+    tmp_path: Path,
+) -> None:
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module(supports_gpu_offload=False)
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(
+            backend="llama_cpp", model_path=str(model_file), n_gpu_layers=0,
+            require_gpu_offload=False, n_ctx=2048, n_batch=128,
+        ),
+        llama_module_loader=lambda: fake_mod,
+    )
+    runtime.initialize()
+    kwargs = controller["instances"][0].init_kwargs
+    assert kwargs["n_gpu_layers"] == 0
+    assert kwargs["n_ctx"] == 2048
+    assert kwargs["n_batch"] == 128
+    runtime.close()
+
+
+def test_gpu_required_rejects_zero_layer_configuration(tmp_path: Path) -> None:
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, _ = _make_fake_llama_module(supports_gpu_offload=True)
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(
+            backend="llama_cpp", model_path=str(model_file), n_gpu_layers=0,
+            require_gpu_offload=True,
+        ),
+        llama_module_loader=lambda: fake_mod,
+    )
+    with pytest.raises(RuntimeUnavailableError, match="n_gpu_layers=0"):
+        runtime.initialize()
+
+
+def test_llama_cpp_runtime_resets_kv_cache_before_every_inference_and_handles_missing_reset(
+    tmp_path: Path,
+) -> None:
+    from ai_interviewer.llm_gateway.tasks import MT03Input, RankedExcerpt
+
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module(
+        controller={"response_json": {"label": "supports", "excerpt_id": "ex_1"}}
+    )
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    gw = LLMGateway(runtime=runtime, owns_runtime=True)
+    ex = [RankedExcerpt(excerpt_id="ex_1", source_type="code", content="x = 1")]
+    try:
+        r1 = gw.invoke("MT-03", MT03Input(claim_text="Claim 1", excerpts=ex))
+        r2 = gw.invoke("MT-03", MT03Input(claim_text="Claim 2", excerpts=ex))
+        assert r1.fallback_used is False and r2.fallback_used is False
+        instance = controller["instances"][0]
+        assert instance.reset_calls == 2
+        assert len(instance.chat_calls) == 2
+
+        # Gracefully handle a runtime instance whose reset attribute is non-callable
+        instance.__dict__["reset"] = None
+        r3 = gw.invoke("MT-03", MT03Input(claim_text="Claim 3", excerpts=ex))
+        assert r3.fallback_used is False
+    finally:
+        gw.close()

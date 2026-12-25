@@ -311,6 +311,15 @@ class ExternalJobFitEntry(_ExternalModel):
     requirement: NonEmptyText
     level: SkillLevel | None
     evidence: list[ExternalEvidence]
+    # Optional additive transparency field: report.schema.json permits extra
+    # fields, while the wire model validates fields it knows about strictly.
+    assessment_status: Literal[
+        "evidenced",
+        "partially_evidenced",
+        "not_demonstrated",
+        "insufficient_evidence",
+        "not_assessed",
+    ] | None = None
 
     @model_validator(mode="after")
     def _check_evidence_for_level(self) -> ExternalJobFitEntry:
@@ -529,6 +538,11 @@ def validate_notes_payload(payload: dict[str, Any]) -> dict[str, Any]:
 def validate_report_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate and serialize a ``Report`` reply against starter-kit rules."""
     validated = ExternalReport.model_validate(payload).model_dump(mode="json")
+    # Preserve byte-for-byte shape for legacy reports that omit the optional
+    # additive per-requirement status field.
+    for entry in validated["job_fit"]:
+        if entry.get("assessment_status") is None:
+            entry.pop("assessment_status", None)
     return ensure_json_safe(validated)
 
 

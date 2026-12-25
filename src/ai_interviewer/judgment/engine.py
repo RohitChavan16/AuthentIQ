@@ -223,9 +223,16 @@ class JudgmentEngine:
         self,
         state: JudgmentSessionState,
         turn_record: TurnEvaluationRecord,
+        *,
+        resolved_route: str | None = None,
     ) -> list[str]:
         asked_record = turn_record.asked_record
-        if asked_record.mapped_area != "job_fit":
+        effective_route = (
+            resolved_route
+            if resolved_route is not None
+            else _resolve_turn_route(state, turn_record)[0]
+        )
+        if effective_route != "job_fit":
             return []
 
         # Priority 1: Explicit req_* IDs from PlannedQuestion.targets (F-03).
@@ -337,26 +344,36 @@ class JudgmentEngine:
         resume_quotes = [c.raw_text for c in state.original_claims if c.source_origin == "candidate_resume"]
         created_links: list[EvidenceClaimLink] = []
 
+        # Resolve authoritative turn route BEFORE target requirement IDs & link creation.
+        route, _route_err = _resolve_turn_route(state, stored_turn)
+        effective_area = (
+            "design_reasoning"
+            if route == "design_hypothetical"
+            else (route if route is not None else asked.mapped_area)
+        )
         dim: AssessmentDimension = (
             "job_fit"
-            if asked.mapped_area == "job_fit"
+            if effective_area == "job_fit"
             else (
                 "design_reasoning"
-                if asked.mapped_area == "design_reasoning"
+                if effective_area == "design_reasoning"
                 else (
                     "project_understanding"
-                    if asked.mapped_area == "understanding"
+                    if effective_area == "understanding"
                     else "contribution_process"
                 )
             )
         )
-        matched_req_ids = self._resolve_target_req_ids(state, stored_turn)
+        matched_req_ids = self._resolve_target_req_ids(
+            state,
+            stored_turn,
+            resolved_route=route,
+        )
         req_targets_for_links: list[str | None] = (
             list(matched_req_ids) if matched_req_ids else [None]
         )
 
         # Resolve target claim/scope BEFORE constructing turn-level EvidenceClaimLinks (Stage 3A-2B).
-        route, _route_err = _resolve_turn_route(state, stored_turn)
         link_claim_id: str | None = None
         link_prop_id: str | None = None
         link_cat: str | None = None
@@ -521,7 +538,7 @@ class JudgmentEngine:
                 created_links,
                 matching_req_ids=matched_req_ids,
             )
-        elif asked.mapped_area == "job_fit" and not stored_turn.non_evidentiary:
+        elif effective_area == "job_fit" and not stored_turn.non_evidentiary:
             # Record cleanly as unassigned when no reliable requirement target resolved (F-03).
             if stored_turn.turn_index not in state.unassigned_turn_evaluations:
                 state.unassigned_turn_evaluations.append(stored_turn.turn_index)
@@ -535,9 +552,11 @@ class JudgmentEngine:
             if link.evidence_id is not None
         }
         ev_by_claim_id: dict[str, list[str]] = {}
+        links_by_claim_id: dict[str, list[str]] = {}
         for link in state.evidence_links:
             if link.claim_id and link.evidence_id:
                 ev_by_claim_id.setdefault(link.claim_id, []).append(link.evidence_id)
+                links_by_claim_id.setdefault(link.claim_id, []).append(link.link_id)
 
         def _ev_for_links(link_ids: Sequence[str]) -> list[str]:
             return sorted({ev_by_link_id[lid] for lid in link_ids if lid in ev_by_link_id})
@@ -551,6 +570,7 @@ class JudgmentEngine:
             if not claim.active:
                 continue
             claim_evs = sorted(set(ev_by_claim_id.get(claim.claim_id, ())))
+            claim_links = sorted(set(links_by_claim_id.get(claim.claim_id, ())))
             if claim.upstream_state == "verified":
                 txt = f"Verified repo presence for claim in {claim.project_id}: {claim.claim_text}"
                 verified_entries.append(txt)
@@ -560,7 +580,9 @@ class JudgmentEngine:
                         text=txt,
                         dimension="claim_verification",
                         project_id=claim.project_id,
+                        contribution_scope=claim.contribution_scope,
                         evidence_ids=claim_evs,
+                        link_ids=claim_links,
                     )
                 )
             elif claim.upstream_state in ("unclear", "contradicted"):
@@ -575,7 +597,9 @@ class JudgmentEngine:
                         text=txt,
                         dimension="claim_verification",
                         project_id=claim.project_id,
+                        contribution_scope=claim.contribution_scope,
                         evidence_ids=claim_evs,
+                        link_ids=claim_links,
                     )
                 )
 
@@ -592,6 +616,7 @@ class JudgmentEngine:
                         dimension="project_understanding",
                         project_id=u_rec.project_id,
                         evidence_ids=u_evs,
+                        link_ids=sorted(set(u_rec.supporting_link_ids)),
                     )
                 )
             elif u_rec.demonstrated_level == 0 and u_rec.null_reason in (
@@ -625,6 +650,7 @@ class JudgmentEngine:
                         dimension="design_reasoning",
                         project_id=d_rec.project_id,
                         evidence_ids=d_evs,
+                        link_ids=sorted(set(d_rec.supporting_link_ids)),
                     )
                 )
             elif d_rec.demonstrated_level == 0 and d_rec.null_reason in (
@@ -664,7 +690,9 @@ class JudgmentEngine:
                         text=txt,
                         dimension="contribution_process",
                         project_id=proc.project_id,
+                        contribution_scope=proc.contribution_scope,
                         evidence_ids=proc_evs,
+                        link_ids=sorted(set(proc_links)),
                     )
                 )
 
@@ -680,6 +708,7 @@ class JudgmentEngine:
                         dimension="job_fit",
                         project_id=jf.linked_project_ids[0] if jf.linked_project_ids else None,
                         evidence_ids=sorted(set(jf.linked_evidence_ids)),
+                        link_ids=sorted(set(jf.linked_link_ids)),
                     )
                 )
             elif jf.assessment_status in (
@@ -745,6 +774,7 @@ class JudgmentEngine:
             contradicted_entries=contradicted_entries,
             unclear_entries=unclear_entries,
             note_entries=note_entries,
+            evidence_links=[link.model_copy(deep=True) for link in state.evidence_links],
             project_contexts=[
                 state.projects[k] for k in sorted(state.projects.keys())
             ],

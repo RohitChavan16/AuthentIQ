@@ -31,6 +31,37 @@ Tags are defined in [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md). Requiremen
 3. **Efficiency scoring (`p.6`, `REFERENCE.md`):** The harness records `latency.json` (`start_seconds`, per-method `mean_seconds` / `max_seconds`, `violations`). Peak RAM (`resource.getrusage`) and peak VRAM (`nvidia-smi` / `torch.cuda.max_memory_allocated()`) are **not** measured by the harness and must be measured and reported by us (`DEL-2`).
 4. **Short outputs:** Under a 10 s internal target, model calls must emit short bounded JSON (no long chain-of-thought or unbounded thinking tokens).
 
+### JSON-lines runtime configuration
+
+The normal JSON-lines entry point reads these environment variables once when
+it creates `AuthentIQCopilot`:
+
+| Variable | Meaning | Default when unset |
+|---|---|---|
+| `AUTHENTIQ_RUNTIME_BACKEND` | `mock` or `llama_cpp` | `mock` (development default) |
+| `AUTHENTIQ_MODEL_PATH` | Local GGUF file path for `llama_cpp` | No path; real runtime startup fails |
+| `AUTHENTIQ_N_CTX` | llama.cpp context token count, integer >= 256 | Unset; llama-cpp-python 0.3.38 uses its 512-token default |
+| `AUTHENTIQ_N_GPU_LAYERS` | Layers requested for GPU offload, integer >= -1 (`-1` means all) | `-1` |
+| `AUTHENTIQ_N_THREADS` | CPU thread count, integer >= 1 | Unset; library default |
+| `AUTHENTIQ_N_BATCH` | Prompt-processing batch size, integer >= 1 | Unset; library default |
+| `AUTHENTIQ_FLASH_ATTN` | Boolean: `true/false`, `yes/no`, `on/off`, or `1/0` | Unset; library default |
+
+Integer variables accept signed decimal integer strings; invalid syntax or
+values outside the `RuntimeConfig` bounds fail during configuration. Boolean
+spelling is case-insensitive. These values do not trigger a CPU/mock fallback.
+The server does not print the model path or tuning values. An explicit real
+deployment should set `AUTHENTIQ_N_CTX` after measuring representative prompt
+sizes and memory use; there is no universally optimal fixed context. Context
+preflight checks tokenizer-counted prompt tokens plus each task's full output
+budget against the effective model context and returns a marked deterministic
+fallback on overflow. It does not accept that fallback as verified evaluation
+provenance.
+
+The table documents configuration defaults, not validated T4 tuning. The
+512-token library default is insufficient for tasks whose output budget is 512
+tokens plus prompt tokens, so leaving context unset in real mode can cause
+context-overflow fallbacks.
+
 **KV cache check [INFERENCE]:**
 
 | Model | Layers storing KV | KV heads | Head dim | KV per token (fp16) | KV at 16K context |

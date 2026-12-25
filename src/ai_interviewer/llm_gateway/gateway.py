@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+from collections import Counter, deque
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError
 
@@ -14,6 +15,7 @@ from ai_interviewer.llm_gateway.prompts import BuiltPrompt, build_prompt
 from ai_interviewer.llm_gateway.runtime import (
     ContextOverflowError,
     GenerationConfig,
+    LlamaCppRuntime,
     LLMRuntime,
     MockLLMRuntime,
     RawGeneration,
@@ -29,6 +31,10 @@ from ai_interviewer.llm_gateway.runtime import (
     redirect_stdout_to_stderr,
 )
 from ai_interviewer.llm_gateway.tasks import (
+    MT03Input,
+    MT03Output,
+    MT08Input,
+    MT08Output,
     ModelTaskSpec,
     TaskId,
     TaskInput,
@@ -40,6 +46,49 @@ from ai_interviewer.utils.hashing import canonical_json
 
 _MAX_CRASH_RETRIES = 1
 _MAX_HUNG_WORKERS = 2
+
+
+def validate_output_against_input(
+    task_spec: ModelTaskSpec,
+    validated_input: TaskInput,
+    validated_output: TaskOutput,
+) -> None:
+    """Enforce deterministic input/output identity contracts for MT-03 and MT-08."""
+    if task_spec.task_id == "MT-03":
+        assert isinstance(validated_input, MT03Input)
+        assert isinstance(validated_output, MT03Output)
+        supplied_ids = {item.excerpt_id for item in validated_input.excerpts}
+        if not supplied_ids:
+            if validated_output.label != "not_found" or validated_output.excerpt_id is not None:
+                raise _OutputValidationError(
+                    "MT-03 output invalid for empty excerpts: expected label='not_found' and excerpt_id=None"
+                )
+            return
+        if validated_output.label in ("supports", "contradicts"):
+            if validated_output.excerpt_id not in supplied_ids:
+                raise _OutputValidationError(
+                    f"MT-03 excerpt_id {validated_output.excerpt_id!r} not in supplied excerpts {sorted(supplied_ids)!r}"
+                )
+        elif validated_output.excerpt_id is not None:
+            raise _OutputValidationError(
+                f"MT-03 label='not_found' requires excerpt_id=None, got {validated_output.excerpt_id!r}"
+            )
+        return
+
+    if task_spec.task_id == "MT-08":
+        assert isinstance(validated_input, MT08Input)
+        assert isinstance(validated_output, MT08Output)
+        expected_counts = Counter(item.fact_id for item in validated_input.checklist)
+        actual_counts = Counter(item.fact_id for item in validated_output.fact_results)
+        if actual_counts == expected_counts:
+            return
+        missing = sorted((expected_counts - actual_counts).keys())
+        extra = sorted((actual_counts - expected_counts).keys())
+        duplicates = sorted(fid for fid, count in actual_counts.items() if count > 1)
+        raise _OutputValidationError(
+            "MT-08 checklist identity mismatch: "
+            f"missing={missing}, extra={extra}, duplicates={duplicates}"
+        )
 
 
 class _OutputValidationError(ValueError):
@@ -60,6 +109,22 @@ class GatewayResponse(_StrictModel):
     attempts: int = Field(ge=0)
     prompt_hash: NonEmptyText
     error_reason: str | None = None
+    evaluation_provenance: Literal[
+        "mock_derived", "runtime_declared", "unverified"
+    ] = "unverified"
+
+
+class TaskDiagnostic(_StrictModel):
+    """Privacy-safe lifecycle facts for one gateway task invocation."""
+
+    task_id: TaskId
+    runtime_selected: str
+    runtime_initialized: bool
+    submitted_to_model: bool
+    inference_completed: bool
+    schema_validated: bool
+    fallback_used: bool
+    cached: bool = False
 
 
 class LLMGateway:
@@ -94,6 +159,7 @@ class LLMGateway:
         self._hung_lock = threading.Lock()
         self._hung_workers = 0
         self._logger = get_gateway_logger()
+        self._diagnostics: deque[TaskDiagnostic] = deque(maxlen=256)
 
     @property
     def runtime(self) -> LLMRuntime:
@@ -111,9 +177,52 @@ class LLMGateway:
         return self._lifecycle.state
 
     @property
+    def runtime_identity(self) -> str:
+        """Return the stable backend identifier without exposing model paths."""
+        # Treat subclasses that inherit the deterministic mock evaluator as mock
+        # too. A subclass with its own generation implementation remains custom.
+        if (
+            isinstance(self._runtime, MockLLMRuntime)
+            and type(self._runtime).generate is MockLLMRuntime.generate
+        ):
+            return "mock"
+        if type(self._runtime) is LlamaCppRuntime:
+            return "llama_cpp"
+        return "custom"
+
+    def initialize(self) -> None:
+        """Initialize the selected runtime now, raising if it is unavailable."""
+        if self._closed:
+            raise RuntimeUnavailableError("LLMGateway session is closed")
+        self._lifecycle.ensure_initialized(wait_timeout_seconds=self._shutdown_wait_seconds)
+        self._initialized = True
+
+    @property
     def cache_size(self) -> int:
         """Return the number of valid cached responses currently stored."""
         return len(self._cache)
+
+    @property
+    def task_diagnostics(self) -> tuple[TaskDiagnostic, ...]:
+        """Recent per-task execution states; contains no prompts or candidate data."""
+        return tuple(self._diagnostics)
+
+    def _record_diagnostic(
+        self, task_id: TaskId, *, initialized: bool, submitted: bool,
+        inferred: bool, validated: bool, fallback: bool, cached: bool = False,
+    ) -> None:
+        item = TaskDiagnostic(
+            task_id=task_id, runtime_selected=self.runtime_identity,
+            runtime_initialized=initialized, submitted_to_model=submitted,
+            inference_completed=inferred, schema_validated=validated,
+            fallback_used=fallback, cached=cached,
+        )
+        self._diagnostics.append(item)
+        self._logger.info(
+            "Task %s runtime=%s initialized=%s submitted=%s inferred=%s schema_valid=%s fallback=%s cached=%s",
+            task_id, item.runtime_selected, initialized, submitted, inferred,
+            validated, fallback, cached,
+        )
 
     def clear_cache(self) -> None:
         """Clear the in-process prompt-hash cache."""
@@ -286,52 +395,73 @@ class LLMGateway:
 
         cached_response = self._cache.get(cache_key)
         if cached_response is not None:
+            self._record_diagnostic(
+                task_spec.task_id, initialized=self.runtime_state == "ready",
+                submitted=False, inferred=False,
+                validated=not cached_response.fallback_used,
+                fallback=cached_response.fallback_used, cached=True,
+            )
             return cached_response.model_copy(update={"cached": True, "attempts": 0})
 
         attempts = 0
+        initialized = False
+        submitted = False
+        inferred = False
         for retry_idx in range(_MAX_CRASH_RETRIES + 1):
             attempts += 1
             try:
                 self._ensure_initialized()
+                initialized = True
                 self._lifecycle.preflight_context(prompt, gen_config)
+                submitted = True
                 raw = self._generate_with_timeout(prompt, gen_config)
+                inferred = True
                 validated_output = self._parse_and_validate_output(task_spec, raw)
+                validate_output_against_input(task_spec, validated_input, validated_output)
             except ContextOverflowError as exc:
                 self._logger.warning("Context overflow on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"context_overflow: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except TokenizerError as exc:
                 self._logger.warning("Tokenizer error on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"tokenizer_error: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except RuntimeBusyError as exc:
                 self._logger.warning("Runtime context busy on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"runtime_busy: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except RuntimeUnavailableError as exc:
                 self._logger.warning("Runtime unavailable on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"runtime_unavailable: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except RuntimeCrashError as exc:
                 self._logger.warning(
                     "Runtime crash on %s (attempt %d/%d): %s",
@@ -351,39 +481,47 @@ class LLMGateway:
                         self._logger.error(
                             "Runtime restart failed on %s: %s", task_id, restart_exc
                         )
-                        return self._run_fallback(
+                        response = self._run_fallback(
                             task_spec,
                             validated_input,
                             attempts,
                             cache_key,
                             f"runtime_crash_restart_failed: {restart_exc}",
                         )
+                        self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                        return response
                     continue
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"runtime_crash_exhausted: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except RuntimeTimeoutError as exc:
                 self._logger.warning("Gateway timeout on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"timeout: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
             except _OutputValidationError as exc:
                 self._logger.warning("Output validation failed on %s: %s", task_id, exc)
-                return self._run_fallback(
+                response = self._run_fallback(
                     task_spec,
                     validated_input,
                     attempts,
                     cache_key,
                     f"invalid_output: {exc}",
                 )
+                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                return response
 
             response = GatewayResponse(
                 task_id=task_spec.task_id,
@@ -393,8 +531,10 @@ class LLMGateway:
                 attempts=attempts,
                 prompt_hash=cache_key,
                 error_reason=None,
+                evaluation_provenance=raw.evaluation_provenance,
             )
             self._cache[cache_key] = response
+            self._record_diagnostic(task_spec.task_id, initialized=True, submitted=True, inferred=True, validated=True, fallback=False)
             return response
 
         # Defensive unreachable fallback guard
@@ -410,4 +550,6 @@ class LLMGateway:
 __all__ = [
     "GatewayResponse",
     "LLMGateway",
+    "TaskDiagnostic",
+    "validate_output_against_input",
 ]

@@ -27,7 +27,7 @@ from ai_interviewer.repo_intel.profiler import ProjectProfile
 from ai_interviewer.state_evidence.validators import ValidationContext, normalize, validate_anchor
 from ai_interviewer.utils.answer_guard import classify_non_substantive_answer
 
-MT08_TIMEOUT_SECONDS = 2.5
+MT08_TIMEOUT_SECONDS = 5.0
 MT09_TIMEOUT_SECONDS = 1.5
 _ANSWER_MANIPULATION_PATTERNS = (
     (
@@ -106,6 +106,10 @@ class GradingResult:
 
     output: MT08Output
     fallback_used: bool
+    evaluation_provenance: Literal[
+        "mock_derived", "runtime_declared", "unverified"
+    ] = "unverified"
+    evaluation_invoked: bool = False
 
 
 @dataclass(frozen=True)
@@ -346,12 +350,15 @@ def grade_answer(
                 manipulation_flags=list(detect_answer_manipulation(candidate_answer)),
             ),
             False,
+            "unverified",
         )
     payload = MT08Input(
         asked_text=record.asked_text,
         checklist=[{"fact_id": fact.fact_id, "text": fact.text} for fact in facts],
         candidate_answer=candidate_answer,
         turn_summary=turn_summary,
+        area=record.mapped_area,
+        level=record.mapped_level,
     )
     response = gateway.invoke("MT-08", payload, timeout_seconds=MT08_TIMEOUT_SECONDS)
     output = MT08Output.model_validate(response.output)
@@ -366,6 +373,8 @@ def grade_answer(
                 specificity="no_answer" if not candidate_answer.strip() else "vague",
                 manipulation_flags=list(detected_flags),
             ),
+            True,
+            response.evaluation_provenance,
             True,
         )
 
@@ -410,7 +419,7 @@ def grade_answer(
             "manipulation_flags": list(detected_flags),
         }
     )
-    return GradingResult(clean_output, incomplete)
+    return GradingResult(clean_output, incomplete, response.evaluation_provenance, True)
 
 
 def extract_assertions(candidate_answer: str, *, gateway: LLMGateway) -> AssertionExtractionResult:
@@ -457,6 +466,15 @@ def verify_assertions(
         re.IGNORECASE,
     )
     build_claim = re.compile(r"\bbuild\s+(?:succeeded|passed|failed|broke)\b", re.IGNORECASE)
+    build_conditional = re.compile(
+        r"\b(?:if|when|whenever|unless|suppose|assuming|would)\b",
+        re.IGNORECASE,
+    )
+    build_historical_fixed = re.compile(
+        r"(?:\b(?:earlier|previously|initially|originally|before|used\s+to)\b.*\b(?:fixed|resolved|now|passed|succeeded)\b)|"
+        r"(?:\bbut\s+(?:i|we)\s+(?:fixed|resolved)\b)",
+        re.IGNORECASE,
+    )
     for assertion in extracted.assertions:
         text = assertion.text
         match = symbol_claim.search(text)
@@ -508,7 +526,7 @@ def verify_assertions(
                 )
                 continue
         build_match = build_claim.search(text)
-        if build_match:
+        if build_match and not build_conditional.search(text) and not build_historical_fixed.search(text):
             claimed_success = build_match.group(0).lower().endswith(("succeeded", "passed"))
             mentioned = [
                 (name, profile) for name, profile in sorted(profiles.items())

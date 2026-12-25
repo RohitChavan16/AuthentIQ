@@ -20,7 +20,13 @@ from collections.abc import Sequence
 
 from ai_interviewer.job.extractor import JDExtractionResult
 from ai_interviewer.job.relevance import RelevanceRankingResult
-from ai_interviewer.models import JobDescriptionAnchor, JobRequirement
+from ai_interviewer.models import (
+    BuildAnchor,
+    CodeAnchor,
+    CommitAnchor,
+    JobDescriptionAnchor,
+    JobRequirement,
+)
 from ai_interviewer.state_evidence.validators import ValidationContext, normalize, validate_anchor
 
 from ai_interviewer.judgment.models import (
@@ -137,15 +143,20 @@ def update_job_fit_from_turn(
     if not matching_req_ids:
         return
 
-    covered_fact = (
-        evaluation is not None
-        and not turn_record.fallback_used
-        and any(res.status == "covered" for res in evaluation.fact_results)
+    covered_ids = (
+        {res.fact_id for res in evaluation.fact_results if res.status == "covered"}
+        if evaluation is not None and not turn_record.fallback_used
+        else set()
     )
+    required_ids = {f.fact_id for f in asked.expected_facts if f.required}
+    covered_fact = bool(covered_ids) and (not required_ids or required_ids.issubset(covered_ids))
     partial_fact = (
         evaluation is not None
         and not turn_record.fallback_used
-        and any(res.status == "partial" for res in evaluation.fact_results)
+        and (
+            any(res.status == "partial" for res in evaluation.fact_results)
+            or (bool(covered_ids) and not covered_fact)
+        )
     )
     checklist_grounded = (
         bool(asked.expected_facts)
@@ -160,14 +171,39 @@ def update_job_fit_from_turn(
             continue
 
         linked_projects = set(current.linked_project_ids)
-        if asked.mapped_project_id and asked.mapped_project_id in state.projects:
-            ctx = state.projects[asked.mapped_project_id]
-            if ctx.match_status == "matched":
-                linked_projects.add(ctx.project_id)
 
         linked_ev_ids = set(current.linked_evidence_ids)
         linked_link_ids = set(current.linked_link_ids)
         has_repo_link = current.repo_evidence_present
+        answer_projects = set(current.answer_explanation_project_ids)
+        asked_project_id = asked.mapped_project_id
+        project_inferred_from_anchors = False
+        if asked_project_id is None:
+            anchor_repos = {
+                anchor.repo
+                for fact in asked.expected_facts
+                for anchor in fact.anchors
+                if isinstance(anchor, (CodeAnchor, CommitAnchor, BuildAnchor))
+            }
+            inferred_projects = {
+                project_id
+                for project_id in current.linked_project_ids
+                if project_id in state.projects
+                and state.projects[project_id].match_status == "matched"
+                and state.projects[project_id].repo_name in anchor_repos
+            }
+            # A job-fit question may have no explicit project mapping. If its
+            # requirement has exactly one linked project, its grounded checklist
+            # anchors can be attributed to that unique requirement project even
+            # when the project context lacks a repo_name field.
+            if not inferred_projects and anchor_repos and len(current.linked_project_ids) == 1:
+                inferred_projects = {current.linked_project_ids[0]}
+            if len(inferred_projects) == 1:
+                asked_project_id = next(iter(inferred_projects))
+                project_inferred_from_anchors = True
+        repo_evidence_for_turn = bool(
+            asked_project_id and asked_project_id in current.linked_project_ids
+        )
         has_non_repo_link = current.non_repo_artifact_present
         has_non_repo_supported = False
         for link in links:
@@ -189,6 +225,10 @@ def update_job_fit_from_turn(
                 "component_behavior",
             ):
                 has_repo_link = True
+                if link.project_id:
+                    linked_projects.add(link.project_id)
+                    if asked_project_id and link.project_id == asked_project_id:
+                        repo_evidence_for_turn = True
             elif prov.source_origin in ("non_repo_artifact", "repo_design_doc"):
                 has_non_repo_link = True
                 if link.semantic_relation in (
@@ -198,15 +238,33 @@ def update_job_fit_from_turn(
                     has_non_repo_supported = True
 
         turn_links_for_req = [link for link in links if link.req_id == req_id]
+        turn_has_project_answer_link = any(
+            link.structural_valid
+            and asked_project_id is not None
+            and (
+                link.project_id == asked_project_id
+                or (project_inferred_from_anchors and link.project_id is None)
+            )
+            for link in turn_links_for_req
+        )
         turn_answer_covered = (
             covered_fact
             and turn_record.answer_status == "answered"
             and (
                 not turn_links_for_req
-                or any(link.structural_valid for link in turn_links_for_req)
+                or turn_has_project_answer_link
             )
         )
-        answer_present = current.answer_explanation_present or turn_answer_covered
+        if current.evidence_policy == "repository_demonstrable":
+            # Repository support and the candidate explanation must resolve to
+            # the same project for this turn. Keep the public aggregate flags,
+            # but never use evidence from another linked project to satisfy D7.
+            turn_answer_covered = turn_answer_covered and repo_evidence_for_turn
+            if turn_answer_covered and asked_project_id:
+                answer_projects.add(asked_project_id)
+            answer_present = bool(answer_projects & linked_projects)
+        else:
+            answer_present = current.answer_explanation_present or turn_answer_covered
 
         # Evaluate D7 policy rules without fabricating 1..4 levels.
         if current.evidence_policy == "repository_demonstrable":
@@ -217,9 +275,13 @@ def update_job_fit_from_turn(
                 else:
                     new_status = current.assessment_status
                     new_null = current.null_reason
-            elif not has_repo_link:
-                new_status = "insufficient_evidence"
-                new_null = "insufficient_evidence"
+            elif not repo_evidence_for_turn:
+                if current.assessment_status == "not_assessed":
+                    new_status = "insufficient_evidence"
+                    new_null = "insufficient_evidence"
+                else:
+                    new_status = current.assessment_status
+                    new_null = current.null_reason
             elif answer_present:
                 new_status = "evidenced"
                 new_null = None
@@ -267,7 +329,12 @@ def update_job_fit_from_turn(
                 "linked_evidence_ids": sorted(linked_ev_ids),
                 "linked_link_ids": sorted(linked_link_ids),
                 "repo_evidence_present": has_repo_link,
-                "answer_explanation_present": answer_present,
+                "answer_explanation_present": (
+                    bool(answer_projects)
+                    if current.evidence_policy == "repository_demonstrable"
+                    else answer_present
+                ),
+                "answer_explanation_project_ids": sorted(answer_projects),
                 "non_repo_artifact_present": has_non_repo_link,
                 "assessment_status": new_status,
                 "null_reason": new_null,

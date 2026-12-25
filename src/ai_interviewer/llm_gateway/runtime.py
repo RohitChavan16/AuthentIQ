@@ -325,6 +325,9 @@ class RawGeneration(_StrictModel):
     text: str
     finish_reason: Literal["stop", "length", "error"]
     tokens_generated: int = Field(default=0, ge=0)
+    evaluation_provenance: Literal[
+        "mock_derived", "runtime_declared", "unverified"
+    ] = "unverified"
 
 
 PINNED_LLAMA_CPP_VERSION = "0.3.38"
@@ -347,7 +350,7 @@ class RuntimeConfig(_StrictModel):
     n_batch: int | None = Field(default=None, ge=1)
     flash_attn: bool | None = None
     require_gpu_offload: bool = True
-    expected_llama_cpp_version: str | None = None
+    expected_llama_cpp_version: str | None = PINNED_LLAMA_CPP_VERSION
     response_format_mode: Literal["json_schema", "json_object", "none"] = "json_schema"
     verbose: bool = False
 
@@ -905,13 +908,19 @@ class MockLLMRuntime(LLMRuntime):
             self.initialize()
         self.generate_count += 1
         if self._responder is not None:
-            return self._responder(prompt, config)
+            raw = self._responder(prompt, config)
+            return raw.model_copy(update={"evaluation_provenance": "mock_derived"})
 
         blocks = _parse_prompt_blocks(prompt.user_content)
         payload = self._build_deterministic_payload(prompt.task_id, blocks)
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         token_est = min(config.max_tokens, max(1, len(text) // 4))
-        return RawGeneration(text=text, finish_reason="stop", tokens_generated=token_est)
+        return RawGeneration(
+            text=text,
+            finish_reason="stop",
+            tokens_generated=token_est,
+            evaluation_provenance="mock_derived",
+        )
 
     @staticmethod
     def _build_deterministic_payload(
@@ -1180,6 +1189,11 @@ class LlamaCppRuntime(LLMRuntime):
                         "CUDA GPU offloading is unavailable (llama_supports_gpu_offload() is False or missing)"
                     )
 
+            if self._config.require_gpu_offload and self._config.n_gpu_layers == 0:
+                raise RuntimeUnavailableError(
+                    "GPU offload is required, but n_gpu_layers=0 disables all model-layer offload"
+                )
+
             llama_cls = getattr(llama_mod, "Llama", None)
             if llama_cls is None:
                 raise RuntimeUnavailableError("llama_cpp module does not expose Llama class")
@@ -1282,6 +1296,7 @@ class LlamaCppRuntime(LLMRuntime):
                 text=text,
                 finish_reason=finish_reason,
                 tokens_generated=max(0, tokens_gen),
+                evaluation_provenance="runtime_declared",
             )
 
         text_chunks: list[str] = []
@@ -1319,6 +1334,7 @@ class LlamaCppRuntime(LLMRuntime):
             text=full_text,
             finish_reason=finish_reason,
             tokens_generated=max(0, tokens_gen),
+            evaluation_provenance="runtime_declared",
         )
 
     def generate(self, prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
@@ -1357,6 +1373,9 @@ class LlamaCppRuntime(LLMRuntime):
                 call_kwargs["response_format"] = {"type": "json_object"}
 
             try:
+                reset_fn = getattr(self._llama, "reset", None)
+                if callable(reset_fn):
+                    reset_fn()
                 raw_result = self._llama.create_chat_completion(**call_kwargs)
                 return self._consume_completion(raw_result, cancel_token)
             except (RuntimeTimeoutError, RuntimeUnavailableError, RuntimeCrashError):

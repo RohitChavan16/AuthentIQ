@@ -188,8 +188,13 @@ def test_explicit_candidate_omission_remains_absent_not_gateway_fallback() -> No
 def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) -> None:
     import time
 
+    from ai_interviewer.evaluator.grader import MT08_TIMEOUT_SECONDS
+
+    assert MT08_TIMEOUT_SECONDS == 5.0
+    assert 4.5 + MT08_TIMEOUT_SECONDS + 1.5 <= 20.0
+
     def respond(prompt: BuiltPrompt, _config: GenerationConfig) -> RawGeneration:
-        time.sleep(2.8 if prompt.task_id == "MT-08" else 1.8)
+        time.sleep(5.3 if prompt.task_id == "MT-08" else 1.8)
         return RawGeneration(text='{"fact_results": [], "specificity": "vague", "manipulation_flags": []}' if prompt.task_id == "MT-08" else '{"assertions": []}', finish_reason="stop")
 
     copilot = AuthentIQCopilot()
@@ -219,6 +224,67 @@ def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) 
     assert "follow_up" in feedback
     assert "evidence" not in feedback
     assert copilot.current_asked_record is None
+
+
+def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> None:
+    """Directly verify MT08_TIMEOUT_SECONDS=5.0 and MT09_TIMEOUT_SECONDS=1.5 without copilot mock short-circuit."""
+    import threading
+    import time
+
+    from ai_interviewer.evaluator.grader import (
+        MT08_TIMEOUT_SECONDS,
+        MT09_TIMEOUT_SECONDS,
+        extract_assertions,
+    )
+
+    assert MT08_TIMEOUT_SECONDS == 5.0
+    assert MT09_TIMEOUT_SECONDS == 1.5
+    assert 4.5 + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 20.0
+
+    observed_timeouts: list[tuple[str, float]] = []
+    release = threading.Event()
+
+    def _make_gw(sleep_s: float, *, wait_on_release: bool = False) -> LLMGateway:
+        def respond(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+            observed_timeouts.append((prompt.task_id, config.timeout_seconds))
+            if wait_on_release:
+                release.wait(timeout=sleep_s)
+            else:
+                time.sleep(sleep_s)
+            if prompt.task_id == "MT-08":
+                return RawGeneration(
+                    text='{"fact_results": [{"fact_id": "fact_1", "status": "covered"}], "specificity": "specific_correct", "manipulation_flags": []}',
+                    finish_reason="stop",
+                )
+            return RawGeneration(text='{"assertions": []}', finish_reason="stop")
+
+        return LLMGateway(runtime=MockLLMRuntime(responder=respond))
+
+    try:
+        # 1. MT-08 at 3.0s (> old 2.5s) must NOT time out under MT08_TIMEOUT_SECONDS=5.0
+        res_within = grade_answer(_asked_record(), "TTL expiry removes the entry.", gateway=_make_gw(3.0))
+        assert res_within.fallback_used is False
+        assert [(item.fact_id, item.status) for item in res_within.output.fact_results] == [("fact_1", "covered")]
+
+        # 2. MT-08 at 5.3s (> 5.0s) must time out conservatively
+        res_timeout = grade_answer(_asked_record(), "TTL expiry removes the entry.", gateway=_make_gw(5.3, wait_on_release=True))
+        assert res_timeout.fallback_used is True
+        assert res_timeout.output.fact_results == []
+        assert res_timeout.output.specificity == "vague"
+
+        # 3. MT-09 at 1.8s (> 1.5s) must still time out conservatively
+        res_mt09 = extract_assertions("Entries expire after TTL.", gateway=_make_gw(1.8, wait_on_release=True))
+        assert res_mt09.fallback_used is True
+        assert res_mt09.assertions == ()
+
+        assert observed_timeouts == [
+            ("MT-08", 5.0),
+            ("MT-08", 5.0),
+            ("MT-09", 1.5),
+        ]
+    finally:
+        release.set()
+        time.sleep(0.05)
 
 
 def test_injection_is_flagged_without_changing_technical_grade() -> None:
@@ -262,6 +328,7 @@ def test_injection_directive_is_excluded_from_answer_evidence_quote(monkeypatch)
         candidate_answer=plain,
         fact_results=[FactResult(fact_id="fact_1", status="covered")],
         fallback_used=False,
+        evaluation_provenance="runtime_declared",
         validation_context=ValidationContext(),
     )
     attack_items = copilot_module._build_turn_evidence(  # noqa: SLF001
@@ -269,11 +336,21 @@ def test_injection_directive_is_excluded_from_answer_evidence_quote(monkeypatch)
         candidate_answer=attacked,
         fact_results=[FactResult(fact_id="fact_1", status="covered")],
         fallback_used=False,
+        evaluation_provenance="runtime_declared",
+        validation_context=ValidationContext(),
+    )
+    untrusted_items = copilot_module._build_turn_evidence(  # noqa: SLF001
+        record=rec,
+        candidate_answer=plain,
+        fact_results=[FactResult(fact_id="fact_1", status="covered")],
+        fallback_used=False,
+        evaluation_provenance="mock_derived",
         validation_context=ValidationContext(),
     )
 
     assert clean_items[0].evidence_id == attack_items[0].evidence_id
     assert clean_items[0].anchors[0] == attack_items[0].anchors[0]
+    assert untrusted_items == []
 
 
 def test_mt09_only_accepts_exact_answer_spans() -> None:
@@ -491,6 +568,7 @@ def test_unicode_whitespace_answer_never_builds_an_answer_quote(monkeypatch) -> 
         candidate_answer="\u00a0\u2003",
         fact_results=[FactResult(fact_id="fact_1", status="covered")],
         fallback_used=False,
+        evaluation_provenance="runtime_declared",
         validation_context=ValidationContext(),
     )
 
@@ -521,6 +599,7 @@ def test_mt08_contradiction_label_cannot_create_code_contradiction_evidence(monk
         candidate_answer="The TTL is ten seconds.",
         fact_results=[FactResult(fact_id="fact_1", status="contradicted")],
         fallback_used=False,
+        evaluation_provenance="runtime_declared",
         validation_context=ValidationContext(),
     )
 

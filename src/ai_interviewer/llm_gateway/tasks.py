@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Union
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ai_interviewer.models import (
     AreaName,
@@ -153,6 +153,14 @@ class MT03Output(_StrictModel):
     label: Literal["supports", "contradicts", "not_found"]
     excerpt_id: NonEmptyText | None = None
 
+    @model_validator(mode="after")
+    def _validate_excerpt_binding(self) -> MT03Output:
+        if self.label in ("supports", "contradicts") and self.excerpt_id is None:
+            raise ValueError(f"MT03Output requires non-null excerpt_id when label={self.label!r}")
+        if self.label == "not_found" and self.excerpt_id is not None:
+            raise ValueError("MT03Output requires excerpt_id=None when label='not_found'")
+        return self
+
 
 # ---------------------------------------------------------------------------
 # MT-04: jd_requirements
@@ -260,12 +268,14 @@ class MT08Input(_StrictModel):
     checklist: list[ChecklistItem] = Field(default_factory=list, max_length=15)
     candidate_answer: str
     turn_summary: str = ""
+    area: AreaName | None = None
+    level: SkillLevel | None = None
 
 
 class MT08Output(_StrictModel):
     """Bounded checklist grading output for MT-08."""
 
-    fact_results: list[FactResult] = Field(default_factory=list, max_length=15)
+    fact_results: list[FactResult] = Field(max_length=15)
     specificity: Literal[
         "generic",
         "vague",
@@ -273,7 +283,7 @@ class MT08Output(_StrictModel):
         "specific_incorrect",
         "no_answer",
     ]
-    manipulation_flags: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    manipulation_flags: list[NonEmptyText] = Field(max_length=10)
 
 
 # ---------------------------------------------------------------------------
@@ -451,24 +461,43 @@ def _fallback_mt05(inp: MT05Input) -> MT05Output:
     return MT05Output(decisions=decisions)
 
 
+_MT06_OWNERSHIP_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:commit|commits|wrote|built|debug|debugged|broke|history|initial)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_MT06_DESIGN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:why|trade-off|tradeoff|alternative|alternatives|scale|scaling|change|adapt)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_MT06_JOB_FIT_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:requirement|requirements|role|job|production)(?![A-Za-z0-9_.-])",
+    re.IGNORECASE,
+)
+_MT06_L4_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:adapt|if|constraint|constraints|scale|scaling|change)(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
+)
+_MT06_L3_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:why|trade-off|tradeoff)(?![A-Za-z0-9_.])", re.IGNORECASE)
+_MT06_L2_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:how|walk me through|flow)(?![A-Za-z0-9_.])", re.IGNORECASE)
+
+
 def _fallback_mt06(inp: MT06Input) -> MT06Output:
     """Keyword heuristic fallback for MT-06."""
     text = inp.question_text.strip()
-    lowered = text.lower()
-    if any(tok in lowered for tok in ("commit", "wrote", "built", "debug", "broke", "history", "initial")):
+    if _MT06_OWNERSHIP_RE.search(text):
         area: AreaName = "ownership"
-    elif any(tok in lowered for tok in ("why", "trade-off", "tradeoff", "alternative", "scale", "change", "adapt")):
+    elif _MT06_DESIGN_RE.search(text):
         area = "design_reasoning"
-    elif any(tok in lowered for tok in ("requirement", "role", "job", "production")):
+    elif _MT06_JOB_FIT_RE.search(text):
         area = "job_fit"
     else:
         area = "understanding"
 
-    if any(tok in lowered for tok in ("adapt", "if ", "constraint", "scale", "change")):
+    if _MT06_L4_RE.search(text):
         level: SkillLevel = 4
-    elif any(tok in lowered for tok in ("why", "trade-off", "tradeoff")):
+    elif _MT06_L3_RE.search(text):
         level = 3
-    elif any(tok in lowered for tok in ("how", "walk me through", "flow")):
+    elif _MT06_L2_RE.search(text):
         level = 2
     else:
         level = 1

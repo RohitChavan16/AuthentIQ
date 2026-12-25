@@ -539,9 +539,22 @@ def test_all_nine_mt_schemas_emit_minlength_and_validate_defs_anyof_empty_whites
     assert MT03Output.model_validate({"label": "not_found", "excerpt_id": None}).excerpt_id is None
     assert MT03Output.model_validate({"label": "supports", "excerpt_id": "ex_1"}).excerpt_id == "ex_1"
     with pytest.raises(ValidationError):
+        MT03Output.model_validate({"label": "supports", "excerpt_id": None})
+    with pytest.raises(ValidationError):
+        MT03Output.model_validate({"label": "contradicts", "excerpt_id": None})
+    with pytest.raises(ValidationError):
+        MT03Output.model_validate({"label": "not_found", "excerpt_id": "ex_1"})
+    with pytest.raises(ValidationError):
         MT03Output.model_validate({"label": "supports", "excerpt_id": ""})
     with pytest.raises(ValidationError):
         MT03Output.model_validate({"label": "supports", "excerpt_id": "   "})
+
+    mt08_schema = get_task("MT-08").output_model.model_json_schema()
+    assert set(mt08_schema.get("required", [])) == {
+        "fact_results",
+        "specificity",
+        "manipulation_flags",
+    }
 
     # Reject empty ("") and whitespace-only ("   ") values across all NonEmptyText output fields
     invalid_cases: list[tuple[str, dict[str, Any]]] = [
@@ -560,9 +573,11 @@ def test_all_nine_mt_schemas_emit_minlength_and_validate_defs_anyof_empty_whites
         ("MT-06", {"area": "understanding", "level": 2, "identifiers": ["   "]}),
         ("MT-07", {"facts": [{"text": "", "excerpt_ids": ["ex_1"]}]}),
         ("MT-07", {"facts": [{"text": "Valid", "excerpt_ids": [" "]}]}),
-        ("MT-08", {"fact_results": [{"fact_id": "", "status": "covered"}], "specificity": "generic"}),
-        ("MT-08", {"fact_results": [{"fact_id": "   ", "status": "covered"}], "specificity": "generic"}),
+        ("MT-08", {"fact_results": [{"fact_id": "", "status": "covered"}], "specificity": "generic", "manipulation_flags": []}),
+        ("MT-08", {"fact_results": [{"fact_id": "   ", "status": "covered"}], "specificity": "generic", "manipulation_flags": []}),
         ("MT-08", {"fact_results": [], "specificity": "generic", "manipulation_flags": [""]}),
+        ("MT-08", {"specificity": "generic", "manipulation_flags": []}),
+        ("MT-08", {"fact_results": [], "specificity": "generic"}),
         ("MT-09", {"assertions": [{"text": "", "kind": "behavior"}]}),
         ("MT-09", {"assertions": [{"text": "Valid", "kind": "   "}]}),
     ]

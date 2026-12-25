@@ -5,8 +5,8 @@ Implements the approved ``RNK-P1`` through ``RNK-P4`` ranking policy specificati
 - ``RNK-P2``: Pairwise dominance cascade (``Not Author`` isolation, strict Pareto ``R-3``,
   joint primary ``Author`` vs. ``Author`` over ``ownership`` + ``job_fit``) condensed via
   Tarjan SCCs and deterministic Kahn topological sort keyed by ``(canonical_digest, id)``.
-- ``RNK-P3``: Lexicographic non-``null``-only secondary comparison
-  (``skills.understanding.level`` -> ``skills.design_reasoning.level``).
+- ``RNK-P3``: Complete-vector Pareto comparison of demonstrated understanding and
+  design-reasoning levels; missing levels do not establish a preference.
 - ``RNK-P4``: Normalized ranking-relevant SHA-256 projection (``rnk_p4_v2``) excluding
   prose ``summary``, raw quotes/counts, ``projects[]``, all ``heuristics[]``, and extra keys.
 
@@ -193,6 +193,41 @@ def _extract_requirement_key(req_text: str, evidence_items: Sequence[Mapping[str
     if len(jd_quotes) == 1:
         return next(iter(jd_quotes))
     return normalize(req_text)
+
+
+def _validate_report_job_description_quotes(
+    candidate_id: str,
+    report: Mapping[str, Any],
+    job_description_text: str,
+) -> None:
+    """Reject job-fit evidence quotes absent from the supplied JD.
+
+    Reports have no JD path or digest. Exact JD quotations are the only
+    available report-level identity signal; reports without them cannot be
+    checked here.
+    """
+    report_job_fit = report.get("job_fit")
+    if not isinstance(report_job_fit, list):
+        return
+    normalized_jd = normalize(job_description_text)
+    for item in report_job_fit:
+        if not isinstance(item, Mapping):
+            continue
+        evidence = item.get("evidence")
+        if not isinstance(evidence, list):
+            continue
+        for evidence_item in evidence:
+            if not isinstance(evidence_item, Mapping):
+                continue
+            quote = evidence_item.get("quote")
+            if evidence_item.get("type") != "job_description" or not isinstance(quote, str):
+                continue
+            normalized_quote = normalize(quote)
+            if normalized_quote and normalized_quote not in normalized_jd:
+                raise ValueError(
+                    f"Candidate {candidate_id!r} report job_fit cites job-description "
+                    "evidence absent from the supplied job_description.path"
+                )
 
 
 def ranking_projection(report: Mapping[str, Any], *, candidate_label: str = "report") -> dict[str, Any]:
@@ -507,12 +542,46 @@ def compare_job_fit_pareto(
 
 
 def compare_optional_skill(level_a: int | None, level_b: int | None) -> SkillCompareResult:
-    """Compare two optional verified skill levels (``RNK-P3``): non-null pairs only."""
+    """Compare two optional verified skill levels (used by the RNK-P2 primary rule)."""
     if level_a is None or level_b is None:
         return "incomparable"
     if level_a > level_b:
         return "a"
     if level_b > level_a:
+        return "b"
+    return "tied"
+
+
+def compare_secondary_skill_vector(
+    understanding_a: int | None,
+    design_reasoning_a: int | None,
+    understanding_b: int | None,
+    design_reasoning_b: int | None,
+) -> SkillCompareResult:
+    """Compare the complete RNK-P3 vector by strict Pareto dominance.
+
+    Both candidates must have demonstrated levels in both dimensions. A missing
+    level makes the pair incomparable; crossed advantages are also incomparable.
+    """
+    vector_a = (understanding_a, design_reasoning_a)
+    vector_b = (understanding_b, design_reasoning_b)
+    if any(level is None for level in (*vector_a, *vector_b)):
+        return "incomparable"
+
+    assert all(level is not None for level in (*vector_a, *vector_b))
+    a_values = (understanding_a, design_reasoning_a)
+    b_values = (understanding_b, design_reasoning_b)
+    # The guard above ensures these are integers; local assertions narrow types.
+    au, ad = a_values
+    bu, bd = b_values
+    assert au is not None and ad is not None and bu is not None and bd is not None
+    a_better = au > bu or ad > bd
+    b_better = bu > au or bd > ad
+    if a_better and b_better:
+        return "incomparable"
+    if a_better:
+        return "a"
+    if b_better:
         return "b"
     return "tied"
 
@@ -526,6 +595,111 @@ class _PairwiseDiagnostics:
     mixed_jf_tradeoffs: dict[str, set[str]]
     ownership_incomparable: dict[str, set[str]]
     secondary_incomparable: dict[str, set[str]]
+    secondary_incomplete: dict[str, set[str]]
+    secondary_crossed: dict[str, set[str]]
+    secondary_tied: dict[str, set[str]]
+    decisive_outcomes: dict[str, set[str]]
+
+
+def _record_decisive_outcome(
+    winner: CandidateProjection,
+    loser: CandidateProjection,
+    *,
+    policy: str,
+    detail: str,
+    diag: _PairwiseDiagnostics,
+) -> None:
+    """Retain the actual directed edge outcome for explanation rendering."""
+    diag.decisive_outcomes[winner.candidate_id].add(
+        f"Preferred over {loser.candidate_id} under {policy}: {detail}"
+    )
+    diag.decisive_outcomes[loser.candidate_id].add(
+        f"Placed below {winner.candidate_id} under {policy}: {detail}"
+    )
+
+
+def _job_fit_dominance_detail(
+    winner: CandidateProjection,
+    loser: CandidateProjection,
+) -> str:
+    """Describe only the common, verified requirement vector used by RNK-P1/R-3."""
+    common = sorted(
+        key
+        for key, level in winner.job_fit_map.items()
+        if level is not None and loser.job_fit_map.get(key) is not None
+    )
+    comparisons = [
+        f"{key[:56]} {winner.job_fit_map[key]}>{loser.job_fit_map[key]}"
+        if winner.job_fit_map[key] != loser.job_fit_map[key]
+        else f"{key[:56]} tied at {winner.job_fit_map[key]}"
+        for key in common[:3]
+    ]
+    omitted = len(common) - len(comparisons)
+    suffix = f" (+{omitted} common requirement(s))" if omitted else ""
+    return "verified job-fit Pareto comparison on common requirements: " + ", ".join(comparisons) + suffix
+
+
+def _secondary_pareto_detail(
+    winner: CandidateProjection,
+    loser: CandidateProjection,
+) -> str:
+    """Describe the complete RNK-P3 vector that actually established an edge."""
+    winner_values = {
+        "understanding": winner.understanding_level,
+        "design_reasoning": winner.design_reasoning_level,
+    }
+    loser_values = {
+        "understanding": loser.understanding_level,
+        "design_reasoning": loser.design_reasoning_level,
+    }
+    comparisons = [
+        f"{dimension} {winner_values[dimension]}>{loser_values[dimension]}"
+        if winner_values[dimension] != loser_values[dimension]
+        else f"{dimension} tied at {winner_values[dimension]}"
+        for dimension in ("understanding", "design_reasoning")
+    ]
+    strictly_better = [
+        dimension
+        for dimension in ("understanding", "design_reasoning")
+        if winner_values[dimension] > loser_values[dimension]
+    ]
+    return (
+        "both skill dimensions are demonstrated; winner is at least as strong in both "
+        f"and strictly stronger in {', '.join(strictly_better)} ({'; '.join(comparisons)})"
+    )
+
+
+def _joint_primary_detail(
+    a: CandidateProjection,
+    b: CandidateProjection,
+    own_cmp: SkillCompareResult,
+    jf_cmp: JobFitCompareResult,
+    winner_side: Literal["a", "b"],
+) -> str:
+    winner, loser = (a, b) if winner_side == "a" else (b, a)
+    parts: list[str] = []
+    if own_cmp == winner_side:
+        parts.append(
+            f"ownership {winner.ownership_level}>{loser.ownership_level}"
+        )
+    elif own_cmp == "tied":
+        parts.append(f"ownership tied at {winner.ownership_level}")
+    else:
+        parts.append("ownership was incomparable because one or both levels were unassessed")
+
+    jf_winner = "a_dominates" if winner_side == "a" else "b_dominates"
+    jf_loser = "b_dominates" if winner_side == "a" else "a_dominates"
+    if jf_cmp == jf_winner:
+        parts.append("RNK-P1 " + _job_fit_dominance_detail(winner, loser))
+    elif jf_cmp == "tied":
+        parts.append("verified job-fit levels tied on common requirements")
+    elif jf_cmp == jf_loser:
+        parts.append("job fit opposed the ownership preference")
+    elif jf_cmp == "incomparable_coverage":
+        parts.append("job-fit evidence coverage was incomparable and non-distinguishing")
+    else:
+        parts.append("verified job-fit vectors had crossed advantages and were incomparable")
+    return "; ".join(parts)
 
 
 def _compare_pair(
@@ -536,8 +710,28 @@ def _compare_pair(
     """Return ``(winner_id, loser_id, rule_tag)`` or ``None`` when no preference edge exists."""
     # Step 2.1: Not Author Partition (R-2)
     if a.verdict == "Not Author" and b.verdict != "Not Author":
+        _record_decisive_outcome(
+            b,
+            a,
+            policy="RNK-P2 Not Author partition",
+            detail=(
+                "the Not Author candidate is separated below candidates labeled Author or "
+                "Inconclusive; this does not establish authorship"
+            ),
+            diag=diag,
+        )
         return (b.candidate_id, a.candidate_id, "step2.1_not_author_partition")
     if b.verdict == "Not Author" and a.verdict != "Not Author":
+        _record_decisive_outcome(
+            a,
+            b,
+            policy="RNK-P2 Not Author partition",
+            detail=(
+                "the Not Author candidate is separated below candidates labeled Author or "
+                "Inconclusive; this does not establish authorship"
+            ),
+            diag=diag,
+        )
         return (a.candidate_id, b.candidate_id, "step2.1_not_author_partition")
 
     # Step 2.2: Author vs Inconclusive (strict Pareto R-3)
@@ -546,6 +740,13 @@ def _compare_pair(
         if jf_cmp == "a_dominates":
             diag.r3_wins_against[a.candidate_id].add(b.candidate_id)
             diag.r3_losses_to[b.candidate_id].add(a.candidate_id)
+            _record_decisive_outcome(
+                a,
+                b,
+                policy="R-3 strict job-fit Pareto precedence",
+                detail=_job_fit_dominance_detail(a, b),
+                diag=diag,
+            )
             return (a.candidate_id, b.candidate_id, "step2.2_r3_strict_pareto")
         if jf_cmp == "incomparable_mixed":
             diag.mixed_jf_tradeoffs[a.candidate_id].add(b.candidate_id)
@@ -553,6 +754,17 @@ def _compare_pair(
         elif jf_cmp == "incomparable_coverage":
             diag.incomparable_jf_coverage[a.candidate_id].add(b.candidate_id)
             diag.incomparable_jf_coverage[b.candidate_id].add(a.candidate_id)
+        _record_decisive_outcome(
+            b,
+            a,
+            policy="R-3 Author-over-Inconclusive precedence",
+            detail=(
+                "Inconclusive did not strictly dominate on verified job fit "
+                f"({jf_cmp}); Author precedence applies and does not label Inconclusive "
+                "as Not Author"
+            ),
+            diag=diag,
+        )
         return (b.candidate_id, a.candidate_id, "step2.2_author_over_inconclusive")
 
     if b.verdict == "Inconclusive" and a.verdict == "Author":
@@ -560,6 +772,13 @@ def _compare_pair(
         if jf_cmp == "a_dominates":
             diag.r3_wins_against[b.candidate_id].add(a.candidate_id)
             diag.r3_losses_to[a.candidate_id].add(b.candidate_id)
+            _record_decisive_outcome(
+                b,
+                a,
+                policy="R-3 strict job-fit Pareto precedence",
+                detail=_job_fit_dominance_detail(b, a),
+                diag=diag,
+            )
             return (b.candidate_id, a.candidate_id, "step2.2_r3_strict_pareto")
         if jf_cmp == "incomparable_mixed":
             diag.mixed_jf_tradeoffs[a.candidate_id].add(b.candidate_id)
@@ -567,6 +786,17 @@ def _compare_pair(
         elif jf_cmp == "incomparable_coverage":
             diag.incomparable_jf_coverage[a.candidate_id].add(b.candidate_id)
             diag.incomparable_jf_coverage[b.candidate_id].add(a.candidate_id)
+        _record_decisive_outcome(
+            a,
+            b,
+            policy="R-3 Author-over-Inconclusive precedence",
+            detail=(
+                "Inconclusive did not strictly dominate on verified job fit "
+                f"({jf_cmp}); Author precedence applies and does not label Inconclusive "
+                "as Not Author"
+            ),
+            diag=diag,
+        )
         return (a.candidate_id, b.candidate_id, "step2.2_author_over_inconclusive")
 
     # Step 2.3: Same-Verdict Joint Primary (ownership + comparable job_fit)
@@ -597,8 +827,22 @@ def _compare_pair(
         has_a = "a" in comparable_winners
         has_b = "b" in comparable_winners
         if has_a and not has_b:
+            _record_decisive_outcome(
+                a,
+                b,
+                policy="RNK-P2 joint primary",
+                detail=_joint_primary_detail(a, b, own_cmp, jf_cmp, "a"),
+                diag=diag,
+            )
             return (a.candidate_id, b.candidate_id, "step2.3_joint_primary")
         if has_b and not has_a:
+            _record_decisive_outcome(
+                b,
+                a,
+                policy="RNK-P2 joint primary",
+                detail=_joint_primary_detail(a, b, own_cmp, jf_cmp, "b"),
+                diag=diag,
+            )
             return (b.candidate_id, a.candidate_id, "step2.3_joint_primary")
         if has_a and has_b:
             diag.primary_conflicts[a.candidate_id].add(b.candidate_id)
@@ -608,24 +852,50 @@ def _compare_pair(
         diag.primary_conflicts[a.candidate_id].add(b.candidate_id)
         diag.primary_conflicts[b.candidate_id].add(a.candidate_id)
 
-    # Step 2.4: Secondary Dimensions (RNK-P3: understanding -> design_reasoning, non-null only)
-    u_cmp = compare_optional_skill(a.understanding_level, b.understanding_level)
-    if u_cmp == "a":
-        return (a.candidate_id, b.candidate_id, "step2.4_understanding")
-    if u_cmp == "b":
-        return (b.candidate_id, a.candidate_id, "step2.4_understanding")
-    if u_cmp == "incomparable":
+    # Step 2.4: RNK-P3 complete-vector strict Pareto comparison. Earlier policies
+    # have already had precedence; null in either vector dimension is non-distinguishing.
+    secondary_cmp = compare_secondary_skill_vector(
+        a.understanding_level,
+        a.design_reasoning_level,
+        b.understanding_level,
+        b.design_reasoning_level,
+    )
+    if secondary_cmp == "a":
+        _record_decisive_outcome(
+            a,
+            b,
+            policy="RNK-P3 complete-vector Pareto",
+            detail=_secondary_pareto_detail(a, b),
+            diag=diag,
+        )
+        return (a.candidate_id, b.candidate_id, "step2.4_secondary_pareto")
+    if secondary_cmp == "b":
+        _record_decisive_outcome(
+            b,
+            a,
+            policy="RNK-P3 complete-vector Pareto",
+            detail=_secondary_pareto_detail(b, a),
+            diag=diag,
+        )
+        return (b.candidate_id, a.candidate_id, "step2.4_secondary_pareto")
+    if secondary_cmp == "incomparable":
         diag.secondary_incomparable[a.candidate_id].add(b.candidate_id)
         diag.secondary_incomparable[b.candidate_id].add(a.candidate_id)
-
-    dr_cmp = compare_optional_skill(a.design_reasoning_level, b.design_reasoning_level)
-    if dr_cmp == "a":
-        return (a.candidate_id, b.candidate_id, "step2.4_design_reasoning")
-    if dr_cmp == "b":
-        return (b.candidate_id, a.candidate_id, "step2.4_design_reasoning")
-    if dr_cmp == "incomparable":
-        diag.secondary_incomparable[a.candidate_id].add(b.candidate_id)
-        diag.secondary_incomparable[b.candidate_id].add(a.candidate_id)
+        has_incomplete_vector = any(
+            value is None
+            for value in (
+                a.understanding_level,
+                a.design_reasoning_level,
+                b.understanding_level,
+                b.design_reasoning_level,
+            )
+        )
+        target = diag.secondary_incomplete if has_incomplete_vector else diag.secondary_crossed
+        target[a.candidate_id].add(b.candidate_id)
+        target[b.candidate_id].add(a.candidate_id)
+    elif secondary_cmp == "tied":
+        diag.secondary_tied[a.candidate_id].add(b.candidate_id)
+        diag.secondary_tied[b.candidate_id].add(a.candidate_id)
 
     return None
 
@@ -716,6 +986,12 @@ def _build_reason(
     jf_desc = f"job_fit={verified_jf}/{total_jf} verified"
 
     notes: list[str] = []
+    outcomes = sorted(diag.decisive_outcomes[cid])
+    if outcomes:
+        shown = outcomes[:2]
+        if len(outcomes) > len(shown):
+            shown.append(f"plus {len(outcomes) - len(shown)} other pairwise policy outcome(s)")
+        notes.append("decisive pairwise comparison(s): " + " | ".join(shown))
     if proj.unbacked_flags:
         notes.append(
             "unbacked claim(s) without evidence downgraded conservatively ("
@@ -736,24 +1012,37 @@ def _build_reason(
         notes.append("mixed job_fit Pareto trade-off incomparable")
     if diag.incomparable_jf_coverage[cid]:
         notes.append("incomparable job_fit requirement coverage (null not penalized)")
-    if diag.ownership_incomparable[cid] or diag.secondary_incomparable[cid]:
-        notes.append("unassessed/null skill comparison non-distinguishing")
+    if diag.ownership_incomparable[cid]:
+        notes.append("unassessed/null ownership comparison non-distinguishing")
+    if diag.secondary_incomparable[cid]:
+        if diag.secondary_incomplete[cid]:
+            notes.append(
+                "RNK-P3 established no preference for incomplete skill vectors; both "
+                "understanding and design_reasoning must be demonstrated"
+            )
+        if diag.secondary_crossed[cid]:
+            notes.append(
+                "RNK-P3 established no preference for crossed skill advantages"
+            )
+    if diag.secondary_tied[cid]:
+        notes.append("RNK-P3 complete skill vectors tied; no P3 preference was established")
     if in_cycle:
         notes.append(
             "non-transitive preference cycle could not consistently separate cyclic peers; "
             f"deterministic fallback ordered by digest {proj.canonical_digest[:12]} and candidate id "
-            "(fallback is not evidence of superiority)"
+            "(fallback is not evidence of superiority or quality)"
         )
     elif tie_broken:
         if digest_peer_count > 1:
             notes.append(
                 f"identical ranking projection digest ({proj.canonical_digest[:12]}); "
-                "ordered deterministically by candidate id fallback (not evidence of quality)"
+                "deterministic fallback ordered by candidate id (not evidence of quality or superiority)"
             )
         else:
             notes.append(
                 "incomparable/tied on approved criteria; deterministic fallback ordered by "
-                f"digest {proj.canonical_digest[:12]} and candidate id (not evidence of quality)"
+                f"digest {proj.canonical_digest[:12]} and candidate id "
+                "(not evidence of quality or candidate superiority)"
             )
 
     summary = f"{verdict_desc}; {', '.join(skills_parts)}; {jf_desc}."
@@ -776,6 +1065,7 @@ def rank_candidates_from_reports(
 
     jd_req_count = 0
     jd_path = Path(jd_path_str)
+    jd_text: str | None = None
     if jd_path.is_file():
         jd_text = read_text_utf8_replace(jd_path)
         if jd_text.strip():
@@ -794,6 +1084,8 @@ def rank_candidates_from_reports(
 
     projections_by_id: dict[str, CandidateProjection] = {}
     for cid, report_obj in parsed_reports:
+        if jd_text is not None and jd_text.strip():
+            _validate_report_job_description_quotes(cid, report_obj, jd_text)
         projections_by_id[cid] = extract_candidate_projection(cid, report_obj)
 
     ordered_ids = sorted(projections_by_id.keys())
@@ -805,6 +1097,10 @@ def rank_candidates_from_reports(
         mixed_jf_tradeoffs={cid: set() for cid in ordered_ids},
         ownership_incomparable={cid: set() for cid in ordered_ids},
         secondary_incomparable={cid: set() for cid in ordered_ids},
+        secondary_incomplete={cid: set() for cid in ordered_ids},
+        secondary_crossed={cid: set() for cid in ordered_ids},
+        secondary_tied={cid: set() for cid in ordered_ids},
+        decisive_outcomes={cid: set() for cid in ordered_ids},
     )
 
     adj: dict[str, list[str]] = {cid: [] for cid in ordered_ids}

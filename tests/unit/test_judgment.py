@@ -1592,6 +1592,170 @@ def test_f03_and_f08_job_fit_req_isolation_stopwords_and_evidence_links(tmp_path
     assert state.job_fit_assessments["req_comm"].assessment_status != "evidenced"
 
 
+@pytest.mark.parametrize(
+    ("repo_projects", "expected_status"),
+    [
+        (["project_a"], "insufficient_evidence"),
+        (["project_a", "project_b"], "evidenced"),
+    ],
+)
+def test_fix04a_job_fit_repo_and_answer_evidence_must_share_project(
+    repo_projects: list[str], expected_status: str,
+) -> None:
+    """D7 must not combine a repo match for one project with an answer for another."""
+    from ai_interviewer.judgment.job_fit import update_job_fit_from_turn
+
+    fact = ExpectedFact(fact_id="req_fact", text="Explain the database query path.", required=True)
+    state = JudgmentSessionState(
+        job_fit_assessments={
+            "req_sql": JobFitRequirementAssessment(
+                req_id="req_sql",
+                requirement_text="SQL query design",
+                jd_anchor=JobDescriptionAnchor(quote="SQL query design"),
+                skills=["sql"],
+                evidence_policy="repository_demonstrable",
+                linked_project_ids=repo_projects,
+                repo_evidence_present=True,
+                rationale="Seed repository evidence for regression test.",
+            )
+        },
+        provenance_records={
+            "answer_prov": EvidenceProvenanceRecord(
+                provenance_id="answer_prov",
+                artifact_fingerprint="answer-fingerprint",
+                source_origin="candidate_answer",
+                origin_entity="turn:1:answer",
+                structural_valid=True,
+            )
+        },
+    )
+    answer_link = EvidenceClaimLink(
+        link_id="answer_link",
+        provenance_id="answer_prov",
+        project_id="project_b",
+        req_id="req_sql",
+        dimension="job_fit",
+        epistemic_capability="candidate_understanding",
+        structural_valid=True,
+        validation_method="test",
+        rationale="Covered candidate explanation scoped to project B.",
+    )
+    turn = TurnEvaluationRecord(
+        turn_index=1,
+        asked_record=_make_asked_record(
+            turn_index=1,
+            asked_text="Explain the SQL query path in project B.",
+            project_id="project_b",
+            mapped_area="job_fit",
+            facts=[fact],
+        ),
+        candidate_answer="The query uses a parameterized statement.",
+        answer_status="answered",
+        evaluation=Evaluation(
+            fact_results=[FactResult(fact_id="req_fact", status="covered")],
+            specificity="specific_correct",
+            demonstrated=["req_fact"],
+            feedback=FeedbackContent(assessment="Covered.", follow_up=None),
+        ),
+    )
+
+    update_job_fit_from_turn(state, turn, [answer_link], matching_req_ids=["req_sql"])
+
+    assessment = state.job_fit_assessments["req_sql"]
+    assert assessment.assessment_status == expected_status
+    assert assessment.repo_evidence_present is True  # aggregate presence is retained
+    assert assessment.answer_explanation_present is (expected_status == "evidenced")
+    assert ("project_b" in assessment.linked_project_ids) is (
+        expected_status == "evidenced"
+    )
+    assert assessment.answer_explanation_project_ids == (
+        ["project_b"] if expected_status == "evidenced" else []
+    )
+
+
+def test_fix04a_later_unrelated_project_turn_preserves_valid_job_fit_evidence() -> None:
+    """A Project B turn cannot erase or borrow Project A's valid paired evidence."""
+    from ai_interviewer.judgment.job_fit import update_job_fit_from_turn
+
+    fact = ExpectedFact(fact_id="req_fact", text="Explain the query path.", required=True)
+    state = JudgmentSessionState(
+        job_fit_assessments={
+            "req_sql": JobFitRequirementAssessment(
+                req_id="req_sql",
+                requirement_text="SQL query design",
+                jd_anchor=JobDescriptionAnchor(quote="SQL query design"),
+                skills=["sql"],
+                evidence_policy="repository_demonstrable",
+                linked_project_ids=["project_a"],
+                repo_evidence_present=True,
+                rationale="Project A has validated requirement-linked repository evidence.",
+            )
+        },
+        provenance_records={
+            "answer_a_prov": EvidenceProvenanceRecord(
+                provenance_id="answer_a_prov",
+                artifact_fingerprint="answer-a",
+                source_origin="candidate_answer",
+                origin_entity="turn:1:answer",
+                structural_valid=True,
+            ),
+            "answer_b_prov": EvidenceProvenanceRecord(
+                provenance_id="answer_b_prov",
+                artifact_fingerprint="answer-b",
+                source_origin="candidate_answer",
+                origin_entity="turn:2:answer",
+                structural_valid=True,
+            ),
+        },
+    )
+
+    def turn(index: int, project_id: str) -> TurnEvaluationRecord:
+        return TurnEvaluationRecord(
+            turn_index=index,
+            asked_record=_make_asked_record(
+                turn_index=index,
+                asked_text=f"Explain the SQL query path in {project_id}.",
+                project_id=project_id,
+                mapped_area="job_fit",
+                facts=[fact],
+            ),
+            candidate_answer=f"The parameterized query is in {project_id}.",
+            answer_status="answered",
+            evaluation=Evaluation(
+                fact_results=[FactResult(fact_id="req_fact", status="covered")],
+                specificity="specific_correct",
+                demonstrated=["req_fact"],
+                feedback=FeedbackContent(assessment="Covered.", follow_up=None),
+            ),
+        )
+
+    def answer_link(index: int, project_id: str) -> EvidenceClaimLink:
+        return EvidenceClaimLink(
+            link_id=f"answer_link_{index}",
+            provenance_id=f"answer_{project_id[-1]}_prov",
+            project_id=project_id,
+            req_id="req_sql",
+            dimension="job_fit",
+            epistemic_capability="candidate_understanding",
+            structural_valid=True,
+            validation_method="test",
+            rationale=f"Candidate explanation scoped to {project_id}.",
+        )
+
+    update_job_fit_from_turn(
+        state, turn(1, "project_a"), [answer_link(1, "project_a")], matching_req_ids=["req_sql"]
+    )
+    assert state.job_fit_assessments["req_sql"].assessment_status == "evidenced"
+
+    update_job_fit_from_turn(
+        state, turn(2, "project_b"), [answer_link(2, "project_b")], matching_req_ids=["req_sql"]
+    )
+    assessment = state.job_fit_assessments["req_sql"]
+    assert assessment.assessment_status == "evidenced"
+    assert assessment.linked_project_ids == ["project_a"]
+    assert assessment.answer_explanation_project_ids == ["project_a"]
+
+
 def test_f04_derivation_pointer_specificity_and_unresolved_sources(tmp_path: Path) -> None:
     """F-04: Derive pointer uniquely to exact matching bullet; CodeAnchor reads README; ambiguous->None."""
     repo_dir = tmp_path / "r1"
@@ -4970,5 +5134,278 @@ def test_stage3a2c_duplicate_clauses_across_different_bullets_preserve_parents(
     provs_by_ev = {p.evidence_id: p for p in state.provenance_records.values() if p.evidence_id}
     assert orig_1 in provs_by_ev[ev_1.evidence_id].reused_across_claim_ids
     assert orig_2 in provs_by_ev[ev_2.evidence_id].reused_across_claim_ids
+
+
+def test_qt8_job_fit_routing_respects_authoritative_route_and_rejects_drift(tmp_path: Path) -> None:
+    """QT-8 resolves job_fit even on MT-06 area drift; non-QT-8 and invalid req IDs are rejected."""
+    repo_dir = tmp_path / "repo_jf"
+    _init_git_repo(repo_dir, {"app.py": "import sqlite3\ndef run():\n    return sqlite3.connect(':memory:')\n"})
+
+    req_sql = JobRequirement(
+        req_id="req_sql",
+        text="SQLite persistence",
+        jd_quote="SQLite persistence",
+        assessable=True,
+        skills=["sqlite"],
+    )
+    extraction = JDExtractionResult(
+        requirements=(req_sql,),
+        extraction_source="deterministic_fallback",
+        mt04_calls_made=0,
+        mt04_fallback_used=False,
+        mt04_error_reason=None,
+        has_requirements_heading=True,
+        jd_status="ok",
+        jd_truncated=False,
+        skipped_unassessable_quotes=(),
+        skipped_ungrounded_quotes=(),
+        injection_detected=False,
+        injection_signals=(),
+    )
+    matched = MatchedProjectRecord(
+        project=Project(
+            project_id="p_jf",
+            name="App",
+            source_span=(0, 10),
+            repo_name="repo_jf",
+            match_status="matched",
+            build_status="success",
+        ),
+        extracted=ExtractedProjectRecord(
+            project_id="p_jf",
+            raw_title="App",
+            unique_name="App",
+            source_span=(0, 10),
+            start_line=1,
+            end_line=2,
+            section_type="projects",
+            bullets=(),
+            extraction_source="deterministic_fallback",
+        ),
+    )
+    ranking = RelevanceRankingResult(
+        relevance_records=(
+            ProjectRelevanceRecord(
+                project_id="p_jf",
+                project_name="App",
+                repo_name="repo_jf",
+                match_status="matched",
+                relevance_score=1.0,
+                relevance_rank=1,
+                matched_requirement_count=1,
+                total_requirement_count=1,
+                verified_fact_count=1,
+                has_code_facts=True,
+                has_build_facts=False,
+                status_note="sql matched",
+                requirement_matches=(
+                    RequirementMatchDetail(
+                        req_id="req_sql",
+                        requirement="SQLite persistence",
+                        jd_quote="SQLite persistence",
+                        matched=True,
+                        coverage=1.0,
+                        matched_fact_descriptions=("app.py",),
+                        anchors=(CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3),),
+                    ),
+                ),
+            ),
+        ),
+        ordered_projects=(matched,),
+        records_by_project={},
+        requirements=extraction.requirements,
+    )
+    val_ctx = ValidationContext(
+        repo_paths={"repo_jf": repo_dir},
+        jd_text="SQLite persistence",
+        answers={
+            1: "Used sqlite3 in app.py to persist records cleanly.",
+            2: "Used sqlite3 in app.py with parameterized queries.",
+            3: "run connects to an in-memory sqlite database.",
+            4: "We used custom binary storage.",
+        },
+    )
+    ledger = EvidenceLedger()
+    engine = JudgmentEngine()
+
+    def _make_state_and_ev(turn_idx: int, fact_id: str, quote: str) -> tuple[JudgmentSessionState, str]:
+        st = engine.initialize_session(
+            matched_records=[matched],
+            verification=None,
+            extraction=extraction,
+            ranking=ranking,
+            profiles={},
+            ledger=ledger,
+            validation_context=val_ctx,
+        )
+        st.template_by_pq_id["pq_qt8"] = "QT-8"
+        st.template_by_pq_id["pq_qt1"] = "QT-1"
+        st.fact_roles_by_id[fact_id] = "QT-8:job_fit"
+        ev = EvidenceItem(
+            evidence_id=f"ev_jf_{turn_idx}",
+            source_type="answer",
+            polarity="supports",
+            strength="moderate",
+            strength_rule_id="TEST",
+            target=("turn", f"t{turn_idx}:{fact_id}"),
+            area="job_fit",
+            level=2,
+            anchors=[
+                AnswerAnchor(turn=turn_idx, quote=quote),
+                CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3),
+            ],
+            produced_by="grader",
+            turn_index=turn_idx,
+        )
+        assert ledger.append(ev, val_ctx)
+        return st, ev.evidence_id
+
+    # 1. QT-8 suggested question with correct MT-06 classification
+    st1, ev1 = _make_state_and_ev(1, "f_jf_1", "Used sqlite3 in app.py to persist records cleanly.")
+    asked1 = _make_asked_record(
+        turn_index=1,
+        asked_text="Where did you apply SQLite persistence?",
+        project_id="p_jf",
+        mapped_area="job_fit",
+        mapped_level=2,
+        facts=[ExpectedFact(fact_id="f_jf_1", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+    ).model_copy(update={"matched_pq_id": "pq_qt8", "matched_targets": ["req_sql"]})
+    engine.record_turn_evaluation(
+        st1,
+        TurnEvaluationRecord(
+            turn_index=1,
+            asked_record=asked1,
+            candidate_answer="Used sqlite3 in app.py to persist records cleanly.",
+            answer_status="answered",
+            evaluation=Evaluation(
+                fact_results=[FactResult(fact_id="f_jf_1", status="covered")],
+                specificity="specific_correct",
+                demonstrated=["f_jf_1"],
+                feedback=FeedbackContent(assessment="Covered", follow_up=None),
+            ),
+            evaluation_provenance="runtime_declared",
+            evidence_ids=[ev1],
+            matched_template_id="QT-8",
+            matched_targets=["req_sql"],
+        ),
+        ledger=ledger,
+        validation_context=val_ctx,
+    )
+    assert st1.job_fit_assessments["req_sql"].assessment_status == "evidenced"
+
+    # 2. QT-8 suggested-modified question with incorrect MT-06 area ("understanding")
+    st2, ev2 = _make_state_and_ev(2, "f_jf_2", "Used sqlite3 in app.py with parameterized queries.")
+    asked2 = _make_asked_record(
+        turn_index=2,
+        asked_text="Tell me about your SQLite persistence layer in App.",
+        project_id="p_jf",
+        mapped_area="understanding",
+        mapped_level=2,
+        facts=[ExpectedFact(fact_id="f_jf_2", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+    ).model_copy(
+        update={
+            "source": "suggested_modified",
+            "matched_pq_id": "pq_qt8",
+            "topic_changed": False,
+            "matched_targets": ["req_sql"],
+        }
+    )
+    links2 = engine.record_turn_evaluation(
+        st2,
+        TurnEvaluationRecord(
+            turn_index=2,
+            asked_record=asked2,
+            candidate_answer="Used sqlite3 in app.py with parameterized queries.",
+            answer_status="answered",
+            evaluation=Evaluation(
+                fact_results=[FactResult(fact_id="f_jf_2", status="covered")],
+                specificity="specific_correct",
+                demonstrated=["f_jf_2"],
+                feedback=FeedbackContent(assessment="Covered", follow_up=None),
+            ),
+            evaluation_provenance="runtime_declared",
+            evidence_ids=[ev2],
+            matched_template_id="QT-8",
+            matched_targets=["req_sql"],
+        ),
+        ledger=ledger,
+        validation_context=val_ctx,
+    )
+    assert st2.job_fit_assessments["req_sql"].assessment_status == "evidenced"
+    assert all(lk.dimension == "job_fit" for lk in links2)
+
+    # 3. Non-QT-8 turn (QT-1) incorrectly classified by MT-06 as job_fit -> must NOT update job_fit
+    st3, ev3 = _make_state_and_ev(3, "f_u_3", "run connects to an in-memory sqlite database.")
+    st3.fact_roles_by_id["f_u_3"] = "QT-1:understanding"
+    asked3 = _make_asked_record(
+        turn_index=3,
+        asked_text="What does run do in App?",
+        project_id="p_jf",
+        mapped_area="job_fit",
+        mapped_level=1,
+        facts=[ExpectedFact(fact_id="f_u_3", text="Explains run function", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+    ).model_copy(
+        update={
+            "source": "suggested_modified",
+            "matched_pq_id": "pq_qt1",
+            "topic_changed": False,
+        }
+    )
+    engine.record_turn_evaluation(
+        st3,
+        TurnEvaluationRecord(
+            turn_index=3,
+            asked_record=asked3,
+            candidate_answer="run connects to an in-memory sqlite database.",
+            answer_status="answered",
+            evaluation=Evaluation(
+                fact_results=[FactResult(fact_id="f_u_3", status="covered")],
+                specificity="specific_correct",
+                demonstrated=["f_u_3"],
+                feedback=FeedbackContent(assessment="Covered", follow_up=None),
+            ),
+            evaluation_provenance="runtime_declared",
+            evidence_ids=[ev3],
+            matched_template_id="QT-1",
+        ),
+        ledger=ledger,
+        validation_context=val_ctx,
+    )
+    assert st3.job_fit_assessments["req_sql"].assessment_status == "not_assessed"
+
+    # 4. QT-8 turn with invalid/missing requirement ID and no token match -> unassigned cleanly
+    st4, ev4 = _make_state_and_ev(4, "f_jf_4", "We used custom binary storage.")
+    asked4 = _make_asked_record(
+        turn_index=4,
+        asked_text="Where did you apply distributed consensus?",
+        project_id="p_jf",
+        mapped_area="job_fit",
+        mapped_level=2,
+        facts=[ExpectedFact(fact_id="f_jf_4", text="Explains storage choice", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+    ).model_copy(update={"matched_pq_id": "pq_qt8", "matched_targets": ["req_nonexistent"]})
+    engine.record_turn_evaluation(
+        st4,
+        TurnEvaluationRecord(
+            turn_index=4,
+            asked_record=asked4,
+            candidate_answer="We used custom binary storage.",
+            answer_status="answered",
+            evaluation=Evaluation(
+                fact_results=[FactResult(fact_id="f_jf_4", status="covered")],
+                specificity="specific_correct",
+                demonstrated=["f_jf_4"],
+                feedback=FeedbackContent(assessment="Covered", follow_up=None),
+            ),
+            evaluation_provenance="runtime_declared",
+            evidence_ids=[ev4],
+            matched_template_id="QT-8",
+            matched_targets=["req_nonexistent"],
+        ),
+        ledger=ledger,
+        validation_context=val_ctx,
+    )
+    assert st4.job_fit_assessments["req_sql"].assessment_status == "not_assessed"
+    assert 4 in st4.unassigned_turn_evaluations
+
 
 

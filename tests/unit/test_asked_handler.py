@@ -26,13 +26,16 @@ from ai_interviewer.llm_gateway import (
     MockLLMRuntime,
     RawGeneration,
     RuntimeCrashError,
+    RuntimeConfig,
+    RuntimeUnavailableError,
 )
-from ai_interviewer.models import ExpectedFact, RepoInput
+from ai_interviewer.models import CodeAnchor, CommitAnchor, ExpectedFact, RepoInput
 from ai_interviewer.planner import SelectedSuggestion, build_question_pool
 from ai_interviewer.planner.selector import AdaptiveSelectorState
 from ai_interviewer.registry import REGISTRY, HeuristicDefinition, HeuristicRegistry
 from ai_interviewer.repo_intel.profiler import profile_repository
 from ai_interviewer.state_evidence import ValidationContext, validate_anchor
+from ai_interviewer.utils.wire_contracts import validate_report_payload
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STARTER_KIT_DIR = REPO_ROOT / "starter-kit"
@@ -657,6 +660,7 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
     params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
     copilot = AuthentIQCopilot()
     copilot.start(**params)
+    assert copilot.runtime_identity == "mock"
 
     # Turn 1: verbatim asked()
     s1 = copilot.suggest()
@@ -707,11 +711,11 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
         hist2.mapped_area,
         hist2.mapped_level,
     )
-    assert covered_cell is not None and covered_cell.status == "covered"
+    assert covered_cell is not None and covered_cell.status != "covered"
 
-    # Next suggest(): advances past the newly covered cell instead of redundantly repeating s2
+    # Mock answers never mark coverage; the same unresolved question may be suggested again.
     s3 = copilot.suggest()
-    assert s3["question"] != s2["question"]
+    assert s3["question"] == s2["question"]
 
     # Turn 3: P21 personal question -> neutral, no coverage mutation
     ack3 = copilot.asked("Are you married and where is your hometown?")
@@ -728,6 +732,336 @@ def test_copilot_asked_and_record_lifecycle_and_latencies(tmp_path: Path, capsys
     assert rep["verdict"] == "Inconclusive"
     captured = capsys.readouterr()
     assert captured.out == ""
+
+
+def test_copilot_configured_runtime_is_visible_reused_and_closed(tmp_path: Path, monkeypatch, capsys) -> None:
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    runtimes = []
+    factory_calls = []
+
+    def fake_create_runtime(config):
+        factory_calls.append(config.backend)
+        runtime = MockLLMRuntime()
+        runtimes.append(runtime)
+        return runtime
+
+    monkeypatch.setattr("ai_interviewer.copilot.create_runtime", fake_create_runtime)
+    copilot = AuthentIQCopilot(runtime_config=RuntimeConfig(backend="mock"))
+    copilot.start(**params)
+    assert factory_calls == ["mock"]
+    assert copilot.runtime_identity == "mock"
+    assert runtimes[0].init_count == 1
+
+    # Starting a new interview closes its owned session runtime and creates one
+    # new instance for that session, rather than one instance per method.
+    copilot.start(**params)
+    assert factory_calls == ["mock", "mock"]
+    assert runtimes[0].close_count == 1
+    runtime = runtimes[1]
+    assert runtime.init_count == 1
+
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    copilot.record("The implementation validates the request before writing the result.")
+    assert runtime.init_count == 1
+    assert runtime.generate_count > 0
+    report = copilot.report()
+    assert runtime.close_count == 1
+    assert copilot.runtime_identity == "mock"
+    assert report["summary"].startswith("SIMULATION ONLY — mock runtime")
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.count("Interview runtime selected: mock") == 2
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The request handler checks the input and then stores the result.",
+        "The database writes happen directly in the browser with no server involved.",
+    ],
+)
+def test_mock_runtime_cannot_create_candidate_assessment_evidence(
+    tmp_path: Path, answer: str,
+) -> None:
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=MockLLMRuntime())
+    copilot.start(**params)
+    assert copilot.runtime_identity == "mock"
+
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    asked_record = copilot.current_asked_record
+    assert asked_record is not None and asked_record.expected_facts
+    repo_anchors = [
+        anchor
+        for fact in asked_record.expected_facts
+        for anchor in fact.anchors
+        if isinstance(anchor, (CodeAnchor, CommitAnchor))
+    ]
+    assert repo_anchors  # the mock answer is tested against apparently valid repository anchors
+    assert copilot._adapter._validation_context is not None  # noqa: SLF001
+    assert all(
+        validate_anchor(anchor, copilot._adapter._validation_context).valid  # noqa: SLF001
+        for anchor in repo_anchors
+    )
+
+    feedback = copilot.record(answer)
+    assert "Simulation only" in feedback["assessment"]
+    turn = copilot.turn_evaluation_history[-1]
+    assert turn.evaluation is None
+    assert turn.fallback_used is True
+    assert turn.evidence_ids == []
+    assert not {diag.task_id for diag in copilot.task_diagnostics} & {"MT-08", "MT-09"}
+
+    report = copilot.report()
+    assert copilot.runtime_identity == "mock"  # identity remains available after report closes runtime
+    assert report["summary"].startswith("SIMULATION ONLY — mock runtime")
+    assert report["skills"]["understanding"]["level"] is None
+    assert report["skills"]["understanding"]["evidence"] == []
+    assert report["skills"]["design_reasoning"]["level"] is None
+    assert report["skills"]["design_reasoning"]["evidence"] == []
+    assert all(item["level"] is None for item in report["job_fit"])
+    assert validate_report_payload(report) == report
+
+
+def test_super_delegating_custom_runtime_is_blocked_by_mock_provenance(tmp_path: Path) -> None:
+    class CustomRuntime(MockLLMRuntime):
+        @property
+        def runtime_id(self) -> str:
+            return "explicit-custom-test-runtime"
+
+        def generate(self, prompt, config):
+            return super().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=CustomRuntime())
+    copilot.start(**params)
+    assert copilot.runtime_identity == "custom"
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    feedback = copilot.record(
+        "The request handler validates the input before storing the result."
+    )
+    assert "Simulation only" in feedback["assessment"]
+    turn = copilot.turn_evaluation_history[-1]
+    assert turn.evaluation is None
+    assert turn.evaluation_provenance == "mock_derived"
+    assert turn.fallback_used is True
+    assert turn.evidence_ids == []
+    report = copilot.report()
+    assert report["summary"].startswith("SIMULATION ONLY")
+    assert copilot.runtime_identity == "custom"
+
+    # A new session resets the prior taint, then re-detects delegated mock output.
+    copilot.start(**params)
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    copilot.record("The request handler validates the input before storing the result.")
+    repeated_turn = copilot.turn_evaluation_history[-1]
+    assert repeated_turn.evaluation is None
+    assert repeated_turn.fallback_used is True
+    assert repeated_turn.evidence_ids == []
+    assert copilot.report()["summary"].startswith("SIMULATION ONLY")
+
+
+def test_independent_runtime_with_declared_mt08_provenance_is_usable(tmp_path: Path) -> None:
+    class IndependentRuntime(MockLLMRuntime):
+        fact_id: str | None = None
+
+        def generate(self, prompt, config):
+            if prompt.task_id == "MT-08" and self.fact_id is not None:
+                from ai_interviewer.llm_gateway import RawGeneration
+
+                return RawGeneration(
+                    text=json.dumps(
+                        {
+                            "fact_results": [{"fact_id": self.fact_id, "status": "covered"}],
+                            "specificity": "specific_correct",
+                            "manipulation_flags": [],
+                        }
+                    ),
+                    finish_reason="stop",
+                    evaluation_provenance="runtime_declared",
+                )
+            return super().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    runtime = IndependentRuntime()
+    copilot = AuthentIQCopilot(runtime=runtime)
+    copilot.start(**params)
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    asked = copilot.current_asked_record
+    assert asked is not None and asked.expected_facts
+    runtime.fact_id = asked.expected_facts[0].fact_id
+    copilot.record("The request handler validates the input before storing the result.")
+    turn = copilot.turn_evaluation_history[-1]
+    assert turn.evaluation is not None
+    assert turn.evaluation_provenance == "runtime_declared"
+    assert turn.fallback_used is False
+    assert copilot.runtime_identity == "custom"
+    report = copilot.report()
+    assert "SIMULATION ONLY" not in report["summary"]
+
+
+def test_real_mode_mt08_gateway_fallback_is_withheld_from_candidate_judgment(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A real-configured session's MT-08 gateway fallback cannot support judgment."""
+    from ai_interviewer.llm_gateway.runtime import LLMRuntime, _parse_prompt_blocks
+
+    class FailingMt08Runtime(LLMRuntime):
+        def __init__(self) -> None:
+            self.initialize_count = 0
+            self.restart_count = 0
+            self.close_count = 0
+            self.generated_tasks: list[str] = []
+
+        @property
+        def runtime_id(self) -> str:
+            return "fake-real-configured-runtime"
+
+        def initialize(self) -> None:
+            self.initialize_count += 1
+
+        def restart(self) -> None:
+            self.restart_count += 1
+
+        def close(self) -> None:
+            self.close_count += 1
+
+        def generate(self, prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+            _ = config
+            self.generated_tasks.append(prompt.task_id)
+            if prompt.task_id == "MT-08":
+                return RawGeneration(
+                    text="",
+                    finish_reason="error",
+                    evaluation_provenance="runtime_declared",
+                )
+            # Reuse deterministic task-shaped fake responses for setup tasks only.
+            payload = MockLLMRuntime._build_deterministic_payload(
+                prompt.task_id, _parse_prompt_blocks(prompt.user_content)
+            )
+            return RawGeneration(
+                text=json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    runtime = FailingMt08Runtime()
+    factory_configs: list[RuntimeConfig] = []
+
+    def fake_create_runtime(config: RuntimeConfig) -> LLMRuntime:
+        factory_configs.append(config)
+        return runtime
+
+    monkeypatch.setattr("ai_interviewer.copilot.create_runtime", fake_create_runtime)
+    copilot = AuthentIQCopilot(
+        runtime_config=RuntimeConfig(
+            backend="llama_cpp", model_path=str(tmp_path / "fake-local.gguf")
+        )
+    )
+    copilot.start(**params)
+
+    assert copilot.runtime_identity == "custom"
+    assert not isinstance(runtime, MockLLMRuntime)
+    assert runtime.initialize_count == 1
+    assert factory_configs[0].backend == "llama_cpp"
+
+    suggestion = copilot.suggest()
+    assert suggestion["question"] is not None
+    copilot.asked(suggestion["question"])
+    asked = copilot.current_asked_record
+    assert asked is not None and asked.expected_facts
+
+    coverage_before = {
+        (cell.project_id, cell.area, cell.level): (
+            cell.status,
+            cell.attempt_count,
+            cell.failure_count,
+        )
+        for cell in copilot.selector_state.coverage_matrix.cells  # type: ignore[union-attr]
+    }
+    project_id = asked.mapped_project_id
+    assert project_id is not None
+    assert copilot.judgment_state is not None
+    level_before = copilot.judgment_state.understanding_assessments[
+        project_id
+    ].demonstrated_level
+
+    feedback = copilot.record(
+        "The request handler validates input before storing the result."
+    )
+    turn = copilot.turn_evaluation_history[-1]
+    mt08_diagnostics = [
+        diagnostic
+        for diagnostic in copilot.task_diagnostics
+        if diagnostic.task_id == "MT-08"
+    ]
+    assert runtime.generated_tasks.count("MT-08") == 2  # crash retry, then gateway fallback
+    assert len(mt08_diagnostics) == 1
+    assert mt08_diagnostics[0].runtime_selected == "custom"
+    assert mt08_diagnostics[0].fallback_used is True
+    assert turn.evaluation_provenance == "unverified"
+    assert turn.fallback_used is True
+    assert turn.evaluation is None
+    assert turn.evidence_ids == []
+    assert feedback["assessment"].startswith("Assessment withheld:")
+
+    coverage_after = {
+        (cell.project_id, cell.area, cell.level): (
+            cell.status,
+            cell.attempt_count,
+            cell.failure_count,
+        )
+        for cell in copilot.selector_state.coverage_matrix.cells  # type: ignore[union-attr]
+    }
+    assert coverage_after == coverage_before
+    assert copilot.judgment_state.understanding_assessments[
+        project_id
+    ].demonstrated_level == level_before == 0
+
+    report = copilot.report()
+    assert report["summary"].startswith("EVALUATION WITHHELD")
+    assert report["skills"]["understanding"]["level"] is None
+    assert report["skills"]["understanding"]["evidence"] == []
+    assert all(item["level"] is None for item in report["job_fit"])
+    assert runtime.close_count == 1
+
+
+def test_mock_subclass_inheriting_evaluator_keeps_simulation_safeguard(tmp_path: Path) -> None:
+    class InheritedMockRuntime(MockLLMRuntime):
+        pass
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=InheritedMockRuntime())
+    copilot.start(**params)
+    assert copilot.runtime_identity == "mock"
+    report = copilot.report()
+    assert "SIMULATION ONLY" in report["summary"]
+    assert copilot.runtime_identity == "mock"
+
+
+def test_copilot_explicit_llama_cpp_failure_does_not_fall_back(tmp_path: Path) -> None:
+    params = _stage_candidate("candidate_01", tmp_path, mode="ai_only")
+    copilot = AuthentIQCopilot(
+        runtime_config=RuntimeConfig(
+            backend="llama_cpp",
+            model_path=str(tmp_path / "missing-model.gguf"),
+        )
+    )
+    with pytest.raises(RuntimeUnavailableError, match="not found"):
+        copilot.start(**params)
+    assert copilot.runtime_identity is None
 
 
 def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> None:

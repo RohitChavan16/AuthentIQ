@@ -13,6 +13,7 @@ judgment logic, validates every cited anchor against ``ValidationContext``, and 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,7 +21,11 @@ from ai_interviewer.utils.wire_contracts import (
     map_anchor_to_external,
     validate_notes_payload,
 )
-from ai_interviewer.judgment.models import JudgmentSnapshot, SnapshotNoteEntry
+from ai_interviewer.judgment.models import (
+    EvidenceClaimLink,
+    JudgmentSnapshot,
+    SnapshotNoteEntry,
+)
 from ai_interviewer.state_evidence.ledger import EvidenceLedger
 from ai_interviewer.state_evidence.validators import ValidationContext, validate_anchor
 
@@ -39,6 +44,36 @@ class NotesRenderResult:
     demoted_unpaired_count: int
 
 
+def _link_compatible_with_note_entry(
+    link: EvidenceClaimLink,
+    entry: SnapshotNoteEntry,
+    *,
+    allowed_evidence_ids: set[str],
+) -> bool:
+    if not link.structural_valid or link.evidence_id is None:
+        return False
+    if link.evidence_id not in allowed_evidence_ids:
+        return False
+    if link.semantic_relevance == "unrelated" or link.semantic_relation == "unrelated":
+        return False
+    if link.contradiction_status == "unresolved_conflict":
+        return False
+    if entry.project_id is not None and link.project_id != entry.project_id:
+        return False
+    if entry.contribution_scope is not None and link.contribution_scope != entry.contribution_scope:
+        return False
+    if entry.dimension in (
+        "contribution_process",
+        "attribution_confidence",
+        "project_understanding",
+        "design_reasoning",
+        "job_fit",
+    ):
+        if link.dimension != entry.dimension:
+            return False
+    return True
+
+
 def _resolve_and_check_scoped_evidence(
     entry: SnapshotNoteEntry,
     *,
@@ -46,6 +81,7 @@ def _resolve_and_check_scoped_evidence(
     validation_context: ValidationContext | None,
     repo_by_project: dict[str, str | None],
     has_answered_turn: bool,
+    links_by_id: dict[str, EvidenceClaimLink] | None = None,
 ) -> tuple[list[dict[str, Any]], bool, bool]:
     """Resolve evidence enforcing same-project repo match & co-bound repo+answer pairing."""
     constrain_repo = entry.project_id is not None and entry.project_id in repo_by_project
@@ -55,8 +91,12 @@ def _resolve_and_check_scoped_evidence(
     seen: set[str] = set()
     has_scoped_pair = False
     has_matching_repo = False
+    item_flags: dict[str, tuple[bool, bool]] = {}
 
-    for ev_id in sorted(set(entry.evidence_ids)):
+    entry_ev_ids = sorted(set(entry.evidence_ids))
+    entry_ev_set = set(entry_ev_ids)
+
+    for ev_id in entry_ev_ids:
         item = ledger.get(ev_id)
         if item is None:
             continue
@@ -83,8 +123,38 @@ def _resolve_and_check_scoped_evidence(
                 seen.add(key)
                 out.append(ext)
 
+        item_flags[ev_id] = (item_repo_matched, item_answer_matched)
         if item_repo_matched and (not has_answered_turn or item_answer_matched):
             has_scoped_pair = True
+
+    # Cross-item pairing: allowed ONLY via explicit EvidenceClaimLinks on entry.link_ids
+    # sharing compatible project identity and contribution/claim scope.
+    if not has_scoped_pair and has_answered_turn and entry.link_ids and links_by_id:
+        scope_flags: dict[tuple[str, str, str, str, str], tuple[bool, bool]] = {}
+        for lid in sorted(set(entry.link_ids)):
+            link = links_by_id.get(lid)
+            if link is None or not _link_compatible_with_note_entry(
+                link, entry, allowed_evidence_ids=entry_ev_set
+            ):
+                continue
+            assert link.evidence_id is not None
+            ev_repo, ev_ans = item_flags.get(link.evidence_id, (False, False))
+            if not ev_repo and not ev_ans:
+                continue
+            s_key = (
+                link.project_id or "",
+                link.contribution_scope or "",
+                link.claim_id or "",
+                link.proposition_id or "",
+                link.req_id or "",
+            )
+            prev_repo, prev_ans = scope_flags.get(s_key, (False, False))
+            new_repo = prev_repo or ev_repo
+            new_ans = prev_ans or ev_ans
+            scope_flags[s_key] = (new_repo, new_ans)
+            if new_repo and new_ans:
+                has_scoped_pair = True
+                break
 
     return out, has_scoped_pair, has_matching_repo
 
@@ -109,6 +179,9 @@ def render_notes(
     demoted_unpaired = 0
     repo_by_project: dict[str, str | None] = {
         ctx.project_id: ctx.repo_name for ctx in snapshot.project_contexts
+    }
+    links_by_id: dict[str, EvidenceClaimLink] = {
+        link.link_id: link for link in snapshot.evidence_links
     }
 
     def _append_unique(
@@ -154,6 +227,7 @@ def render_notes(
             validation_context=validation_context,
             repo_by_project=repo_by_project,
             has_answered_turn=has_answered_turn,
+            links_by_id=links_by_id,
         )
         if entry.bucket == "contradicted":
             # D6 gate stays inactive in Stage 1–2; even if ever supplied, pair-check first.
