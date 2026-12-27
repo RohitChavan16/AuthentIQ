@@ -309,11 +309,29 @@ class JudgmentEngine:
         }
         if not covered_facts:
             return False
+        if ev_item.source_type == "answer" and ev_item.grounding is None:
+            return False
+        if ev_item.grounding is not None and (
+            not ev_item.grounding.structural_valid
+            or not ev_item.grounding.assessable
+            or not ev_item.grounding.full_coverage_allowed
+        ):
+            return False
+        facts_by_id = {f.fact_id: f for f in turn_record.asked_record.expected_facts}
         kind, target_val = ev_item.target
         if kind == "turn":
             prefix = f"t{turn_record.turn_index}:"
             if target_val.startswith(prefix):
                 fact_id = target_val[len(prefix) :]
+                fact_obj = facts_by_id.get(fact_id)
+                if (
+                    fact_obj is None
+                    or fact_obj.grounding is None
+                    or not fact_obj.grounding.structural_valid
+                    or not fact_obj.grounding.assessable
+                    or not fact_obj.grounding.full_coverage_allowed
+                ):
+                    return False
                 return fact_id in covered_facts
         return False
 
@@ -393,6 +411,10 @@ class JudgmentEngine:
                     # Project-level scope (e.g. QT-6 or 0-claim project): match scope without inventing claim IDs.
                     link_scope = res_scope
 
+        has_assessable_facts = any(
+            f.grounding is not None and f.grounding.structural_valid and f.grounding.assessable
+            for f in asked.expected_facts
+        )
         for ev_id in stored_turn.evidence_ids:
             ev_item = ledger.get(ev_id)
             if ev_item is None:
@@ -433,7 +455,7 @@ class JudgmentEngine:
                             req_id=req_id,
                             dimension=dim,
                             epistemic_capability=cap,
-                            semantic_relevance="topically_bound" if asked.expected_facts else "unverified",
+                            semantic_relevance="topically_bound" if has_assessable_facts else "unverified",
                             semantic_relation=sem_rel,
                             contradiction_status="none",
                             validation_method="t4_4_turn_evidence_structural",
@@ -483,7 +505,7 @@ class JudgmentEngine:
                             req_id=req_id,
                             dimension=dim,
                             epistemic_capability="candidate_understanding",
-                            semantic_relevance="topically_bound" if asked.expected_facts else "unverified",
+                            semantic_relevance="topically_bound" if has_assessable_facts else "unverified",
                             semantic_relation="relevant_neutral" if prov.structural_valid else "unverified",
                             contradiction_status="none",
                             validation_method="answer_only_self_report",

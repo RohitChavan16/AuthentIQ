@@ -33,6 +33,7 @@ from ai_interviewer.models import (
     CommitAnchor,
     EvidenceAnchor,
     ExpectedFact,
+    FactCategory,
     JobDescriptionAnchor,
     PlannedQuestion,
     ResumeAnchor,
@@ -475,6 +476,8 @@ def make_expected_fact(
     text: str,
     anchors: Sequence[EvidenceAnchor],
     required: bool = True,
+    category: FactCategory | None = None,
+    parent_pq_id: str | None = None,
 ) -> ExpectedFact:
     """Build a deterministic single-line ``ExpectedFact`` with validated non-empty anchors."""
     clean_text = ensure_single_line(text, field_name="expected_fact.text")
@@ -491,6 +494,8 @@ def make_expected_fact(
         text=clean_text,
         anchors=anchor_list,
         required=required,
+        category=category,
+        parent_pq_id=parent_pq_id,
     )
 
 
@@ -520,6 +525,10 @@ def _build_planned_question(
     pq_id = (
         f"pq_{content_hash_id({'template': template_id, 'project_id': project_id, 'area': area, 'level': level, 'text': clean_question, 'followup_of': followup_of})}"
     )
+    fact_list = [
+        f.model_copy(update={"parent_pq_id": pq_id}) if f.parent_pq_id is None else f
+        for f in fact_list
+    ]
     pq = PlannedQuestion(
         pq_id=pq_id,
         project_id=project_id,
@@ -582,8 +591,9 @@ def render_qt2(
     anchors: Sequence[CodeAnchor],
     expected_facts: Sequence[ExpectedFact],
     targets: Sequence[str] = (),
+    relationship_type: str | None = None,
 ) -> RenderedTemplateQuestion:
-    """Render ``QT-2`` (``how``, level 2, ``understanding``)."""
+    """Render ``QT-2`` (``how``, level 2, ``understanding``) with relationship-aware wording."""
     proj = sanitize_project_slot(project_label, fallback_label=project_id)
     s_id = validate_symbol_slot(start_id)
     e_id = validate_symbol_slot(end_id)
@@ -593,12 +603,22 @@ def render_qt2(
     if not anchors or not all(isinstance(a, CodeAnchor) for a in anchors):
         raise ValueError("QT-2 requires at least one CodeAnchor")
     spec = TEMPLATE_SPECS["QT-2"]
+    patterns = {
+        "direct_function_call": f"In {proj}, how does {s_id} use {e_id}?",
+        "method_call": f"In {proj}, how does {s_id} invoke {e_id}?",
+        "constructor_instantiation": f"In {proj}, how does {s_id} instantiate and use {e_id}?",
+        "inheritance": f"In {proj}, what behavior does {s_id} inherit from {e_id}?",
+    }
+    question_text = patterns.get(
+        relationship_type or "",
+        spec.pattern.format(project=proj, start_id=s_id, end_id=e_id),
+    )
     return _build_planned_question(
         template_id="QT-2",
         project_id=project_id,
         area="understanding",
         level=2,
-        question_text=spec.pattern.format(project=proj, start_id=s_id, end_id=e_id),
+        question_text=question_text,
         reason_text=spec.reason_pattern.format(path=rel_path),
         anchors=anchors,
         expected_facts=expected_facts,

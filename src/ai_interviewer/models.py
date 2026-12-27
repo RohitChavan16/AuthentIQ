@@ -68,6 +68,31 @@ InterviewMode = Literal["copilot", "ai_only"]
 BuildStatus = Literal["success", "failure", "unknown"]
 ClaimState = Literal["verified", "contradicted", "unclear"]
 VerdictLabel = Literal["Author", "Not Author", "Inconclusive"]
+StructuralValidationStatus = Literal[
+    "valid",
+    "missing_excerpt",
+    "invalid_anchor",
+    "scope_mismatch",
+    "empty_evidence",
+]
+SemanticSupportStatus = Literal[
+    "supported",
+    "partially_supported",
+    "unsupported",
+    "insufficient_evidence",
+    "contradicted",
+    "unvalidated",
+]
+FactCategory = Literal[
+    "implementation",
+    "control_flow",
+    "data_flow",
+    "error_handling",
+    "security",
+    "performance",
+    "design_reasoning",
+    "integration",
+]
 
 
 class _StrictModel(BaseModel):
@@ -321,6 +346,45 @@ EvidenceAnchor = Annotated[
 ]
 
 
+class FactGroundingResult(_StrictModel):
+    """Distinguishes structural anchor validity from semantic evidence support."""
+
+    fact_id: NonEmptyText
+    structural_valid: bool
+    structural_status: StructuralValidationStatus
+    semantic_status: SemanticSupportStatus
+    assessable: bool
+    full_coverage_allowed: bool
+    verified_excerpt_ids: list[NonEmptyText] = Field(default_factory=list)
+    supporting_span: str | None = None
+    explanation: str | None = None
+    contradiction_detected: bool = False
+    project_id: NonEmptyText | None = None
+    repo_name: NonEmptyText | None = None
+    validation_method: Literal[
+        "deterministic_template", "llm_semantic", "lexical_fallback", "none"
+    ] = "none"
+    failure_reason: str | None = None
+
+    @model_validator(mode="after")
+    def _enforce_grounding_invariants(self) -> FactGroundingResult:
+        if not self.structural_valid:
+            if self.assessable or self.full_coverage_allowed:
+                raise ValueError(
+                    "Structurally invalid facts cannot be assessable or allow full coverage"
+                )
+        if self.semantic_status not in ("supported", "partially_supported"):
+            if self.assessable or self.full_coverage_allowed:
+                raise ValueError(
+                    f"semantic_status={self.semantic_status!r} cannot be assessable or allow full coverage"
+                )
+        if self.semantic_status == "partially_supported" and self.full_coverage_allowed:
+            raise ValueError("Partially supported facts cannot allow full coverage")
+        if self.semantic_status == "contradicted" and not self.contradiction_detected:
+            raise ValueError("semantic_status='contradicted' requires contradiction_detected=True")
+        return self
+
+
 class EvidenceItem(_StrictModel):
     """Validated evidence ledger item."""
 
@@ -335,6 +399,7 @@ class EvidenceItem(_StrictModel):
     anchors: list[EvidenceAnchor] = Field(default_factory=list)
     produced_by: NonEmptyText
     turn_index: int | None = Field(default=None, ge=1, le=10)
+    grounding: FactGroundingResult | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -349,6 +414,9 @@ class ExpectedFact(_StrictModel):
     text: NonEmptyText
     anchors: list[EvidenceAnchor] = Field(default_factory=list)
     required: bool
+    grounding: FactGroundingResult | None = None
+    category: FactCategory | None = None
+    parent_pq_id: NonEmptyText | None = None
 
 
 class PlannedQuestion(_StrictModel):
@@ -531,6 +599,8 @@ __all__ = [
     "EvidenceAnchor",
     "EvidenceItem",
     "ExpectedFact",
+    "FactCategory",
+    "FactGroundingResult",
     "FactResult",
     "FeedbackContent",
     "GitFacts",
@@ -548,7 +618,9 @@ __all__ = [
     "Repository",
     "ResumeAnchor",
     "ResumeClaim",
+    "SemanticSupportStatus",
     "SkillLevel",
+    "StructuralValidationStatus",
     "TierKeys",
     "Turn",
     "Verdict",

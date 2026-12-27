@@ -202,6 +202,13 @@ def _build_turn_evidence(
         fact = facts_by_id.get(result.fact_id)
         if fact is None:
             continue
+        if (
+            fact.grounding is None
+            or not fact.grounding.structural_valid
+            or not fact.grounding.assessable
+            or not fact.grounding.full_coverage_allowed
+        ):
+            continue
         repo_anchors = [
             anchor
             for anchor in fact.anchors
@@ -234,6 +241,7 @@ def _build_turn_evidence(
                 anchors=anchors,
                 produced_by="T-4.4/evaluator.grader",
                 turn_index=record.turn_index,
+                grounding=fact.grounding,
             )
         )
     return built
@@ -983,7 +991,14 @@ class AuthentIQCopilot:
             # diagnostics without promoting them into evidence or wire feedback.
             self._last_assertion_verifications = verification_results
 
-            checklist_available = bool(rec.expected_facts) and not rec.insufficient_evidence
+            assessable_facts = [
+                fact
+                for fact in rec.expected_facts
+                if fact.grounding is not None
+                and fact.grounding.structural_valid
+                and fact.grounding.assessable
+            ]
+            checklist_available = bool(assessable_facts) and not rec.insufficient_evidence
             fact_results = list(grading.output.fact_results)
             fact_results = [
                 FactResult(
@@ -1102,7 +1117,7 @@ class AuthentIQCopilot:
             eligible_interviewer_own = (
                 rec.source == "interviewer_own"
                 and rec.grounding_mode == "repo_grounded"
-                and rec.checklist_mode in ("adhoc_mt07", "adhoc_lexical_fallback")
+                and rec.checklist_mode == "adhoc_mt07"
                 and not rec.disagreement_detected
                 and rec.mapped_area != "ownership"
             )

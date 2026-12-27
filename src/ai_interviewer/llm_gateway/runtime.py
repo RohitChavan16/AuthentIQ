@@ -996,6 +996,8 @@ class MockLLMRuntime(LLMRuntime):
                         {
                             "text": "Explains core execution path shown in excerpt.",
                             "excerpt_ids": [excerpt_ids[0]],
+                            "required": True,
+                            "category": "control_flow",
                         }
                     ]
                 }
@@ -1025,6 +1027,27 @@ class MockLLMRuntime(LLMRuntime):
             if classify_non_substantive_answer(answer) in ("empty", "placeholder"):
                 return {"assertions": []}
             return {"assertions": [{"text": answer[:120], "kind": "behavior"}]}
+        if task_id == "EV-01":
+            excerpt_ids = [
+                lbl.split(":", 1)[1]
+                for lbl, _ in blocks
+                if lbl.startswith("excerpt[") and ":" in lbl
+            ]
+            if not excerpt_ids:
+                return {
+                    "status": "insufficient_evidence",
+                    "supporting_excerpt_ids": [],
+                    "contradicting_excerpt_ids": [],
+                    "supporting_span": None,
+                    "explanation": "No repository excerpts supplied.",
+                }
+            return {
+                "status": "supported",
+                "supporting_excerpt_ids": [excerpt_ids[0]],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "excerpt[0]",
+                "explanation": "Mock runtime grounded fact against supplied excerpt.",
+            }
         raise KeyError(f"Unsupported mock task ID: {task_id!r}")
 
 

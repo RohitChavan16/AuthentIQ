@@ -69,6 +69,7 @@ from ai_interviewer.planner.templates import (
     validate_symbol_slot,
 )
 from ai_interviewer.repo_intel.profiler import DecisionCandidate, ProjectProfile
+from ai_interviewer.state_evidence.grounding import validate_planned_fact_grounding
 from ai_interviewer.state_evidence.state import MAX_INTERVIEW_TURNS
 from ai_interviewer.state_evidence.validators import ValidationContext, validate_anchor
 
@@ -814,6 +815,7 @@ def _generate_project_candidates(
                         text=f"Explain where and how {tech_tok} was used in {project_label} as stated on the resume.",
                         anchors=[r_anchor],
                         required=True,
+                        category="integration",
                     )
                     qt7_fb_targets = [project_id, "grounding:resume_only_fallback"]
                     fb_claim_id = _unambiguous_qt7_claim_id(tech_tok, r_anchor, proj_verif)
@@ -881,6 +883,7 @@ def _generate_project_candidates(
             text=f"Explain the role and problem solved by {sym1.name} in {sym1.path} (lines {sym1.start_line}-{sym1.end_line}).",
             anchors=[anchor1],
             required=True,
+            category="implementation",
         )
         facts_qt1 = [fact1]
         if len(files) >= 1 and files[0][0] != sym1.path:
@@ -892,6 +895,7 @@ def _generate_project_candidates(
                     text=f"Connect {sym1.name} to core execution in {f_path} (lines {f_anchor.start_line}-{f_anchor.end_line}).",
                     anchors=[f_anchor],
                     required=False,
+                    category="integration",
                 )
             )
         rendered_qt1 = render_qt1(
@@ -950,51 +954,67 @@ def _generate_project_candidates(
             )
         )
 
-    # 2. QT-2: understanding level 2 (how execution flows from start_id to end_id)
-    qt2_pair: tuple[tuple[str, CodeAnchor], tuple[str, CodeAnchor]] | None = None
-    if len(symbols) >= 2:
-        first_sym, first_anc = symbols[0]
-        second_choice = next(
-            ((s, a) for s, a in symbols[1:] if s.name != first_sym.name and s.path != first_sym.path),
-            None,
-        )
-        if second_choice is None:
-            second_choice = next(((s, a) for s, a in symbols[1:] if s.name != first_sym.name), None)
-        if second_choice is not None:
-            qt2_pair = ((first_sym.name, first_anc), (second_choice[0].name, second_choice[1]))
-    elif len(files) >= 2:
-        f1, a1 = files[0]
-        f2, a2 = files[1]
-        c1 = _select_component_name_for_anchor(a1, symbols)
-        c2 = _select_component_name_for_anchor(a2, symbols)
-        if c1 != c2:
-            qt2_pair = ((c1, a1), (c2, a2))
+    # 2. QT-2: understanding level 2 (only when a resolved symbol relationship exists)
+    valid_symbol_by_id = {sym.symbol_id: (sym, anc) for sym, anc in symbols}
+    eligible_interactions = []
+    if profile.relationship_index is not None:
+        for rel in profile.relationship_index.resolved_interactions():
+            if (
+                rel.source_symbol_id is None
+                or rel.target_symbol_id is None
+                or rel.source_symbol_id == rel.target_symbol_id
+            ):
+                continue
+            src_pair = valid_symbol_by_id.get(rel.source_symbol_id)
+            tgt_pair = valid_symbol_by_id.get(rel.target_symbol_id)
+            if src_pair is None or tgt_pair is None:
+                continue
+            if not _validate_anchor_in_pool(rel.anchor, validation_context):
+                continue
+            if src_pair[0].name == tgt_pair[0].name:
+                continue
+            eligible_interactions.append((rel, src_pair[0], src_pair[1], tgt_pair[0], tgt_pair[1]))
 
-    if qt2_pair is not None:
-        (s_name, s_anc), (e_name, e_anc) = qt2_pair
+    if eligible_interactions:
+        eligible_interactions.sort(
+            key=lambda item: (
+                -(item[1].rank_score + item[3].rank_score),
+                0
+                if item[0].relationship_type
+                in ("direct_function_call", "method_call", "constructor_instantiation")
+                else 1,
+                item[0].source_path,
+                item[0].line,
+                item[0].relationship_id,
+            )
+        )
+        best_rel, s_sym, s_anc, e_sym, e_anc = eligible_interactions[0]
         fact_s = make_expected_fact(
-            pq_seed=f"{project_id}:QT-2:{s_name}->{e_name}",
+            pq_seed=f"{project_id}:QT-2:{best_rel.relationship_id}",
             fact_tag="flow_start",
-            text=f"Explain entry/start behavior at {s_name} in {s_anc.path} (lines {s_anc.start_line}-{s_anc.end_line}).",
-            anchors=[s_anc],
+            text=f"Explain how {s_sym.name} in {s_anc.path} (lines {s_anc.start_line}-{s_anc.end_line}) interacts with {e_sym.name} via {best_rel.relationship_type.replace('_', ' ')}.",
+            anchors=[s_anc, best_rel.anchor],
             required=True,
+            category="control_flow",
         )
         fact_e = make_expected_fact(
-            pq_seed=f"{project_id}:QT-2:{s_name}->{e_name}",
+            pq_seed=f"{project_id}:QT-2:{best_rel.relationship_id}",
             fact_tag="flow_end",
-            text=f"Explain downstream handling in {e_name} at {e_anc.path} (lines {e_anc.start_line}-{e_anc.end_line}).",
+            text=f"Explain the role of {e_sym.name} in {e_anc.path} (lines {e_anc.start_line}-{e_anc.end_line}).",
             anchors=[e_anc],
             required=True,
+            category="implementation",
         )
         rendered_qt2 = render_qt2(
             project_id=project_id,
             project_label=project_label,
-            start_id=s_name,
-            end_id=e_name,
+            start_id=s_sym.name,
+            end_id=e_sym.name,
             path=s_anc.path,
-            anchors=_deduplicate_anchors([s_anc, e_anc]),  # type: ignore[arg-type]
+            anchors=_deduplicate_anchors([s_anc, best_rel.anchor, e_anc]),  # type: ignore[arg-type]
             expected_facts=[fact_s, fact_e],
-            targets=[s_anc.path, e_anc.path],
+            targets=[s_sym.symbol_id, e_sym.symbol_id],
+            relationship_type=best_rel.relationship_type,
         )
         candidates.append(
             _CandidateBundle(
@@ -1005,16 +1025,48 @@ def _generate_project_candidates(
             )
         )
     else:
-        cell_skip_reasons[("understanding", 2)] = "insufficient_distinct_components"
+        skip_reason = (
+            "no_resolved_symbol_relationship"
+            if len(symbols) >= 2
+            else "insufficient_distinct_components"
+        )
+        cell_skip_reasons[("understanding", 2)] = skip_reason
         skipped.append(
             SkippedQuestionRecord(
                 project_id=project_id,
                 area="understanding",
                 level=2,
                 template_id="QT-2",
-                reason="insufficient_distinct_components",
+                reason=skip_reason,
             )
         )
+        # Safe single-symbol fallback: emit an additional QT-1 on the second symbol if distinct.
+        if len(symbols) >= 2:
+            sym2, anchor2 = symbols[1]
+            fact2 = make_expected_fact(
+                pq_seed=f"{project_id}:QT-1:fallback:{sym2.symbol_id}",
+                fact_tag="component_responsibility",
+                text=f"Explain the role and problem solved by {sym2.name} in {sym2.path} (lines {sym2.start_line}-{sym2.end_line}).",
+                anchors=[anchor2],
+                required=True,
+            )
+            rendered_qt1_fb = render_qt1(
+                project_id=project_id,
+                project_label=project_label,
+                component_id=sym2.name,
+                path=sym2.path,
+                anchors=[anchor2],
+                expected_facts=[fact2],
+                targets=[sym2.symbol_id],
+            )
+            candidates.append(
+                _CandidateBundle(
+                    rendered=rendered_qt1_fb,
+                    template_id="QT-1",
+                    project_id=project_id,
+                    project_rank_index=project_rank_index,
+                )
+            )
 
     # 3. QT-3: design_reasoning level 3 (why trade-off, strictly from verified DecisionCandidates)
     if decisions:
@@ -1033,6 +1085,7 @@ def _generate_project_candidates(
                 text=f"Explain why {pattern_or_tech} was chosen for {purpose_kind} in {d_anc.path} (lines {d_anc.start_line}-{d_anc.end_line}).",
                 anchors=[d_anc],
                 required=True,
+                category="design_reasoning",
             )
             fact_tradeoff = make_expected_fact(
                 pq_seed=f"{project_id}:QT-3:{dec.decision_id}",
@@ -1040,6 +1093,7 @@ def _generate_project_candidates(
                 text=f"Identify a concrete trade-off or constraint of the design at {d_anc.path} (lines {d_anc.start_line}-{d_anc.end_line}).",
                 anchors=[d_anc],
                 required=True,
+                category="design_reasoning",
             )
             rendered_qt3 = render_qt3(
                 project_id=project_id,
@@ -1106,13 +1160,23 @@ def _generate_project_candidates(
             text=f"Identify what behavior or state in {comp} ({qt4_anchor.path}, lines {qt4_anchor.start_line}-{qt4_anchor.end_line}) is impacted when {constraint_change}.",
             anchors=[qt4_anchor],
             required=True,
+            category="control_flow",
         )
         fact_change = make_expected_fact(
             pq_seed=f"{project_id}:QT-4:{qt4_target}",
             fact_tag="code_adaptation",
-            text=f"Specify a concrete code adaptation in {qt4_anchor.path} and its trade-off.",
+            text=f"Specify a concrete code adaptation in {qt4_anchor.path}.",
             anchors=[qt4_anchor],
             required=True,
+            category="implementation",
+        )
+        fact_adapt_tradeoff = make_expected_fact(
+            pq_seed=f"{project_id}:QT-4:{qt4_target}",
+            fact_tag="adaptation_tradeoff",
+            text=f"Explain the trade-off of adapting {qt4_anchor.path} for {constraint_change}.",
+            anchors=[qt4_anchor],
+            required=False,
+            category="design_reasoning",
         )
         rendered_qt4 = render_qt4(
             project_id=project_id,
@@ -1120,7 +1184,7 @@ def _generate_project_candidates(
             constraint_change=constraint_change,
             component_id=comp,
             anchors=[qt4_anchor],
-            expected_facts=[fact_impact, fact_change],
+            expected_facts=[fact_impact, fact_change, fact_adapt_tradeoff],
             targets=[qt4_target],
         )
         candidates.append(
@@ -1155,6 +1219,7 @@ def _generate_project_candidates(
             text=f"Describe the problem addressed in {qt5_path} at commit {short_hash}.",
             anchors=[qt5_commit_anchor, qt5_code_anchor],
             required=True,
+            category="implementation",
         )
         fact_diff = make_expected_fact(
             pq_seed=f"{project_id}:QT-5:{qt5_path}:{short_hash}",
@@ -1162,6 +1227,7 @@ def _generate_project_candidates(
             text=f"Explain how {qt5_path} differed prior to commit {short_hash}.",
             anchors=[qt5_commit_anchor, qt5_code_anchor],
             required=True,
+            category="implementation",
         )
         rendered_qt5 = render_qt5(
             project_id=project_id,
@@ -1203,6 +1269,7 @@ def _generate_project_candidates(
             text=f"Describe what the initial version of {project_label} around commit {short_init} supported.",
             anchors=qt6_anchors,
             required=True,
+            category="implementation",
         )
         fact_bug = make_expected_fact(
             pq_seed=f"{project_id}:QT-6:{short_init}",
@@ -1210,6 +1277,7 @@ def _generate_project_candidates(
             text=f"Describe an early bug or implementation obstacle encountered while building {project_label}.",
             anchors=[qt6_commit],
             required=True,
+            category="error_handling",
         )
         rendered_qt6 = render_qt6(
             project_id=project_id,
@@ -1255,6 +1323,7 @@ def _generate_project_candidates(
             text=f"Identify where {tech_tok} is implemented in {repo_name} (anchored at {c_anchor.path} lines {c_anchor.start_line}-{c_anchor.end_line}).",
             anchors=[r_anchor, c_anchor],
             required=True,
+            category="integration",
         )
         fact_setup = make_expected_fact(
             pq_seed=f"{project_id}:QT-7:{tech_tok}:{c_anchor.path}",
@@ -1262,6 +1331,7 @@ def _generate_project_candidates(
             text=f"Explain how {tech_tok} was configured or integrated within {repo_name}.",
             anchors=[c_anchor],
             required=True,
+            category="integration",
         )
         qt7_targets = [project_id, tech_tok]
         qt7_claim_id = _unambiguous_qt7_claim_id(tech_tok, r_anchor, proj_verif)
@@ -1347,6 +1417,7 @@ def _generate_project_candidates(
             text=f"Identify where {chosen_skill} is applied in {repo_name} (anchored at {c_anchor.path} lines {c_anchor.start_line}-{c_anchor.end_line}).",
             anchors=[jd_anchor, c_anchor],
             required=True,
+            category="integration",
         )
         fact_improve = make_expected_fact(
             pq_seed=f"{project_id}:QT-8:{req.req_id}:{chosen_skill}",
@@ -1354,6 +1425,7 @@ def _generate_project_candidates(
             text=f"Describe a concrete improvement related to {chosen_skill} in {c_anchor.path}.",
             anchors=[c_anchor],
             required=True,
+            category="design_reasoning",
         )
         rendered_qt8 = render_qt8(
             project_id=project_id,
@@ -1793,8 +1865,28 @@ def build_question_pool(
         if mode == "resume_only_fallback"
     )
 
-    questions = tuple(b.rendered.question for b in retained_bundles)
-    all_candidates = tuple(b.rendered.question for b in all_bundles)
+    def _ground_pq(pq: PlannedQuestion) -> PlannedQuestion:
+        if validation_context is None:
+            return pq
+        matched_rec = matched_by_id.get(pq.project_id) if pq.project_id else None
+        expected_repo = matched_rec.project.repo_name if matched_rec is not None else None
+        is_fb = pq.pq_id in fallback_pq_ids
+        grounded_facts = [
+            validate_planned_fact_grounding(
+                fact,
+                validation_context=validation_context,
+                expected_project_id=pq.project_id,
+                expected_repo_name=expected_repo,
+                is_resume_only_fallback=is_fb,
+                is_deterministic_template=not is_fb,
+            )
+            for fact in pq.expected_facts
+        ]
+        return pq.model_copy(update={"expected_facts": grounded_facts})
+
+    standby_probes = [_ground_pq(p) for p in standby_probes]
+    questions = tuple(_ground_pq(b.rendered.question) for b in retained_bundles)
+    all_candidates = tuple(_ground_pq(b.rendered.question) for b in all_bundles)
     elapsed = round(max(0.0, time.monotonic() - started), 6)
 
     return QuestionPoolResult(

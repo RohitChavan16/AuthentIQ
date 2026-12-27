@@ -12,7 +12,7 @@ from ai_interviewer.evaluator import AskedTurnRecord, grade_answer
 from ai_interviewer.llm_gateway.gateway import LLMGateway
 from ai_interviewer.llm_gateway.prompts import BuiltPrompt
 from ai_interviewer.llm_gateway.runtime import GenerationConfig, MockLLMRuntime, RawGeneration
-from ai_interviewer.models import CodeAnchor, ExpectedFact
+from ai_interviewer.models import CodeAnchor, ExpectedFact, FactGroundingResult
 from ai_interviewer.state_evidence.validators import ValidationContext, ValidationResult
 from ai_interviewer.utils.answer_guard import classify_non_substantive_answer
 
@@ -112,6 +112,15 @@ def test_def_t62_01_dev24_idk_turn_is_never_credited_or_quoted(monkeypatch, tmp_
                 text="append_entry wraps records with compute_crc.",
                 anchors=[CodeAnchor(repo="ledgervault", path="ledgervault/store.py", start_line=1, end_line=2)],
                 required=True,
+                grounding=FactGroundingResult(
+                    fact_id="fact_1",
+                    structural_valid=True,
+                    structural_status="valid",
+                    semantic_status="supported",
+                    assessable=True,
+                    full_coverage_allowed=True,
+                    validation_method="deterministic_template",
+                ),
             )
         ],
     )
@@ -226,6 +235,15 @@ def test_f05_concise_choice_grade_answer_preserves_covered_and_partial(monkeypat
                 text="find_tags extracts tags with a compiled regex.",
                 anchors=[CodeAnchor(repo="notevault", path="src/tags.py", start_line=1, end_line=4)],
                 required=True,
+                grounding=FactGroundingResult(
+                    fact_id="fact_1",
+                    structural_valid=True,
+                    structural_status="valid",
+                    semantic_status="supported",
+                    assessable=True,
+                    full_coverage_allowed=True,
+                    validation_method="deterministic_template",
+                ),
             )
         ],
     )
@@ -310,6 +328,15 @@ def test_aud02_full_grading_path_preserves_multiway_choices_and_downgrades_echoe
                 text="Parser implementation language choice.",
                 anchors=[CodeAnchor(repo="parser", path="src/lib.rs", start_line=1, end_line=3)],
                 required=True,
+                grounding=FactGroundingResult(
+                    fact_id="fact_1",
+                    structural_valid=True,
+                    structural_status="valid",
+                    semantic_status="supported",
+                    assessable=True,
+                    full_coverage_allowed=True,
+                    validation_method="deterministic_template",
+                ),
             )
         ],
     )

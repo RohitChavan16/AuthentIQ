@@ -35,6 +35,7 @@ from ai_interviewer.models import (
     EvidenceItem,
     AnswerAnchor,
     ExpectedFact,
+    FactGroundingResult,
     FactResult,
     FeedbackContent,
     GitFacts,
@@ -65,6 +66,24 @@ def _asked_record(
         if expected_facts is None
         else expected_facts
     )
+    facts = [
+        f.model_copy(
+            update={
+                "grounding": FactGroundingResult(
+                    fact_id=f.fact_id,
+                    structural_valid=True,
+                    structural_status="valid",
+                    semantic_status="supported",
+                    assessable=True,
+                    full_coverage_allowed=True,
+                    validation_method="deterministic_template",
+                )
+            }
+        )
+        if f.grounding is None and f.anchors
+        else f
+        for f in facts
+    ]
     return AskedTurnRecord(
         turn_index=1,
         asked_text=question,

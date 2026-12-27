@@ -182,10 +182,12 @@ class SymbolReference(_RepoIntelModel):
 
     path: NonEmptyText
     name: NonEmptyText
-    reference_kind: Literal["call", "instantiation", "macro_invocation", "lexical_identifier"]
+    reference_kind: Literal["call", "instantiation", "macro_invocation", "lexical_identifier", "inheritance"]
     line: int = Field(ge=1)
     source: Literal["tree_sitter", "lexical_fallback"]
     resolved: Literal[False] = False
+    receiver: str | None = None
+    container_name: str | None = None
 
 
 class LexicalToken(_RepoIntelModel):
@@ -673,6 +675,22 @@ def _extract_tree_sitter(
                 _add_symbol(node, name=cname, kind="class", container=container)
                 if cname:
                     next_container = cname
+                    supers = node.child_by_field_name("superclasses")
+                    if supers is not None:
+                        for child in supers.named_children:
+                            base_name = _leaf_identifier(child)
+                            if base_name:
+                                base_line, _ = _node_line_range(child, line_count)
+                                references.append(
+                                    SymbolReference(
+                                        path=scanned.path,
+                                        name=base_name,
+                                        reference_kind="inheritance",
+                                        line=base_line,
+                                        source="tree_sitter",
+                                        container_name=cname,
+                                    )
+                                )
             elif ntype == "function_definition":
                 fname = _node_text(node.child_by_field_name("name"))
                 kind = "method" if container is not None else "function"
@@ -680,7 +698,14 @@ def _extract_tree_sitter(
             elif ntype in {"import_statement", "import_from_statement"}:
                 imports.extend(_extract_python_import(node, scanned.path, line_count))
             elif ntype == "call":
-                callee = _leaf_identifier(node.child_by_field_name("function"))
+                func_node = node.child_by_field_name("function")
+                receiver: str | None = None
+                callee = ""
+                if func_node is not None and func_node.type == "attribute":
+                    receiver = _node_text(func_node.child_by_field_name("object")).strip() or None
+                    callee = _node_text(func_node.child_by_field_name("attribute")).strip()
+                else:
+                    callee = _leaf_identifier(func_node)
                 if callee:
                     call_line, _ = _node_line_range(node, line_count)
                     references.append(
@@ -690,6 +715,8 @@ def _extract_tree_sitter(
                             reference_kind="call",
                             line=call_line,
                             source="tree_sitter",
+                            receiver=receiver,
+                            container_name=container,
                         )
                     )
 
@@ -723,7 +750,13 @@ def _extract_tree_sitter(
             elif ntype == "call_expression":
                 req_imports = _extract_js_ts_import(node, scanned.path, lang, line_count)
                 imports.extend(req_imports)
-                callee = _leaf_identifier(node.child_by_field_name("function"))
+                func_node = node.child_by_field_name("function")
+                js_receiver: str | None = None
+                if func_node is not None and func_node.type == "member_expression":
+                    js_receiver = _node_text(func_node.child_by_field_name("object")).strip() or None
+                    callee = _node_text(func_node.child_by_field_name("property")).strip()
+                else:
+                    callee = _leaf_identifier(func_node)
                 if callee:
                     call_line, _ = _node_line_range(node, line_count)
                     references.append(
@@ -733,6 +766,8 @@ def _extract_tree_sitter(
                             reference_kind="call",
                             line=call_line,
                             source="tree_sitter",
+                            receiver=js_receiver,
+                            container_name=container,
                         )
                     )
             elif ntype == "new_expression":
@@ -746,6 +781,7 @@ def _extract_tree_sitter(
                             reference_kind="instantiation",
                             line=call_line,
                             source="tree_sitter",
+                            container_name=container,
                         )
                     )
 
@@ -786,6 +822,8 @@ def _extract_tree_sitter(
                         )
                     )
             elif ntype == "method_invocation":
+                obj_node = node.child_by_field_name("object")
+                java_receiver = _node_text(obj_node).strip() or None if obj_node is not None else None
                 callee = _node_text(node.child_by_field_name("name"))
                 if callee:
                     call_line, _ = _node_line_range(node, line_count)
@@ -796,6 +834,8 @@ def _extract_tree_sitter(
                             reference_kind="call",
                             line=call_line,
                             source="tree_sitter",
+                            receiver=java_receiver,
+                            container_name=container,
                         )
                     )
             elif ntype == "object_creation_expression":

@@ -11,6 +11,7 @@ from ai_interviewer.models import (
     CodeAnchor,
     CommitAnchor,
     EvidenceItem,
+    FactGroundingResult,
     ResumeAnchor,
 )
 from ai_interviewer.state_evidence.ledger import EvidenceLedger
@@ -62,6 +63,19 @@ def _make_item(
     source_type: str = "code",
     turn_index: int | None = None,
 ) -> EvidenceItem:
+    grounding = (
+        FactGroundingResult(
+            fact_id="f_test",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        )
+        if source_type == "answer"
+        else None
+    )
     return EvidenceItem(
         evidence_id=evidence_id,
         source_type=source_type,  # type: ignore[arg-type]
@@ -74,6 +88,7 @@ def _make_item(
         anchors=anchors or [ResumeAnchor(quote="Implemented run()")],
         produced_by="test",
         turn_index=turn_index,
+        grounding=grounding,
     )
 
 

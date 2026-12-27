@@ -61,6 +61,10 @@ from ai_interviewer.repo_intel.parser import (
     RepoParseResult,
     parse_repository,
 )
+from ai_interviewer.repo_intel.relationships import (
+    RelationshipIndex,
+    build_relationship_index,
+)
 from ai_interviewer.repo_intel.scanner import (
     DEFAULT_H11_CAPS,
     REPO_SOFT_TIMEOUT_SECONDS,
@@ -220,6 +224,7 @@ class ProjectProfile(_RepoIntelModel):
     limits_triggered: tuple[str, ...] = ()
     resolved_relationship_count: int = Field(default=0, ge=0)
     unresolved_reference_count: int = Field(default=0, ge=0)
+    relationship_index: RelationshipIndex | None = None
     errors: tuple[str, ...] = ()
     elapsed_seconds: float = Field(default=0.0, ge=0.0)
 
@@ -1030,6 +1035,11 @@ def build_project_profile(
         build=build_facts,
     )
 
+    rel_index = (
+        build_relationship_index(parse_result, validation_context=validation_context)
+        if parse_result is not None
+        else None
+    )
     elapsed = round(max(0.0, time.monotonic() - started), 6)
     return ProjectProfile(
         repo_name=repo_name,
@@ -1055,11 +1065,16 @@ def build_project_profile(
         limited_analysis=limited_analysis,
         limits_triggered=tuple(sorted(combined_limits)),
         resolved_relationship_count=(
-            len(parse_result.resolved_relationships) if parse_result is not None else 0
+            rel_index.stats.resolved_count
+            if rel_index is not None
+            else (len(parse_result.resolved_relationships) if parse_result is not None else 0)
         ),
         unresolved_reference_count=(
-            len(parse_result.references) if parse_result is not None else 0
+            rel_index.stats.unresolved_count
+            if rel_index is not None
+            else (len(parse_result.references) if parse_result is not None else 0)
         ),
+        relationship_index=rel_index,
         errors=tuple(errors),
         elapsed_seconds=elapsed,
     )

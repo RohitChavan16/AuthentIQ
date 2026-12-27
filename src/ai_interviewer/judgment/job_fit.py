@@ -143,23 +143,40 @@ def update_job_fit_from_turn(
     if not matching_req_ids:
         return
 
+    assessable_facts = [
+        f
+        for f in asked.expected_facts
+        if f.grounding is not None
+        and f.grounding.structural_valid
+        and f.grounding.assessable
+    ]
+    full_cov_ids = {
+        f.fact_id
+        for f in assessable_facts
+        if f.grounding is not None and f.grounding.full_coverage_allowed
+    }
     covered_ids = (
-        {res.fact_id for res in evaluation.fact_results if res.status == "covered"}
+        {
+            res.fact_id
+            for res in evaluation.fact_results
+            if res.status == "covered" and res.fact_id in full_cov_ids
+        }
         if evaluation is not None and not turn_record.fallback_used
         else set()
     )
-    required_ids = {f.fact_id for f in asked.expected_facts if f.required}
+    required_ids = {f.fact_id for f in assessable_facts if f.required}
     covered_fact = bool(covered_ids) and (not required_ids or required_ids.issubset(covered_ids))
     partial_fact = (
         evaluation is not None
         and not turn_record.fallback_used
+        and bool(assessable_facts)
         and (
             any(res.status == "partial" for res in evaluation.fact_results)
             or (bool(covered_ids) and not covered_fact)
         )
     )
     checklist_grounded = (
-        bool(asked.expected_facts)
+        bool(assessable_facts)
         and not asked.insufficient_evidence
         and not turn_record.fallback_used
         and evaluation is not None

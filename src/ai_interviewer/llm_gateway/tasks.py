@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 from ai_interviewer.models import (
     AreaName,
     AssertionItem,
+    FactCategory,
     FactResult,
     NonEmptyText,
     SkillLevel,
@@ -32,6 +33,7 @@ TaskId = Literal[
     "MT-07",
     "MT-08",
     "MT-09",
+    "EV-01",
 ]
 
 _URL_RE = re.compile(r"https?://\S+")
@@ -241,6 +243,9 @@ class MT07Input(_StrictModel):
 
     question_text: NonEmptyText
     excerpts: list[RankedExcerpt] = Field(default_factory=list, max_length=20)
+    area: AreaName | None = None
+    level: SkillLevel | None = None
+    project_name: str | None = None
 
 
 class AdhocExpectedFact(_StrictModel):
@@ -248,6 +253,9 @@ class AdhocExpectedFact(_StrictModel):
 
     text: NonEmptyText
     excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    required: bool = True
+    category: FactCategory | None = None
+    limitation: str | None = None
 
 
 class MT07Output(_StrictModel):
@@ -303,6 +311,46 @@ class MT09Output(_StrictModel):
     assertions: list[AssertionItem] = Field(default_factory=list, max_length=15)
 
 
+# ---------------------------------------------------------------------------
+# EV-01: fact_grounding_validate (internal evidence-grounding verification)
+# ---------------------------------------------------------------------------
+
+
+class FactGroundingInput(_StrictModel):
+    """Expected fact plus resolved repository excerpts for semantic grounding."""
+
+    fact_text: NonEmptyText
+    excerpts: list[RankedExcerpt] = Field(default_factory=list, max_length=20)
+
+
+class FactGroundingOutput(_StrictModel):
+    """Strict structured output for semantic fact-grounding validation."""
+
+    status: Literal[
+        "supported",
+        "partially_supported",
+        "unsupported",
+        "insufficient_evidence",
+        "contradicted",
+    ]
+    supporting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    contradicting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    supporting_span: str | None = None
+    explanation: NonEmptyText
+
+    @model_validator(mode="after")
+    def _validate_status_bindings(self) -> FactGroundingOutput:
+        if self.status in ("supported", "partially_supported") and not self.supporting_excerpt_ids:
+            raise ValueError(
+                f"FactGroundingOutput status={self.status!r} requires non-empty supporting_excerpt_ids"
+            )
+        if self.status == "contradicted" and not self.contradicting_excerpt_ids:
+            raise ValueError(
+                "FactGroundingOutput status='contradicted' requires non-empty contradicting_excerpt_ids"
+            )
+        return self
+
+
 TaskInput = Union[
     MT01Input,
     MT02Input,
@@ -313,6 +361,7 @@ TaskInput = Union[
     MT07Input,
     MT08Input,
     MT09Input,
+    FactGroundingInput,
 ]
 
 TaskOutput = Union[
@@ -325,6 +374,7 @@ TaskOutput = Union[
     MT07Output,
     MT08Output,
     MT09Output,
+    FactGroundingOutput,
 ]
 
 
@@ -538,6 +588,18 @@ def _fallback_mt09(inp: MT09Input) -> MT09Output:
     return MT09Output(assertions=[])
 
 
+def _fallback_ev01(inp: FactGroundingInput) -> FactGroundingOutput:
+    """Conservative fail-closed fallback for EV-01 (never promotes unvalidated facts)."""
+    _ = inp
+    return FactGroundingOutput(
+        status="insufficient_evidence",
+        supporting_excerpt_ids=[],
+        contradicting_excerpt_ids=[],
+        supporting_span=None,
+        explanation="Semantic grounding validation did not complete; failing closed.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Task Specification Registry
 # ---------------------------------------------------------------------------
@@ -652,6 +714,17 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
 
 TASK_REGISTRY: dict[str, ModelTaskSpec] = {spec.task_id: spec for spec in _TASK_SPECS}
 
+FACT_GROUNDING_TASK_SPEC = ModelTaskSpec(
+    task_id="EV-01",
+    name="fact_grounding_validate",
+    purpose="Assess whether resolved repository excerpts semantically support an expected fact.",
+    used_by="state_evidence",
+    input_model=FactGroundingInput,
+    output_model=FactGroundingOutput,
+    max_tokens=192,
+    fallback_fn=_fallback_ev01,
+)
+
 
 def get_task(task_id: str) -> ModelTaskSpec:
     """Return the registered ``ModelTaskSpec`` for *task_id* or raise ``KeyError``."""
@@ -672,6 +745,9 @@ __all__ = [
     "ChecklistItem",
     "ExtractedRequirement",
     "ExtractedResumeProject",
+    "FACT_GROUNDING_TASK_SPEC",
+    "FactGroundingInput",
+    "FactGroundingOutput",
     "LabeledDecision",
     "MT01Input",
     "MT01Output",

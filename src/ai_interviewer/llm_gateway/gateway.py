@@ -31,6 +31,9 @@ from ai_interviewer.llm_gateway.runtime import (
     redirect_stdout_to_stderr,
 )
 from ai_interviewer.llm_gateway.tasks import (
+    FACT_GROUNDING_TASK_SPEC,
+    FactGroundingInput,
+    FactGroundingOutput,
     MT03Input,
     MT03Output,
     MT08Input,
@@ -89,6 +92,28 @@ def validate_output_against_input(
             "MT-08 checklist identity mismatch: "
             f"missing={missing}, extra={extra}, duplicates={duplicates}"
         )
+
+    if task_spec.task_id == "EV-01":
+        assert isinstance(validated_input, FactGroundingInput)
+        assert isinstance(validated_output, FactGroundingOutput)
+        supplied_ids = {item.excerpt_id for item in validated_input.excerpts}
+        if not supplied_ids:
+            if validated_output.status != "insufficient_evidence":
+                raise _OutputValidationError(
+                    "EV-01 output invalid for empty excerpts: expected status='insufficient_evidence'"
+                )
+            if validated_output.supporting_excerpt_ids or validated_output.contradicting_excerpt_ids:
+                raise _OutputValidationError(
+                    "EV-01 output invalid for empty excerpts: excerpt IDs must be empty"
+                )
+            return
+        unknown_sup = [eid for eid in validated_output.supporting_excerpt_ids if eid not in supplied_ids]
+        unknown_con = [eid for eid in validated_output.contradicting_excerpt_ids if eid not in supplied_ids]
+        if unknown_sup or unknown_con:
+            raise _OutputValidationError(
+                f"EV-01 cited unknown excerpt_id(s): supporting={unknown_sup}, contradicting={unknown_con}"
+            )
+        return
 
 
 class _OutputValidationError(ValueError):
@@ -388,6 +413,29 @@ class LLMGateway:
     ) -> GatewayResponse:
         """Execute registered task *task_id* with caching, validation, retry, and fallback."""
         task_spec = get_task(task_id)
+        return self._invoke_spec(task_spec, payload, timeout_seconds=timeout_seconds)
+
+    def invoke_fact_grounding(
+        self,
+        payload: FactGroundingInput | Mapping[str, Any],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> GatewayResponse:
+        """Execute internal semantic fact-grounding task ``EV-01`` via gateway lifecycle."""
+        return self._invoke_spec(
+            FACT_GROUNDING_TASK_SPEC,
+            payload,
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _invoke_spec(
+        self,
+        task_spec: ModelTaskSpec,
+        payload: TaskInput | Mapping[str, Any],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> GatewayResponse:
+        task_id = task_spec.task_id
         validated_input = task_spec.input_model.model_validate(payload)
         gen_config = self._build_generation_config(task_spec, timeout_seconds)
         prompt = build_prompt(task_spec, validated_input)

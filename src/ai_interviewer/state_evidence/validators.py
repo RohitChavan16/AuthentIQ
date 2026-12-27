@@ -235,6 +235,66 @@ class ValidationContext:
             return "the commit is not part of the history of main"
         return None
 
+    def read_anchor_content(
+        self,
+        anchor: EvidenceAnchor,
+        *,
+        max_bytes: int = 16384,
+    ) -> tuple[str | None, bool, str | None]:
+        """Resolve trusted content for *anchor* from ``main`` or recorded texts.
+
+        Returns ``(content, is_truncated, error_reason)``.
+        """
+        vr = validate_anchor(anchor, self, in_brief=False)
+        if not vr.valid:
+            return None, False, vr.reason
+
+        if isinstance(anchor, CodeAnchor):
+            repo_path = self._repo_paths.get(anchor.repo)
+            if repo_path is None or not repo_path.is_dir():
+                return None, False, f"repository {anchor.repo!r} path is unavailable"
+            blob = _run_git(repo_path, ["cat-file", "blob", f"main:{anchor.path}"])
+            if blob.returncode != 0:
+                return None, False, "git could not read the file"
+            text = blob.stdout.decode("utf-8", "replace")
+            lines = text.splitlines()
+            sliced = "\n".join(lines[anchor.start_line - 1 : anchor.end_line])
+            encoded = sliced.encode("utf-8", "replace")
+            if len(encoded) > max_bytes:
+                truncated = encoded[:max_bytes].decode("utf-8", "ignore")
+                return truncated, True, None
+            return sliced, False, None
+
+        if isinstance(anchor, CommitAnchor):
+            repo_path = self._repo_paths.get(anchor.repo)
+            if repo_path is None or not repo_path.is_dir():
+                return None, False, f"repository {anchor.repo!r} path is unavailable"
+            shown = _run_git(repo_path, ["show", "--stat", "--no-color", anchor.commit])
+            if shown.returncode != 0:
+                return None, False, "git could not read commit"
+            text = shown.stdout.decode("utf-8", "replace")
+            encoded = text.encode("utf-8", "replace")
+            if len(encoded) > max_bytes:
+                truncated = encoded[:max_bytes].decode("utf-8", "ignore")
+                return truncated, True, None
+            return text, False, None
+
+        if isinstance(anchor, BuildAnchor):
+            if anchor.quote is not None:
+                return anchor.quote, False, None
+            joined = "\n".join(self.normalized_build_texts(anchor.repo))
+            if not joined:
+                return None, False, f"No build output available for {anchor.repo!r}"
+            encoded = joined.encode("utf-8", "replace")
+            if len(encoded) > max_bytes:
+                return encoded[:max_bytes].decode("utf-8", "ignore"), True, None
+            return joined, False, None
+
+        if isinstance(anchor, (ResumeAnchor, JobDescriptionAnchor, AnswerAnchor)):
+            return anchor.quote, False, None
+
+        return None, False, f"Unsupported anchor type: {type(anchor).__name__}"
+
 
 def _validate_quote_against_sources(
     quote: str,
@@ -377,6 +437,32 @@ def validate_evidence_item(
             return ValidationResult(
                 False,
                 f"EvidenceItem {item.evidence_id!r} anchor[{idx}] failed: {res.reason}",
+            )
+    if item.source_type == "answer" and item.grounding is None:
+        return ValidationResult(
+            False,
+            f"EvidenceItem {item.evidence_id!r} (source_type='answer') requires validated fact grounding",
+        )
+    if item.grounding is not None:
+        if not item.grounding.structural_valid:
+            return ValidationResult(
+                False,
+                f"EvidenceItem {item.evidence_id!r} has structurally invalid fact grounding: "
+                f"{item.grounding.structural_status}",
+            )
+        if not item.grounding.assessable or item.grounding.semantic_status not in (
+            "supported",
+            "partially_supported",
+        ):
+            return ValidationResult(
+                False,
+                f"EvidenceItem {item.evidence_id!r} has non-assessable fact grounding: "
+                f"{item.grounding.semantic_status}",
+            )
+        if item.grounding.semantic_status == "partially_supported" and item.strength == "strong":
+            return ValidationResult(
+                False,
+                f"EvidenceItem {item.evidence_id!r} cannot claim strong evidence for partially_supported fact",
             )
     return ValidationResult(True)
 

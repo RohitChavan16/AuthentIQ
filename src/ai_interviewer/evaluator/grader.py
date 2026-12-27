@@ -327,10 +327,16 @@ def answer_evidence_quote(answer: str) -> str | None:
 
 
 def _checklist(record: AskedTurnRecord) -> list[ExpectedFact]:
-    """Return only facts materialized for this exact asked question."""
+    """Return only structurally valid and assessable facts materialized for this asked question."""
     if record.insufficient_evidence or record.checklist_mode == "not_applicable_off_topic":
         return []
-    return list(record.expected_facts)
+    return [
+        fact
+        for fact in record.expected_facts
+        if fact.grounding is not None
+        and fact.grounding.structural_valid
+        and fact.grounding.assessable
+    ]
 
 
 def grade_answer(
@@ -394,6 +400,31 @@ def grade_answer(
     final_spec = (
         "no_answer" if not candidate_answer.strip() else "vague"
     ) if incomplete else output.specificity
+
+    if not incomplete:
+        facts_by_id = {f.fact_id: f for f in facts}
+        capped_facts: list[FactResult] = []
+        for res in final_facts:
+            fact_obj = facts_by_id.get(res.fact_id)
+            if (
+                res.status == "covered"
+                and fact_obj is not None
+                and fact_obj.grounding is not None
+                and not fact_obj.grounding.full_coverage_allowed
+            ):
+                capped_facts.append(FactResult(fact_id=res.fact_id, status="partial"))
+            else:
+                capped_facts.append(res)
+        final_facts = capped_facts
+        if (
+            final_spec == "specific_correct"
+            and facts
+            and all(
+                f.grounding is not None and not f.grounding.full_coverage_allowed
+                for f in facts
+            )
+        ):
+            final_spec = "vague"
 
     if not incomplete:
         non_sub = classify_non_substantive_answer(

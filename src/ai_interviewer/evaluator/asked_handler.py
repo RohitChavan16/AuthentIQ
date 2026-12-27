@@ -52,7 +52,15 @@ from ai_interviewer.planner.templates import (
 )
 from ai_interviewer.registry import REGISTRY, HeuristicRegistry
 from ai_interviewer.repo_intel.profiler import ProjectProfile
-from ai_interviewer.state_evidence.validators import ValidationContext, normalize, validate_anchor
+from ai_interviewer.state_evidence import (
+    DEFAULT_TURN_GROUNDING_BUDGET_SECONDS,
+    FactGroundingValidator,
+    ValidationContext,
+    build_lexical_fallback_grounding,
+    deduplicate_grounded_facts,
+    normalize,
+    validate_anchor,
+)
 
 AskedSource = Literal["suggested_verbatim", "suggested_modified", "interviewer_own"]
 ClassificationScope = Literal["technical_mapped", "unclassified", "personal_off_topic"]
@@ -463,6 +471,9 @@ class PendingChecklistSpec(_StrictModel):
     question_text: SingleLineText
     project_id: NonEmptyText
     repo_name: NonEmptyText
+    project_name: str | None = None
+    area: AreaName | None = None
+    level: SkillLevel | None = None
     excerpts: list[RankedExcerpt] = Field(default_factory=list)
     anchors_by_excerpt_id: dict[NonEmptyText, CodeAnchor | CommitAnchor] = Field(
         default_factory=dict
@@ -609,12 +620,16 @@ def _build_lexical_adhoc_checklist(
                 f"Explain commit {anc.commit[:8]} in {repo_name} relevant to the asked question."
             )
         facts.append(
-            make_expected_fact(
-                pq_seed=f"adhoc_lex:{project_id}:{question_text}:{idx}",
-                fact_tag=f"adhoc_lex_{idx}",
-                text=fact_text,
-                anchors=[anc],
-                required=(idx == 0),
+            build_lexical_fallback_grounding(
+                make_expected_fact(
+                    pq_seed=f"adhoc_lex:{project_id}:{question_text}:{idx}",
+                    fact_tag=f"adhoc_lex_{idx}",
+                    text=fact_text,
+                    anchors=[anc],
+                    required=(idx == 0),
+                ),
+                project_id=project_id,
+                repo_name=repo_name,
             )
         )
     return facts
@@ -648,6 +663,8 @@ def resolve_adhoc_checklist(
 
     valid_anchors_by_id: dict[str, CodeAnchor | CommitAnchor] = {}
     for eid, anc in pending.anchors_by_excerpt_id.items():
+        if anc.repo != pending.repo_name:
+            continue
         if isinstance(anc, CodeAnchor) and is_prose_doc_path(anc.path):
             continue
         if validation_context is None or validate_anchor(anc, validation_context, in_brief=False).valid:
@@ -660,16 +677,24 @@ def resolve_adhoc_checklist(
     mt07_calls_made = 0
     validated_mt07_facts: list[ExpectedFact] = []
     mt07_fallback_reason: str | None = None
+    grounding_validator = FactGroundingValidator()
 
     if gateway is not None:
         mt07_calls_made = 1
         try:
+            mt07_payload: dict[str, Any] = {
+                "question_text": pending.question_text,
+                "excerpts": valid_excerpts,
+            }
+            if pending.area is not None:
+                mt07_payload["area"] = pending.area
+            if pending.level is not None:
+                mt07_payload["level"] = pending.level
+            if pending.project_name is not None:
+                mt07_payload["project_name"] = pending.project_name
             resp = gateway.invoke(
                 "MT-07",
-                {
-                    "question_text": pending.question_text,
-                    "excerpts": valid_excerpts,
-                },
+                mt07_payload,
                 timeout_seconds=timeout_seconds,
             )
             output = resp.output
@@ -677,15 +702,15 @@ def resolve_adhoc_checklist(
                 mt07_fallback_reason = resp.error_reason or "mt07_empty_or_fallback"
             else:
                 seen_texts: set[str] = set()
+                excerpts_by_id = {ex.excerpt_id: ex for ex in valid_excerpts}
+                candidate_facts: list[ExpectedFact] = []
+                excerpts_by_fact_id: dict[str, list[RankedExcerpt]] = {}
                 for idx, raw_fact in enumerate(output.facts):
                     clean_text = sanitize_single_line(raw_fact.text)
                     if has_injection_risk(clean_text):
                         continue
-                    resolved_anchors = [
-                        valid_anchors_by_id[eid]
-                        for eid in raw_fact.excerpt_ids
-                        if eid in valid_anchors_by_id
-                    ]
+                    cited_ids = [eid for eid in raw_fact.excerpt_ids if eid in valid_anchors_by_id]
+                    resolved_anchors = [valid_anchors_by_id[eid] for eid in cited_ids]
                     if not resolved_anchors:
                         # Reject model-invented or unresolved excerpt_ids cleanly
                         continue
@@ -693,17 +718,70 @@ def resolve_adhoc_checklist(
                     if norm_text in seen_texts:
                         continue
                     seen_texts.add(norm_text)
-                    validated_mt07_facts.append(
-                        make_expected_fact(
-                            pq_seed=f"adhoc_mt07:{pending.project_id}:{pending.question_text}:{idx}",
-                            fact_tag=f"adhoc_mt07_{idx}",
-                            text=clean_text,
-                            anchors=resolved_anchors,
-                            required=(len(validated_mt07_facts) == 0),
-                        )
+                    candidate_fact = make_expected_fact(
+                        pq_seed=f"adhoc_mt07:{pending.project_id}:{pending.question_text}:{idx}",
+                        fact_tag=f"adhoc_mt07_{idx}",
+                        text=clean_text,
+                        anchors=resolved_anchors,
+                        required=raw_fact.required,
+                        category=raw_fact.category,
                     )
-                if not validated_mt07_facts:
-                    mt07_fallback_reason = "mt07_all_facts_rejected_missing_valid_anchors"
+                    candidate_facts.append(candidate_fact)
+                    excerpts_by_fact_id[candidate_fact.fact_id] = [
+                        excerpts_by_id[eid] for eid in cited_ids if eid in excerpts_by_id
+                    ]
+
+                if candidate_facts and validation_context is not None:
+                    grounded_facts, budget_diag = grounding_validator.validate_facts(
+                        candidate_facts,
+                        validation_context=validation_context,
+                        expected_project_id=pending.project_id,
+                        expected_repo_name=pending.repo_name,
+                        excerpts_by_fact_id=excerpts_by_fact_id,
+                        anchors_by_excerpt_id=valid_anchors_by_id,
+                        gateway=gateway,
+                        total_budget_seconds=min(
+                            DEFAULT_TURN_GROUNDING_BUDGET_SECONDS,
+                            max(0.1, float(timeout_seconds)),
+                        ),
+                    )
+                    validated_mt07_facts = []
+                    for gf in grounded_facts:
+                        if (
+                            gf.grounding is None
+                            or not gf.grounding.structural_valid
+                            or not gf.grounding.assessable
+                        ):
+                            continue
+                        # Deterministic policy: partially supported facts cannot be required gates.
+                        if not gf.grounding.full_coverage_allowed and gf.required:
+                            gf = gf.model_copy(update={"required": False})
+                        validated_mt07_facts.append(gf)
+                    validated_mt07_facts = deduplicate_grounded_facts(validated_mt07_facts)
+                    fully_supported_indices = [
+                        i
+                        for i, f in enumerate(validated_mt07_facts)
+                        if f.grounding is not None and f.grounding.full_coverage_allowed
+                    ]
+                    if fully_supported_indices and not any(
+                        validated_mt07_facts[i].required for i in fully_supported_indices
+                    ):
+                        first_full = fully_supported_indices[0]
+                        validated_mt07_facts[first_full] = validated_mt07_facts[first_full].model_copy(
+                            update={"required": True}
+                        )
+                    if not validated_mt07_facts:
+                        if budget_diag.get("budget_exhausted"):
+                            mt07_fallback_reason = "mt07_grounding_budget_exhausted"
+                        elif budget_diag.get("cancelled"):
+                            mt07_fallback_reason = "mt07_grounding_cancelled"
+                        else:
+                            mt07_fallback_reason = "mt07_all_facts_rejected_grounding_or_anchors"
+                elif candidate_facts:
+                    # Fail closed when ValidationContext is unavailable: never promote ungrounded facts.
+                    mt07_fallback_reason = "mt07_validation_context_unavailable"
+                else:
+                    mt07_fallback_reason = "mt07_all_facts_rejected_grounding_or_anchors"
         except Exception as exc:  # noqa: BLE001 - safe fallback on unexpected runtime/gateway error
             mt07_fallback_reason = f"mt07_exception:{type(exc).__name__}"
     else:
@@ -1214,6 +1292,9 @@ def handle_asked_question(
         question_text=clean_asked,
         project_id=matched_rec.project.project_id,
         repo_name=repo_name,
+        project_name=matched_rec.project.name,
+        area=mapped_area,
+        level=mapped_level,
         excerpts=excerpts,
         anchors_by_excerpt_id={
             eid: prov.anchor
