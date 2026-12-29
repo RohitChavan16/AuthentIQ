@@ -1027,6 +1027,18 @@ class MockLLMRuntime(LLMRuntime):
             if classify_non_substantive_answer(answer) in ("empty", "placeholder"):
                 return {"assertions": []}
             return {"assertions": [{"text": answer[:120], "kind": "behavior"}]}
+        if task_id == "MT-10":
+            unresolved_ids: list[str] = []
+            meta = _unescape_mock_preview(by_label.get("target_metadata", ""))
+            for token in meta.split():
+                if token.startswith("unresolved="):
+                    unresolved_ids = [x for x in token.split("=", 1)[1].split(",") if x]
+            target_id = unresolved_ids[0] if unresolved_ids else "fact_1"
+            return {
+                "followup_question": "Could you explain the specific implementation details for that step?",
+                "target_expected_fact_ids": [target_id],
+                "rationale": "Mock runtime follow-up for unresolved expected fact.",
+            }
         if task_id == "EV-01":
             excerpt_ids = [
                 lbl.split(":", 1)[1]

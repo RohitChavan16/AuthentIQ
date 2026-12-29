@@ -23,6 +23,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from pydantic import Field
+
 from ai_interviewer.utils.wire_contracts import (
     map_anchor_to_external,
     sanitize_single_line,
@@ -36,12 +38,15 @@ from ai_interviewer.models import (
     Evaluation,
     EvidenceAnchor,
     ExpectedFact,
+    FactResult,
     InterviewMode,
     NonEmptyText,
     PlannedQuestion,
+    SingleLineText,
     SkillLevel,
     _StrictModel,
 )
+from ai_interviewer.state_evidence.validators import normalize
 from ai_interviewer.planner.pool_builder import (
     CoverageCell,
     CoverageMatrix,
@@ -69,6 +74,92 @@ SelectionDirective = Literal[
     "need_order",
     "zero_repo_fallback",
 ]
+
+AdaptiveAction = Literal[
+    "ADVANCE_DIFFICULTY",
+    "TARGETED_FOLLOWUP",
+    "REQUEST_CLARIFICATION",
+    "MOVE_TO_NEXT_TOPIC",
+    "ABSTAIN_OR_SKIP",
+]
+
+DEFAULT_MAX_FOLLOWUP_DEPTH = 2
+MAX_CONTEXT_ANSWER_EXCERPT_CHARS = 240
+MAX_CONTEXT_TOTAL_CHARS = 1800
+
+
+class ConsistencyIndicator(_StrictModel):
+    """Non-punitive record of a later answer conflicting with earlier evidence."""
+
+    turn_index: int = Field(ge=1)
+    root_pq_id: NonEmptyText
+    fact_id: NonEmptyText | None = None
+    kind: Literal["fact_contradiction", "assertion_conflict"]
+    detail: SingleLineText
+
+
+class CompactTurnSummary(_StrictModel):
+    """Bounded per-turn summary stored in InterviewMemory for follow-up context."""
+
+    turn_index: int = Field(ge=1)
+    pq_id: NonEmptyText
+    parent_pq_id: NonEmptyText | None = None
+    root_pq_id: NonEmptyText
+    asked_question: SingleLineText
+    answer_excerpt: str = ""
+    area: AreaName | None = None
+    level: SkillLevel | None = None
+    specificity: str
+    covered_fact_ids: list[NonEmptyText] = Field(default_factory=list)
+    unresolved_fact_ids: list[NonEmptyText] = Field(default_factory=list)
+    action_taken: AdaptiveAction | None = None
+
+
+class InterviewMemory(_StrictModel):
+    """Compact, deterministic interview memory maintained by application code."""
+
+    covered_topics: list[NonEmptyText] = Field(default_factory=list)
+    unresolved_facts: dict[NonEmptyText, list[NonEmptyText]] = Field(default_factory=dict)
+    asked_questions: list[SingleLineText] = Field(default_factory=list)
+    followup_depth: int = Field(default=0, ge=0)
+    followup_root_pq_id: NonEmptyText | None = None
+    turn_history: list[CompactTurnSummary] = Field(default_factory=list)
+
+    asked_question_ids: list[NonEmptyText] = Field(default_factory=list)
+    lineage_by_pq_id: dict[NonEmptyText, tuple[NonEmptyText | None, NonEmptyText]] = Field(
+        default_factory=dict
+    )
+    depth_by_pq_id: dict[NonEmptyText, int] = Field(default_factory=dict)
+    committed_turns: list[int] = Field(default_factory=list)
+    consistency_flags: list[ConsistencyIndicator] = Field(default_factory=list)
+    current_topic: NonEmptyText | None = None
+    current_question_id: NonEmptyText | None = None
+    current_expected_fact_ids: list[NonEmptyText] = Field(default_factory=list)
+    last_action: AdaptiveAction | None = None
+    difficulty_level: SkillLevel | None = None
+    topic_attempt_counts: dict[NonEmptyText, int] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AdaptiveDecision:
+    """Deterministic adaptive action decision derived from validated turn evaluation."""
+
+    action: AdaptiveAction
+    reason: str
+    target_level: SkillLevel | None = None
+    unresolved_required_fact_ids: tuple[str, ...] = ()
+    all_required_covered: bool = False
+
+
+@dataclass(frozen=True)
+class BoundedFollowupContext:
+    """Compact bounded context passed to MT-10 / MT-08 without leaking full history."""
+
+    original_question: str
+    recent_turn_summary: str
+    covered_fact_ids: tuple[str, ...]
+    unresolved_fact_ids: tuple[str, ...]
+    total_chars: int
 
 
 @dataclass(frozen=True)
@@ -134,6 +225,7 @@ class AdaptiveSelectorState(_StrictModel):
     fallback_attempt_count: int = 0
     ownership_verdict_decided: bool = False
     outstanding_pq_id: NonEmptyText | None = None
+    memory: InterviewMemory = Field(default_factory=InterviewMemory)
 
     @classmethod
     def from_question_pool(
@@ -952,16 +1044,447 @@ def render_suggestion_payload(
     return validate_suggestion_payload(payload)
 
 
+def _topic_key(project_id: str | None, area: AreaName | None) -> str | None:
+    if area is None:
+        return None
+    return f"{project_id or 'global'}:{area}"
+
+
+def _topic_cell_key(project_id: str | None, area: AreaName | None, level: SkillLevel | None) -> str | None:
+    if area is None or level is None:
+        return None
+    return f"{project_id or 'global'}:{area}:{level}"
+
+
+def resolve_lineage(
+    memory: InterviewMemory,
+    *,
+    pq_id: str,
+    parent_pq_id: str | None = None,
+) -> tuple[str | None, str, int]:
+    """Resolve explicit ``(parent_pq_id, root_pq_id, depth)`` without topic/text inference."""
+    if pq_id in memory.lineage_by_pq_id and pq_id in memory.depth_by_pq_id:
+        existing_parent, existing_root = memory.lineage_by_pq_id[pq_id]
+        return existing_parent, existing_root, memory.depth_by_pq_id[pq_id]
+    if parent_pq_id is not None and parent_pq_id in memory.lineage_by_pq_id:
+        _, root_id = memory.lineage_by_pq_id[parent_pq_id]
+        depth = memory.depth_by_pq_id.get(parent_pq_id, 0) + 1
+        return parent_pq_id, root_id, depth
+    if parent_pq_id is not None:
+        return parent_pq_id, parent_pq_id, 1
+    return None, pq_id, 0
+
+
+def record_asked_in_memory(
+    state: AdaptiveSelectorState,
+    *,
+    pq_id: str,
+    asked_question: str,
+    parent_pq_id: str | None = None,
+    area: AreaName | None = None,
+    level: SkillLevel | None = None,
+    project_id: str | None = None,
+    expected_fact_ids: Sequence[str] = (),
+) -> None:
+    """Atomically record an asked question and its explicit lineage in ``state.memory``."""
+    clean_q = sanitize_single_line(asked_question)
+    norm_q = normalize(clean_q)
+    next_mem = state.memory.model_copy(deep=True)
+
+    resolved_parent, root_pq_id, depth = resolve_lineage(
+        next_mem,
+        pq_id=pq_id,
+        parent_pq_id=parent_pq_id,
+    )
+    next_mem.lineage_by_pq_id[pq_id] = (resolved_parent, root_pq_id)
+    next_mem.depth_by_pq_id[pq_id] = depth
+
+    if pq_id not in next_mem.asked_question_ids:
+        next_mem.asked_question_ids.append(pq_id)
+    if norm_q and norm_q not in next_mem.asked_questions:
+        next_mem.asked_questions.append(norm_q)
+
+    next_mem.current_question_id = pq_id
+    next_mem.followup_root_pq_id = root_pq_id
+    next_mem.followup_depth = depth
+    next_mem.difficulty_level = level
+    next_mem.current_expected_fact_ids = [str(fid) for fid in expected_fact_ids if str(fid).strip()]
+
+    t_key = _topic_key(project_id, area)
+    if t_key is not None:
+        next_mem.current_topic = t_key
+        next_mem.topic_attempt_counts[t_key] = next_mem.topic_attempt_counts.get(t_key, 0) + 1
+
+    validated = InterviewMemory.model_validate(next_mem.model_dump(mode="python"))
+    state.memory = validated
+
+
+def decide_next_adaptive_action(
+    *,
+    state: AdaptiveSelectorState,
+    turn: int,
+    evaluation: Evaluation | None,
+    expected_facts: Sequence[ExpectedFact],
+    project_id: str | None,
+    area: AreaName | None,
+    level: SkillLevel | None,
+    checklist_available: bool,
+    fallback_used: bool,
+    evaluation_provenance: str,
+    qt10_evidence: QT10ClarificationEvidence | None = None,
+    max_followup_depth: int = DEFAULT_MAX_FOLLOWUP_DEPTH,
+    has_eligible_next_topic: bool = True,
+) -> AdaptiveDecision:
+    """Pure, deterministic adaptive decision engine over validated MT-08 enums."""
+    if turn >= MAX_INTERVIEW_TURNS:
+        return AdaptiveDecision(
+            action="ABSTAIN_OR_SKIP",
+            reason=f"Maximum {MAX_INTERVIEW_TURNS}-question interview limit reached.",
+        )
+
+    if (
+        not checklist_available
+        or fallback_used
+        or evaluation is None
+        or evaluation_provenance != "runtime_declared"
+    ):
+        return AdaptiveDecision(
+            action="ABSTAIN_OR_SKIP" if not has_eligible_next_topic else "MOVE_TO_NEXT_TOPIC",
+            reason="Insufficient validated evidence or fallback evaluation; advancing without penalty.",
+        )
+
+    by_id: dict[str, FactResult] = {fr.fact_id: fr for fr in evaluation.fact_results}
+    required_facts = [f for f in expected_facts if f.required]
+    unresolved_required = tuple(
+        f.fact_id
+        for f in required_facts
+        if f.fact_id not in by_id or by_id[f.fact_id].status in ("partial", "absent", "contradicted")
+    )
+    all_required_covered = bool(required_facts) and all(
+        f.fact_id in by_id and by_id[f.fact_id].status == "covered"
+        for f in required_facts
+    )
+    has_contradicted_fact = any(fr.status == "contradicted" for fr in evaluation.fact_results)
+
+    spec = evaluation.specificity
+    if spec == "no_answer":
+        return AdaptiveDecision(
+            action="MOVE_TO_NEXT_TOPIC" if has_eligible_next_topic else "ABSTAIN_OR_SKIP",
+            reason="Candidate provided no answer; moving to next topic without follow-up loop.",
+            unresolved_required_fact_ids=unresolved_required,
+            all_required_covered=all_required_covered,
+        )
+
+    if spec == "specific_correct" and all_required_covered:
+        if project_id is not None and area is not None and level is not None and level < 4:
+            next_lvl: SkillLevel = level + 1  # type: ignore[assignment]
+            next_cell = state.coverage_matrix.get_cell(project_id, area, next_lvl)
+            if _is_cell_selectable(next_cell, state.coverage_matrix):
+                return AdaptiveDecision(
+                    action="ADVANCE_DIFFICULTY",
+                    reason=f"All required facts covered; advancing {area} to level {next_lvl}.",
+                    target_level=next_lvl,
+                    unresolved_required_fact_ids=(),
+                    all_required_covered=True,
+                )
+        return AdaptiveDecision(
+            action="MOVE_TO_NEXT_TOPIC" if has_eligible_next_topic else "ABSTAIN_OR_SKIP",
+            reason="All required facts covered at current ceiling/max level; moving to next topic.",
+            unresolved_required_fact_ids=(),
+            all_required_covered=True,
+        )
+
+    if spec == "specific_incorrect" or has_contradicted_fact:
+        if QT10_GATE_ENABLED and qt10_evidence is not None:
+            return AdaptiveDecision(
+                action="REQUEST_CLARIFICATION",
+                reason="Validated contradiction evidence available for QT-10 clarification.",
+                unresolved_required_fact_ids=unresolved_required,
+                all_required_covered=all_required_covered,
+            )
+
+    current_cell = (
+        state.coverage_matrix.get_cell(project_id, area, level)
+        if (project_id is not None and area is not None and level is not None)
+        else None
+    )
+    cell_blocked = (
+        current_cell is not None
+        and (
+            current_cell.ceiling_reached
+            or current_cell.status in ("ceiling", "ineligible")
+            or _area_has_ceiling(state.coverage_matrix, project_id, area)  # type: ignore[arg-type]
+        )
+    )
+
+    if (
+        not cell_blocked
+        and state.memory.followup_depth < max_followup_depth
+        and unresolved_required
+        and spec in ("vague", "generic", "specific_correct", "specific_incorrect")
+    ):
+        return AdaptiveDecision(
+            action="TARGETED_FOLLOWUP",
+            reason="Required expected facts remain unresolved within follow-up depth budget.",
+            unresolved_required_fact_ids=unresolved_required,
+            all_required_covered=all_required_covered,
+        )
+
+    return AdaptiveDecision(
+        action="MOVE_TO_NEXT_TOPIC" if has_eligible_next_topic else "ABSTAIN_OR_SKIP",
+        reason="Follow-up depth exhausted or cell ineligible; moving to next topic.",
+        unresolved_required_fact_ids=unresolved_required,
+        all_required_covered=all_required_covered,
+    )
+
+
+def update_memory_after_turn(
+    state: AdaptiveSelectorState,
+    *,
+    turn_index: int,
+    pq_id: str,
+    asked_question: str,
+    candidate_answer: str,
+    evaluation: Evaluation | None,
+    expected_facts: Sequence[ExpectedFact],
+    decision: AdaptiveDecision,
+    project_id: str | None,
+    area: AreaName | None,
+    level: SkillLevel | None,
+    parent_pq_id: str | None = None,
+) -> bool:
+    """Atomically construct, validate, and commit a new ``InterviewMemory`` for *turn_index*.
+
+    Idempotent: returns ``False`` if *turn_index* was already committed.
+    """
+    if turn_index in state.memory.committed_turns:
+        return False
+
+    next_mem = state.memory.model_copy(deep=True)
+    resolved_parent, root_pq_id, depth = resolve_lineage(
+        next_mem,
+        pq_id=pq_id,
+        parent_pq_id=parent_pq_id,
+    )
+    next_mem.lineage_by_pq_id[pq_id] = (resolved_parent, root_pq_id)
+    next_mem.depth_by_pq_id[pq_id] = depth
+
+    clean_q = sanitize_single_line(asked_question)
+    norm_q = normalize(clean_q)
+    if pq_id not in next_mem.asked_question_ids:
+        next_mem.asked_question_ids.append(pq_id)
+    if norm_q and norm_q not in next_mem.asked_questions:
+        next_mem.asked_questions.append(norm_q)
+
+    covered_ids: list[str] = []
+    unresolved_ids: list[str] = []
+    prior_covered = {
+        fid
+        for summary in next_mem.turn_history
+        if summary.root_pq_id == root_pq_id
+        for fid in summary.covered_fact_ids
+    }
+    if evaluation is not None:
+        by_id = {fr.fact_id: fr for fr in evaluation.fact_results}
+        for fact in expected_facts:
+            res = by_id.get(fact.fact_id)
+            if res is None:
+                if fact.required and fact.fact_id not in prior_covered:
+                    unresolved_ids.append(fact.fact_id)
+                continue
+            if res.status == "covered":
+                covered_ids.append(fact.fact_id)
+            elif res.status == "contradicted":
+                if fact.fact_id in prior_covered:
+                    next_mem.consistency_flags.append(
+                        ConsistencyIndicator(
+                            turn_index=turn_index,
+                            root_pq_id=root_pq_id,
+                            fact_id=fact.fact_id,
+                            kind="fact_contradiction",
+                            detail=sanitize_single_line(
+                                f"Turn {turn_index} conflicted with previously covered fact {fact.fact_id}."
+                            ),
+                        )
+                    )
+                elif fact.required:
+                    unresolved_ids.append(fact.fact_id)
+            elif fact.required and fact.fact_id not in prior_covered:
+                unresolved_ids.append(fact.fact_id)
+
+        if evaluation.specificity == "specific_incorrect" and prior_covered:
+            next_mem.consistency_flags.append(
+                ConsistencyIndicator(
+                    turn_index=turn_index,
+                    root_pq_id=root_pq_id,
+                    fact_id=None,
+                    kind="assertion_conflict",
+                    detail=sanitize_single_line(
+                        f"Turn {turn_index} graded specific_incorrect on {root_pq_id} after prior coverage."
+                    ),
+                )
+            )
+
+    prev_unresolved = list(next_mem.unresolved_facts.get(root_pq_id, ()))
+    all_covered_now = prior_covered | set(covered_ids)
+    merged_unresolved = [
+        fid
+        for fid in dict.fromkeys([*prev_unresolved, *unresolved_ids])
+        if fid not in all_covered_now
+    ]
+    next_mem.unresolved_facts[root_pq_id] = merged_unresolved
+
+    if decision.all_required_covered:
+        cell_key = _topic_cell_key(project_id, area, level)
+        if cell_key is not None and cell_key not in next_mem.covered_topics:
+            next_mem.covered_topics.append(cell_key)
+
+    excerpt = sanitize_single_line(candidate_answer)[:MAX_CONTEXT_ANSWER_EXCERPT_CHARS]
+    next_mem.turn_history.append(
+        CompactTurnSummary(
+            turn_index=turn_index,
+            pq_id=pq_id,
+            parent_pq_id=resolved_parent,
+            root_pq_id=root_pq_id,
+            asked_question=clean_q,
+            answer_excerpt=excerpt,
+            area=area,
+            level=level,
+            specificity=evaluation.specificity if evaluation is not None else "no_answer",
+            covered_fact_ids=covered_ids,
+            unresolved_fact_ids=unresolved_ids,
+            action_taken=decision.action,
+        )
+    )
+    next_mem.last_action = decision.action
+    next_mem.followup_root_pq_id = root_pq_id
+    next_mem.followup_depth = depth
+    next_mem.committed_turns.append(turn_index)
+
+    validated = InterviewMemory.model_validate(next_mem.model_dump(mode="python"))
+    state.memory = validated
+    return True
+
+
+def recover_memory_after_failed_evaluation(
+    state: AdaptiveSelectorState,
+    *,
+    turn_index: int,
+    pq_id: str,
+    asked_question: str,
+    project_id: str | None,
+    area: AreaName | None,
+    level: SkillLevel | None,
+    parent_pq_id: str | None = None,
+) -> bool:
+    """Idempotently record turn metadata on failed/mock evaluation without mutating fact/topic scores."""
+    if turn_index in state.memory.committed_turns:
+        return False
+
+    next_mem = state.memory.model_copy(deep=True)
+    resolved_parent, root_pq_id, depth = resolve_lineage(
+        next_mem,
+        pq_id=pq_id,
+        parent_pq_id=parent_pq_id,
+    )
+    next_mem.lineage_by_pq_id[pq_id] = (resolved_parent, root_pq_id)
+    next_mem.depth_by_pq_id[pq_id] = depth
+
+    clean_q = sanitize_single_line(asked_question)
+    norm_q = normalize(clean_q)
+    if pq_id not in next_mem.asked_question_ids:
+        next_mem.asked_question_ids.append(pq_id)
+    if norm_q and norm_q not in next_mem.asked_questions:
+        next_mem.asked_questions.append(norm_q)
+
+    next_mem.turn_history.append(
+        CompactTurnSummary(
+            turn_index=turn_index,
+            pq_id=pq_id,
+            parent_pq_id=resolved_parent,
+            root_pq_id=root_pq_id,
+            asked_question=clean_q,
+            answer_excerpt="",
+            area=area,
+            level=level,
+            specificity="fallback_unverified",
+            covered_fact_ids=[],
+            unresolved_fact_ids=[],
+            action_taken="ABSTAIN_OR_SKIP",
+        )
+    )
+    next_mem.last_action = "ABSTAIN_OR_SKIP"
+    next_mem.followup_root_pq_id = root_pq_id
+    next_mem.followup_depth = depth
+    next_mem.committed_turns.append(turn_index)
+
+    validated = InterviewMemory.model_validate(next_mem.model_dump(mode="python"))
+    state.memory = validated
+    return True
+
+
+def build_bounded_followup_context(
+    memory: InterviewMemory,
+    *,
+    root_pq_id: str,
+    original_question: str,
+    max_turns: int = 2,
+    max_total_chars: int = MAX_CONTEXT_TOTAL_CHARS,
+) -> BoundedFollowupContext:
+    """Build a compact bounded context for MT-10 / MT-08 from ``InterviewMemory``."""
+    root_turns = [t for t in memory.turn_history if t.root_pq_id == root_pq_id]
+    recent = root_turns[-max(1, max_turns) :]
+    covered_ids = tuple(
+        dict.fromkeys(fid for t in root_turns for fid in t.covered_fact_ids)
+    )
+    unresolved_ids = tuple(memory.unresolved_facts.get(root_pq_id, ()))[:3]
+
+    clean_orig = sanitize_single_line(original_question)[:400]
+    parts: list[str] = []
+    remaining = max(200, max_total_chars - len(clean_orig))
+    for item in recent:
+        line = (
+            f"T{item.turn_index} [{item.specificity}]: "
+            f"Q={item.asked_question[:160]} | A={item.answer_excerpt[:MAX_CONTEXT_ANSWER_EXCERPT_CHARS]}"
+        )
+        if len(line) + 2 > remaining:
+            break
+        parts.append(line)
+        remaining -= len(line) + 1
+    summary_text = "\n".join(parts)
+    total_chars = len(clean_orig) + len(summary_text)
+    return BoundedFollowupContext(
+        original_question=clean_orig,
+        recent_turn_summary=summary_text,
+        covered_fact_ids=covered_ids,
+        unresolved_fact_ids=unresolved_ids,
+        total_chars=total_chars,
+    )
+
+
 __all__ = [
+    "AdaptiveAction",
+    "AdaptiveDecision",
     "AdaptiveSelectorState",
+    "BoundedFollowupContext",
+    "CompactTurnSummary",
+    "ConsistencyIndicator",
+    "DEFAULT_MAX_FOLLOWUP_DEPTH",
+    "InterviewMemory",
     "QT10ClarificationEvidence",
     "SelectedSuggestion",
     "SelectionDirective",
     "TurnEvaluationContext",
     "apply_turn_evaluation",
+    "build_bounded_followup_context",
+    "decide_next_adaptive_action",
     "is_question_resume_only_fallback",
     "reconcile_asked_question",
+    "record_asked_in_memory",
+    "recover_memory_after_failed_evaluation",
     "render_suggestion_payload",
+    "resolve_lineage",
     "resolve_min_q",
     "select_next_question",
+    "update_memory_after_turn",
 ]

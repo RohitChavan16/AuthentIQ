@@ -23,13 +23,14 @@ from ai_interviewer.llm_gateway import (
     BuiltPrompt,
     GenerationConfig,
     LLMGateway,
+    LLMRuntime,
     MockLLMRuntime,
     RawGeneration,
     RuntimeCrashError,
     RuntimeConfig,
     RuntimeUnavailableError,
 )
-from ai_interviewer.models import CodeAnchor, CommitAnchor, ExpectedFact, RepoInput
+from ai_interviewer.models import CodeAnchor, CommitAnchor, ExpectedFact, FactGroundingResult, RepoInput
 from ai_interviewer.planner import SelectedSuggestion, build_question_pool
 from ai_interviewer.planner.selector import AdaptiveSelectorState
 from ai_interviewer.registry import REGISTRY, HeuristicDefinition, HeuristicRegistry
@@ -1079,8 +1080,34 @@ def test_copilot_explicit_llama_cpp_failure_does_not_fall_back(tmp_path: Path) -
 
 def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> None:
     """F-03: Mapped interviewer_own updates coverage iff checklist+evidence+mapping are valid; guards reject invalid paths."""
+    class _ScriptedAskedRuntime(LLMRuntime):
+        def __init__(self, responder=None) -> None:
+            self._delegate = MockLLMRuntime(responder=responder)
+
+        @property
+        def runtime_id(self) -> str:
+            return "scripted-asked-test"
+
+        def initialize(self) -> None:
+            self._delegate.initialize()
+
+        def generate(self, prompt: BuiltPrompt, config: GenerationConfig, cancel_token=None) -> RawGeneration:
+            _ = cancel_token
+            raw = self._delegate.generate(prompt, config)
+            return RawGeneration(
+                text=raw.text,
+                finish_reason=raw.finish_reason,
+                evaluation_provenance="runtime_declared",
+            )
+
+        def restart(self) -> None:
+            self._delegate.restart()
+
+        def close(self) -> None:
+            self._delegate.close()
+
     params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
-    copilot = AuthentIQCopilot()
+    copilot = AuthentIQCopilot(runtime=_ScriptedAskedRuntime())
     copilot.start(**params)
     assert copilot.selector_state is not None
 
@@ -1168,7 +1195,7 @@ def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> 
             )
         return RawGeneration(text='{"assertions": []}', finish_reason="stop")
 
-    guarded_copilot = AuthentIQCopilot(runtime=MockLLMRuntime(responder=_specific_correct_no_evidence_gw))
+    guarded_copilot = AuthentIQCopilot(runtime=_ScriptedAskedRuntime(_specific_correct_no_evidence_gw))
     guarded_copilot.start(**params)
     guarded_copilot.suggest()
     guarded_copilot.asked(own_q)
@@ -1178,7 +1205,21 @@ def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> 
         update={
             "mapped_project_id": "nonexistent_proj",
             "expected_facts": [
-                ExpectedFact(fact_id="bad_fact", text="Missing anchors.", anchors=[], required=True)
+                ExpectedFact(
+                    fact_id="bad_fact",
+                    text="Missing anchors.",
+                    anchors=[],
+                    required=True,
+                    grounding=FactGroundingResult(
+                        fact_id="bad_fact",
+                        structural_valid=True,
+                        structural_status="valid",
+                        semantic_status="supported",
+                        assessable=True,
+                        full_coverage_allowed=True,
+                        validation_method="deterministic_template",
+                    ),
+                )
             ],
             "checklist_mode": "adhoc_mt07",
             "insufficient_evidence": False,
@@ -1193,7 +1234,7 @@ def test_f03_interviewer_own_evaluation_and_guard_invariants(tmp_path: Path) -> 
     )
 
     # 7. Suggested_modified continues updating its target cell normally
-    guarded_copilot2 = AuthentIQCopilot()
+    guarded_copilot2 = AuthentIQCopilot(runtime=_ScriptedAskedRuntime())
     guarded_copilot2.start(**params)
     s_mod = guarded_copilot2.suggest()
     assert guarded_copilot2.outstanding_suggestion is not None and guarded_copilot2.outstanding_suggestion.question is not None

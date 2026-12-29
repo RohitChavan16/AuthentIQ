@@ -37,6 +37,7 @@ from ai_interviewer.models import (
     CodeAnchor,
     CommitAnchor,
     EvidenceItem,
+    FactGroundingResult,
     GitFacts,
     JobDescriptionAnchor,
     JobRequirement,
@@ -611,6 +612,15 @@ def test_render_brief_rejects_unvalidated_answer_and_cross_repo_evidence(
             AnswerAnchor(turn=1, quote="I wrote it"),
         ],
         produced_by="test",
+        grounding=FactGroundingResult(
+            fact_id="c2",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     assert ledger.append(ev_answer, ctx, in_brief=False)
 

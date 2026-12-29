@@ -20,6 +20,10 @@ from ai_interviewer.evaluator.asked_handler import (
     resolve_h02_threshold,
 )
 from ai_interviewer.evaluator.feedback_renderer import render_feedback
+from ai_interviewer.evaluator.followup_validator import (
+    FollowupValidationResult,
+    validate_mt10_output,
+)
 from ai_interviewer.evaluator.grader import (
     AnswerEvidenceSpan,
     AssertionExtractionResult,
@@ -46,6 +50,7 @@ __all__ = [
     "AssertionVerification",
     "ChecklistMode",
     "ClassificationScope",
+    "FollowupValidationResult",
     "PendingChecklistSpec",
     "GradingResult",
     "answer_evidence_quote",
@@ -61,5 +66,6 @@ __all__ = [
     "resolve_adhoc_checklist",
     "resolve_h02_threshold",
     "render_feedback",
+    "validate_mt10_output",
     "verify_assertions",
 ]

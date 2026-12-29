@@ -22,6 +22,7 @@ from ai_interviewer.llm_gateway.tasks import (
     MT07Input,
     MT08Input,
     MT09Input,
+    MT10Input,
     ModelTaskSpec,
     TaskId,
     TaskInput,
@@ -115,6 +116,16 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
         f"{_SECURITY_PREAMBLE} "
         "Task MT-09 (assertion_extract): Extract exact-span factual assertions "
         "and their kind from the candidate answer."
+    ),
+    "MT-10": (
+        f"{_SECURITY_PREAMBLE} "
+        "Task MT-10 (followup_generate): Generate ONE concise, single-line technical "
+        "follow-up question targeting ONLY the supplied unresolved_fact_ids. "
+        "Rules: "
+        "1) Cite only exact fact_ids from unresolved_fact_ids in target_expected_fact_ids (1-3 IDs). "
+        "2) Do NOT invent new ExpectedFacts, file paths, symbols, or repository claims not present in excerpts. "
+        "3) Do NOT repeat the original question or copy candidate answer prose. "
+        "4) Keep followup_question single-line, neutral, and focused on the missing technical mechanism."
     ),
     "EV-01": (
         f"{_SECURITY_PREAMBLE} "
@@ -306,6 +317,44 @@ def _render_user_blocks(task_id: TaskId, task_input: TaskInput) -> str:
                 "candidate_answer", task_input.candidate_answer, "candidate_answer"
             )
         )
+    elif isinstance(task_input, MT10Input):
+        blocks.append(
+            format_untrusted_block(
+                "original_question", task_input.original_question, "asked_question"
+            )
+        )
+        blocks.append(
+            format_untrusted_block(
+                "candidate_answer", task_input.candidate_answer, "candidate_answer"
+            )
+        )
+        blocks.append(
+            format_untrusted_block(
+                "target_metadata",
+                f"area={task_input.area} level={task_input.level} unresolved={','.join(task_input.unresolved_fact_ids)} covered={','.join(task_input.covered_fact_ids)}",
+                "question_metadata",
+            )
+        )
+        for idx, item in enumerate(task_input.checklist):
+            blocks.append(
+                format_untrusted_block(
+                    f"checklist[{idx}]:{item.fact_id}", item.text, "expected_fact"
+                )
+            )
+        if task_input.recent_turn_summary:
+            blocks.append(
+                format_untrusted_block(
+                    "recent_turn_summary", task_input.recent_turn_summary, "turn_summary"
+                )
+            )
+        for idx, excerpt in enumerate(task_input.excerpts):
+            blocks.append(
+                format_untrusted_block(
+                    f"excerpt[{idx}]:{excerpt.excerpt_id}",
+                    excerpt.content,
+                    f"repo_{excerpt.source_type}",
+                )
+            )
     elif isinstance(task_input, FactGroundingInput):
         blocks.append(
             format_untrusted_block("expected_fact", task_input.fact_text, "expected_fact")

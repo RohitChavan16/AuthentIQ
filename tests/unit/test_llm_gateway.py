@@ -43,7 +43,7 @@ from ai_interviewer.llm_gateway import (
 )
 from ai_interviewer.llm_gateway.tasks import ExtractedRequirement
 
-EXPECTED_MT_IDS = tuple(f"MT-0{i}" for i in range(1, 10))
+EXPECTED_MT_IDS = (*tuple(f"MT-0{i}" for i in range(1, 10)), "MT-10")
 
 
 def _sample_inputs() -> dict[str, object]:
@@ -71,12 +71,12 @@ def _sample_inputs() -> dict[str, object]:
 
 
 def test_mt01_through_mt09_registered_exactly_once() -> None:
-    """All MT-01..MT-09 tasks are registered once and MT-10 is excluded."""
+    """All MT-01..MT-10 tasks are registered once and unregistered IDs are excluded."""
     ids = list_task_ids()
     assert ids == EXPECTED_MT_IDS
-    assert len(ids) == len(set(ids)) == 9
+    assert len(ids) == len(set(ids)) == 10
     assert set(TASK_REGISTRY.keys()) == set(EXPECTED_MT_IDS)
-    assert "MT-10" not in TASK_REGISTRY
+    assert "MT-11" not in TASK_REGISTRY
 
 
 def test_unknown_task_id_raises_key_error() -> None:
@@ -147,7 +147,7 @@ def test_mt08_evaluation_provenance_survives_runtime_delegation(runtime_kind: st
     assert response.model_copy(update={"cached": True}).evaluation_provenance == expected
 
     with pytest.raises(KeyError):
-        get_task("MT-10")
+        get_task("MT-11")
 
     gw = LLMGateway()
     with pytest.raises(KeyError):

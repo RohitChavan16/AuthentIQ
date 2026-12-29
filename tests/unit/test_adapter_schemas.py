@@ -205,7 +205,8 @@ def test_class_system_worker_thread_lifecycle_and_validate_py_parity(tmp_path: P
     assert worker_thread_ids and creator_thread_id not in worker_thread_ids
     assert sugg1["question"] is None
     assert asked1 == {}
-    assert "follow_up" in fb1 and fb1["follow_up"]
+    assert "Simulation only" in fb1["assessment"]
+    assert fb1["follow_up"] is None
     assert rep["verdict"] == "Inconclusive"
     assert rep["skills"]["ownership"] == {"level": None, "evidence": []}
 
@@ -290,7 +291,8 @@ def test_missing_files_degrade_cleanly_and_invalid_state_preserves_state(tmp_pat
         copilot.notes()
     # Valid record still succeeds after rejected notes()
     fb = copilot.record("Valid answer.")
-    assert "insufficient validated checklist evidence" in fb["assessment"]
+    assert "Simulation only" in fb["assessment"]
+    assert fb["follow_up"] is None
 
 
 def test_standalone_rank_fresh_object_and_permutation_invariance(tmp_path: Path) -> None:

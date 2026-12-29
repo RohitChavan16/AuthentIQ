@@ -71,6 +71,13 @@ from ai_interviewer.judgment import (
     register_repo_git_metadata_provenance,
     scope_key,
 )
+from ai_interviewer.llm_gateway import (
+    BuiltPrompt,
+    GenerationConfig,
+    LLMRuntime,
+    MockLLMRuntime,
+    RawGeneration,
+)
 from ai_interviewer.models import (
     AnswerAnchor,
     AssertionItem,
@@ -81,6 +88,7 @@ from ai_interviewer.models import (
     Evaluation,
     EvidenceItem,
     ExpectedFact,
+    FactGroundingResult,
     FactResult,
     FeedbackContent,
     GitFacts,
@@ -347,10 +355,48 @@ def test_internal_d8_models_json_roundtrip_and_strict_bounds() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _grounding(fact_id: str) -> FactGroundingResult:
+    return FactGroundingResult(
+        fact_id=fact_id,
+        structural_valid=True,
+        structural_status="valid",
+        semantic_status="supported",
+        assessable=True,
+        full_coverage_allowed=True,
+        validation_method="deterministic_template",
+    )
+
+
 def test_copilot_persists_session_multi_turn_evaluation_history(tmp_path: Path) -> None:
     """AuthentIQCopilot preserves every turn's Evaluation/Assertions in memory and resets cleanly."""
+    class _ScriptedJudgmentRuntime(LLMRuntime):
+        def __init__(self) -> None:
+            self._delegate = MockLLMRuntime()
+
+        @property
+        def runtime_id(self) -> str:
+            return "scripted-judgment-test"
+
+        def initialize(self) -> None:
+            self._delegate.initialize()
+
+        def generate(self, prompt: BuiltPrompt, config: GenerationConfig, cancel_token=None) -> RawGeneration:
+            _ = cancel_token
+            raw = self._delegate.generate(prompt, config)
+            return RawGeneration(
+                text=raw.text,
+                finish_reason=raw.finish_reason,
+                evaluation_provenance="runtime_declared",
+            )
+
+        def restart(self) -> None:
+            self._delegate.restart()
+
+        def close(self) -> None:
+            self._delegate.close()
+
     params1 = _stage_candidate("candidate_01", tmp_path)
-    copilot = AuthentIQCopilot()
+    copilot = AuthentIQCopilot(runtime=_ScriptedJudgmentRuntime())
     copilot.start(**params1)
 
     assert copilot.judgment_state is not None
@@ -1454,6 +1500,7 @@ def test_f03_and_f08_job_fit_req_isolation_stopwords_and_evidence_links(tmp_path
         anchors=[AnswerAnchor(turn=1, quote="SQL queries use sqlite3 parameterized statements in db.py."), sql_anchor],
         produced_by="test",
         turn_index=1,
+        grounding=_grounding(qt8.expected_facts[0].fact_id),
     )
     assert ledger.append(ev_cov, val_ctx)
 
@@ -1470,6 +1517,7 @@ def test_f03_and_f08_job_fit_req_isolation_stopwords_and_evidence_links(tmp_path
         anchors=[AnswerAnchor(turn=2, quote="Vague ungrounded reply.")],
         produced_by="test",
         turn_index=2,
+        grounding=_grounding("fact_docker"),
     )
     assert ledger.append(ev_uncov, val_ctx)
 
@@ -1491,7 +1539,7 @@ def test_f03_and_f08_job_fit_req_isolation_stopwords_and_evidence_links(tmp_path
         asked_text=qt8.text,
         project_id=None,
         mapped_area="job_fit",
-        facts=list(qt8.expected_facts),
+        facts=[f.model_copy(update={"grounding": _grounding(f.fact_id)}) for f in qt8.expected_facts],
     ).model_copy(update={"matched_pq_id": qt8.pq_id})
     links_t1 = engine.record_turn_evaluation(
         state,
@@ -1529,7 +1577,7 @@ def test_f03_and_f08_job_fit_req_isolation_stopwords_and_evidence_links(tmp_path
                 asked_text="This role requires docker. Where in App did you apply it and what would you improve?",
                 project_id=None,
                 mapped_area="job_fit",
-                facts=[ExpectedFact(fact_id="fact_docker", text="Docker setup.", anchors=[sql_anchor], required=True)],
+                facts=[ExpectedFact(fact_id="fact_docker", text="Docker setup.", anchors=[sql_anchor], required=True, grounding=_grounding("fact_docker"))],
             ),
             candidate_answer="Vague ungrounded reply.",
             answer_status="answered",
@@ -1605,7 +1653,12 @@ def test_fix04a_job_fit_repo_and_answer_evidence_must_share_project(
     """D7 must not combine a repo match for one project with an answer for another."""
     from ai_interviewer.judgment.job_fit import update_job_fit_from_turn
 
-    fact = ExpectedFact(fact_id="req_fact", text="Explain the database query path.", required=True)
+    fact = ExpectedFact(
+        fact_id="req_fact",
+        text="Explain the database query path.",
+        required=True,
+        grounding=_grounding("req_fact"),
+    )
     state = JudgmentSessionState(
         job_fit_assessments={
             "req_sql": JobFitRequirementAssessment(
@@ -1677,7 +1730,12 @@ def test_fix04a_later_unrelated_project_turn_preserves_valid_job_fit_evidence() 
     """A Project B turn cannot erase or borrow Project A's valid paired evidence."""
     from ai_interviewer.judgment.job_fit import update_job_fit_from_turn
 
-    fact = ExpectedFact(fact_id="req_fact", text="Explain the query path.", required=True)
+    fact = ExpectedFact(
+        fact_id="req_fact",
+        text="Explain the query path.",
+        required=True,
+        grounding=_grounding("req_fact"),
+    )
     state = JudgmentSessionState(
         job_fit_assessments={
             "req_sql": JobFitRequirementAssessment(
@@ -2096,6 +2154,7 @@ def test_t51_candidate_level_understanding_design_and_area_assessments() -> None
         anchors=[AnswerAnchor(turn=1, quote="p1 request flow routes through validator then writes store.")],
         produced_by="grader",
         turn_index=1,
+        grounding=_grounding("f_u2"),
     )
     ans2 = EvidenceItem(
         evidence_id="ev_ans2",
@@ -2109,11 +2168,12 @@ def test_t51_candidate_level_understanding_design_and_area_assessments() -> None
         anchors=[AnswerAnchor(turn=2, quote="If traffic doubles on p2 we partition shards across worker queues.")],
         produced_by="grader",
         turn_index=2,
+        grounding=_grounding("f_dr4"),
     )
     assert ledger.append(ans1, val_ctx)
     assert ledger.append(ans2, val_ctx)
-    f_u2 = ExpectedFact(fact_id="f_u2", text="Explain entry/start behavior and downstream handling.", anchors=[], required=True)
-    f_dr4 = ExpectedFact(fact_id="f_dr4", text="How module is impacted when traffic doubles.", anchors=[], required=True)
+    f_u2 = ExpectedFact(fact_id="f_u2", text="Explain entry/start behavior and downstream handling.", anchors=[], required=True, grounding=_grounding("f_u2"))
+    f_dr4 = ExpectedFact(fact_id="f_dr4", text="How module is impacted when traffic doubles.", anchors=[], required=True, grounding=_grounding("f_dr4"))
     engine.record_turn_evaluation(
         st_multi,
         TurnEvaluationRecord(
@@ -2227,9 +2287,10 @@ def test_t51_snapshot_note_entries_and_mt09_diagnostic_provenance(tmp_path: Path
         anchors=[AnswerAnchor(turn=1, quote="save_item persists records synchronously.")],
         produced_by="grader",
         turn_index=1,
+        grounding=_grounding("f1"),
     )
     assert ledger.append(ans_ev, val_ctx)
-    f1 = ExpectedFact(fact_id="f1", text="Explain purpose of save_item.", anchors=[], required=True)
+    f1 = ExpectedFact(fact_id="f1", text="Explain purpose of save_item.", anchors=[], required=True, grounding=_grounding("f1"))
     engine.record_turn_evaluation(
         state,
         TurnEvaluationRecord(
@@ -3430,6 +3491,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         anchors=[AnswerAnchor(turn=1, quote="Deploy uses standard Linux scripts.")],
         produced_by="test",
         turn_index=1,
+        grounding=_grounding("f_unrel"),
     )
     assert ledger_s.append(ans_unrel, val_ctx_s)
     f_unrel = ExpectedFact(
@@ -3484,6 +3546,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         anchors=[AnswerAnchor(turn=2, quote="Initial version supported saving records cleanly and hit an early EOF bug.")],
         produced_by="test",
         turn_index=2,
+        grounding=_grounding("f_match"),
     )
     assert ledger_s.append(ans_match, val_ctx_s)
     f_match = ExpectedFact(
@@ -3491,6 +3554,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         text="Explain how sqlite was configured or integrated within r1.",
         anchors=[CodeAnchor(repo="r1", path="src/store.py", start_line=1, end_line=2)],
         required=True,
+        grounding=_grounding("f_match"),
     )
     links_match = engine.record_turn_evaluation(
         st_single,
@@ -3538,6 +3602,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         text=f"Describe what the initial version of App around commit {sha1[:8]} supported.",
         anchors=[CommitAnchor(repo="r1", commit=sha1)],
         required=True,
+        grounding=_grounding("f_qt6_1"),
     )
     ans_qt6 = EvidenceItem(
         evidence_id="ev_ans_qt6",
@@ -3551,6 +3616,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         anchors=[AnswerAnchor(turn=2, quote="Initial version supported saving records cleanly and hit an early EOF bug.")],
         produced_by="test",
         turn_index=2,
+        grounding=_grounding("f_qt6_1"),
     )
     assert ledger.append(ans_qt6, val_ctx)
     links_qt6 = engine.record_turn_evaluation(
@@ -3594,6 +3660,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         text=f"Describe the problem addressed in src/store.py at commit {sha2[:8]}.",
         anchors=[CommitAnchor(repo="r1", commit=sha2), CodeAnchor(repo="r1", path="src/store.py", start_line=1, end_line=2)],
         required=True,
+        grounding=_grounding("f_qt5_p"),
     )
     ans_qt5 = EvidenceItem(
         evidence_id="ev_ans_qt5",
@@ -3607,6 +3674,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         anchors=[AnswerAnchor(turn=3, quote="In commit two, store.py switched to copy rows before saving; prior commit mutated caller dict.")],
         produced_by="test",
         turn_index=3,
+        grounding=_grounding("f_qt5_p"),
     )
     assert ledger.append(ans_qt5, val_ctx)
     qt5_turn = TurnEvaluationRecord(
@@ -3685,6 +3753,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         text="Identify where python was built in App.",
         anchors=[],
         required=True,
+        grounding=_grounding("f_amb_m"),
     )
     ans_amb = EvidenceItem(
         evidence_id="ev_ans_amb",
@@ -3698,6 +3767,7 @@ def test_stage3a2b_single_and_multi_claim_routing_qt5_qt6_topic_change_and_links
         anchors=[AnswerAnchor(turn=1, quote="Deploy uses standard Linux scripts.")],
         produced_by="test",
         turn_index=1,
+        grounding=_grounding("f_amb_m"),
     )
     assert ledger.append(ans_amb, val_ctx)
     links_amb = engine.record_turn_evaluation(
@@ -4321,6 +4391,7 @@ def test_stage3a2c_compound_children_cross_turn_routing_isolation(tmp_path: Path
             anchors=[AnswerAnchor(turn=tidx, quote=quote)],
             produced_by="test",
             turn_index=tidx,
+            grounding=_grounding(f"t{tidx}"),
         )
         assert ledger.append(ev_ans, val_ctx)
 
@@ -5256,6 +5327,7 @@ def test_qt8_job_fit_routing_respects_authoritative_route_and_rejects_drift(tmp_
             ],
             produced_by="grader",
             turn_index=turn_idx,
+            grounding=_grounding(fact_id),
         )
         assert ledger.append(ev, val_ctx)
         return st, ev.evidence_id
@@ -5268,7 +5340,7 @@ def test_qt8_job_fit_routing_respects_authoritative_route_and_rejects_drift(tmp_
         project_id="p_jf",
         mapped_area="job_fit",
         mapped_level=2,
-        facts=[ExpectedFact(fact_id="f_jf_1", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+        facts=[ExpectedFact(fact_id="f_jf_1", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True, grounding=_grounding("f_jf_1"))],
     ).model_copy(update={"matched_pq_id": "pq_qt8", "matched_targets": ["req_sql"]})
     engine.record_turn_evaluation(
         st1,
@@ -5301,7 +5373,7 @@ def test_qt8_job_fit_routing_respects_authoritative_route_and_rejects_drift(tmp_
         project_id="p_jf",
         mapped_area="understanding",
         mapped_level=2,
-        facts=[ExpectedFact(fact_id="f_jf_2", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+        facts=[ExpectedFact(fact_id="f_jf_2", text="Explains SQLite usage in app.py", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True, grounding=_grounding("f_jf_2"))],
     ).model_copy(
         update={
             "source": "suggested_modified",
@@ -5343,7 +5415,7 @@ def test_qt8_job_fit_routing_respects_authoritative_route_and_rejects_drift(tmp_
         project_id="p_jf",
         mapped_area="job_fit",
         mapped_level=1,
-        facts=[ExpectedFact(fact_id="f_u_3", text="Explains run function", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True)],
+        facts=[ExpectedFact(fact_id="f_u_3", text="Explains run function", anchors=[CodeAnchor(repo="repo_jf", path="app.py", start_line=1, end_line=3)], required=True, grounding=_grounding("f_u_3"))],
     ).model_copy(
         update={
             "source": "suggested_modified",

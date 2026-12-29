@@ -32,6 +32,7 @@ from ai_interviewer.models import (
     Evaluation,
     EvidenceItem,
     ExpectedFact,
+    FactGroundingResult,
     FactResult,
     FeedbackContent,
     JobDescriptionAnchor,
@@ -147,6 +148,15 @@ def test_notes_renderer_pre_turn1_post_turn_pairing_and_conflict_handling(tmp_pa
         anchors=[AnswerAnchor(turn=1, quote="run computes and returns 42 synchronously.")],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f_ans",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     ev_paired = EvidenceItem(
         evidence_id="ev_paired",
@@ -163,6 +173,15 @@ def test_notes_renderer_pre_turn1_post_turn_pairing_and_conflict_handling(tmp_pa
         ],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f_pair",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     assert ledger.append(ev_repo_only, val_ctx)
     assert ledger.append(ev_ans_only, val_ctx)
@@ -279,6 +298,15 @@ def test_report_renderer_preserves_open_boundaries_pair_fallbacks_and_null_reaso
         ],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f_u",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     ev_dr_unpaired = EvidenceItem(
         evidence_id="ev_dr_unpaired",
@@ -292,6 +320,15 @@ def test_report_renderer_preserves_open_boundaries_pair_fallbacks_and_null_reaso
         anchors=[AnswerAnchor(turn=2, quote="Answer without repository anchor on design trade-offs.")],
         produced_by="grader",
         turn_index=2,
+        grounding=FactGroundingResult(
+            fact_id="f_dr",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     assert ledger.append(ev_u_pair, val_ctx)
     assert ledger.append(ev_dr_unpaired, val_ctx)
@@ -536,7 +573,20 @@ def test_t52_answer_integrity_five_cases_and_demo_script_placeholder_guard(tmp_p
         grounding_mode="repo_grounded",
         checklist_mode="reused_suggested",
         expected_facts=[
-            ExpectedFact(fact_id="f_u2", text="Explain entry/start behavior and downstream handling.", required=True)
+            ExpectedFact(
+                fact_id="f_u2",
+                text="Explain entry/start behavior and downstream handling.",
+                required=True,
+                grounding=FactGroundingResult(
+                    fact_id="f_u2",
+                    structural_valid=True,
+                    structural_status="valid",
+                    semantic_status="supported",
+                    assessable=True,
+                    full_coverage_allowed=True,
+                    validation_method="deterministic_template",
+                ),
+            )
         ],
     )
     for bad_answer in (
@@ -646,6 +696,15 @@ def test_t52_scoped_pairing_blocks_cross_project_and_unlinked_pairs(tmp_path: Pa
         anchors=[AnswerAnchor(turn=1, quote="fn_a validates payload before writing state.")],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f1",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     ev_code_p2 = EvidenceItem(
         evidence_id="ev_code_p2",
@@ -912,6 +971,15 @@ def test_cross_item_evidence_pairing_in_notes_and_report(tmp_path: Path) -> None
         anchors=[AnswerAnchor(turn=1, quote="handle validates inputs and returns 1.")],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f_ans",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     ev_same_item = EvidenceItem(
         evidence_id="ev_same_item",
@@ -928,6 +996,15 @@ def test_cross_item_evidence_pairing_in_notes_and_report(tmp_path: Path) -> None
         ],
         produced_by="grader",
         turn_index=1,
+        grounding=FactGroundingResult(
+            fact_id="f_same",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
     )
     assert ledger.append(ev_repo_a, val_ctx)
     assert ledger.append(ev_repo_b, val_ctx)

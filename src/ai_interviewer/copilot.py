@@ -39,6 +39,7 @@ from ai_interviewer.evaluator import (
     grade_answer,
     handle_asked_question,
     render_feedback,
+    validate_mt10_output,
     verify_assertions,
 )
 from ai_interviewer.harness_adapter.mapper import (
@@ -63,8 +64,12 @@ from ai_interviewer.job import (
     rank_projects_by_relevance,
 )
 from ai_interviewer.llm_gateway import (
+    ChecklistItem,
     LLMGateway,
     LLMRuntime,
+    MT10Input,
+    MT10Output,
+    RankedExcerpt,
     RuntimeConfig,
     create_runtime,
     get_gateway_logger,
@@ -89,10 +94,16 @@ from ai_interviewer.planner import (
     SelectedSuggestion,
     TurnEvaluationContext,
     apply_turn_evaluation,
+    build_bounded_followup_context,
     build_question_pool,
+    decide_next_adaptive_action,
+    record_asked_in_memory,
+    recover_memory_after_failed_evaluation,
     render_suggestion_payload,
     select_next_question,
+    update_memory_after_turn,
 )
+from ai_interviewer.planner.selector import _select_qt9_probe
 from ai_interviewer.registry import HeuristicRegistry
 from ai_interviewer.repo_intel.build_inspector import (
     BuildInspectionResult,
@@ -274,6 +285,7 @@ class AuthentIQCopilot:
         self._selector_state: AdaptiveSelectorState | None = None
         self._outstanding_suggestion: SelectedSuggestion | None = None
         self._outstanding_payload: dict[str, Any] | None = None
+        self._cached_followup_suggestion: SelectedSuggestion | None = None
         self._last_turn_outcome: TurnEvaluationContext | None = None
         self._asked_history: list[AskedTurnRecord] = []
         self._current_asked_record: AskedTurnRecord | None = None
@@ -464,6 +476,7 @@ class AuthentIQCopilot:
         self._selector_state = None
         self._outstanding_suggestion = None
         self._outstanding_payload = None
+        self._cached_followup_suggestion = None
         self._last_turn_outcome = None
         self._asked_history = []
         self._current_asked_record = None
@@ -778,15 +791,25 @@ class AuthentIQCopilot:
             return copy.deepcopy(fallback)
 
         try:
-            selected = select_next_question(
-                pool=pool,
-                state=sel_state,
-                mode=self._adapter._input.mode,  # noqa: SLF001
-                turn=sm.turn,
-                last_outcome=self._last_turn_outcome,
-                validation_context=val_ctx,
-                registry=self._heuristic_registry,
-            )
+            cached = self._cached_followup_suggestion
+            self._cached_followup_suggestion = None
+            if (
+                cached is not None
+                and cached.question is not None
+                and sm.turn < 10
+                and cached.question.pq_id not in sel_state.used_pq_ids
+            ):
+                selected = cached
+            else:
+                selected = select_next_question(
+                    pool=pool,
+                    state=sel_state,
+                    mode=self._adapter._input.mode,  # noqa: SLF001
+                    turn=sm.turn,
+                    last_outcome=self._last_turn_outcome,
+                    validation_context=val_ctx,
+                    registry=self._heuristic_registry,
+                )
             payload = render_suggestion_payload(
                 selected,
                 project_names_by_id=sel_state.project_names_by_id,
@@ -838,6 +861,36 @@ class AuthentIQCopilot:
             )
             self._current_asked_record = outcome.record
             self._asked_history.append(outcome.record)
+            if self._selector_state is not None:
+                asked_pq_id = (
+                    outcome.record.matched_pq_id
+                    or f"adhoc_t{outcome.record.turn_index}_{content_hash_id({'q': outcome.record.asked_text})}"
+                )
+                parent_pq_id = (
+                    self._outstanding_suggestion.question.followup_of
+                    if (
+                        (
+                            outcome.record.source == "suggested_verbatim"
+                            or (
+                                outcome.record.source == "suggested_modified"
+                                and not outcome.record.topic_changed
+                            )
+                        )
+                        and self._outstanding_suggestion is not None
+                        and self._outstanding_suggestion.question is not None
+                    )
+                    else None
+                )
+                record_asked_in_memory(
+                    self._selector_state,
+                    pq_id=asked_pq_id,
+                    asked_question=outcome.record.asked_text,
+                    parent_pq_id=parent_pq_id,
+                    area=outcome.record.mapped_area,
+                    level=outcome.record.mapped_level,
+                    project_id=outcome.record.mapped_project_id,
+                    expected_fact_ids=[f.fact_id for f in outcome.record.expected_facts],
+                )
             if self._judgment_state is not None:
                 self._judgment_engine.bind_asked_turn(self._judgment_state, outcome.record)
         except Exception:  # noqa: BLE001 - preserve asked() '{}' protocol guarantee
@@ -848,11 +901,14 @@ class AuthentIQCopilot:
 
         self._outstanding_suggestion = None
         self._outstanding_payload = None
+        self._cached_followup_suggestion = None
         self._last_turn_outcome = None
         return result
 
     def record(self, candidate_answer: str) -> dict[str, Any]:
         """Grade the active asked turn, validate its evidence, and return official Feedback."""
+        turn_deadline = self._clock() + 18.0
+        self._cached_followup_suggestion = None
         try:
             self.ensure_current_checklist()
         except Exception:  # noqa: BLE001 - conservative boundary guard before adapter record
@@ -933,13 +989,32 @@ class AuthentIQCopilot:
                 evidence_items=(),
                 fallback_used=True,
             )
+            self._recover_adaptive_memory(rec)
             self._current_asked_record = None
             return feedback
 
         feedback: dict[str, Any] | None = None
         persisted_turn = False
         try:
-            grading = grade_answer(rec, candidate_answer, gateway=gateway)
+            turn_summary = ""
+            if self._selector_state is not None:
+                cur_pq_id = (
+                    rec.matched_pq_id
+                    or f"adhoc_t{rec.turn_index}_{content_hash_id({'q': rec.asked_text})}"
+                )
+                lineage_entry = self._selector_state.memory.lineage_by_pq_id.get(cur_pq_id)
+                root_id = lineage_entry[1] if lineage_entry is not None else cur_pq_id
+                turn_summary = build_bounded_followup_context(
+                    self._selector_state.memory,
+                    root_pq_id=root_id,
+                    original_question=rec.asked_text,
+                ).recent_turn_summary
+            grading = grade_answer(
+                rec,
+                candidate_answer,
+                gateway=gateway,
+                turn_summary=turn_summary,
+            )
             if (
                 grading.evaluation_invoked
                 and grading.evaluation_provenance != "runtime_declared"
@@ -968,6 +1043,7 @@ class AuthentIQCopilot:
                     fallback_used=True,
                     evaluation_provenance=grading.evaluation_provenance,
                 )
+                self._recover_adaptive_memory(rec)
                 self._current_asked_record = None
                 return feedback
             try:
@@ -1141,6 +1217,29 @@ class AuthentIQCopilot:
                         evaluation=evaluation,
                     )
                 )
+            # Phase B: Atomic InterviewMemory update & optional QT-9/MT-10 follow-up (never alters Phase A)
+            if self._selector_state is not None:
+                if (
+                    not grading.fallback_used
+                    and grading.evaluation_provenance == "runtime_declared"
+                    and rec.classification_scope == "technical_mapped"
+                ):
+                    try:
+                        self._run_adaptive_phase_b(
+                            rec=rec,
+                            candidate_answer=candidate_answer,
+                            evaluation=evaluation,
+                            checklist_available=checklist_available,
+                            grading_fallback=grading.fallback_used,
+                            evaluation_provenance=grading.evaluation_provenance,
+                            gateway=gateway,
+                            validation_context=validation_context,
+                            turn_deadline=turn_deadline,
+                        )
+                    except Exception:  # noqa: BLE001 - Phase B failure never corrupts Phase A or record()
+                        traceback.print_exc(file=sys.stderr)
+                else:
+                    self._recover_adaptive_memory(rec)
         except Exception:  # noqa: BLE001 - preserve record protocol and state on evaluator failure
             traceback.print_exc(file=sys.stderr)
             if feedback is None:
@@ -1163,6 +1262,204 @@ class AuthentIQCopilot:
         self._current_asked_record = None
         assert feedback is not None
         return feedback
+
+    def _run_adaptive_phase_b(
+        self,
+        *,
+        rec: AskedTurnRecord,
+        candidate_answer: str,
+        evaluation: Evaluation,
+        checklist_available: bool,
+        grading_fallback: bool,
+        evaluation_provenance: str,
+        gateway: LLMGateway,
+        validation_context: ValidationContext,
+        turn_deadline: float,
+    ) -> None:
+        """Atomically update InterviewMemory and optionally cache an MT-10 follow-up."""
+        sel_state = self._selector_state
+        if sel_state is None:
+            return
+        cur_pq_id = (
+            rec.matched_pq_id
+            or f"adhoc_t{rec.turn_index}_{content_hash_id({'q': rec.asked_text})}"
+        )
+        lineage_entry = sel_state.memory.lineage_by_pq_id.get(cur_pq_id)
+        parent_pq_id = lineage_entry[0] if lineage_entry is not None else None
+        root_pq_id = lineage_entry[1] if lineage_entry is not None else cur_pq_id
+
+        decision = decide_next_adaptive_action(
+            state=sel_state,
+            turn=rec.turn_index,
+            evaluation=evaluation,
+            expected_facts=rec.expected_facts,
+            project_id=rec.mapped_project_id,
+            area=rec.mapped_area,
+            level=rec.mapped_level,
+            checklist_available=checklist_available,
+            fallback_used=grading_fallback,
+            evaluation_provenance=evaluation_provenance,
+        )
+        committed = update_memory_after_turn(
+            sel_state,
+            turn_index=rec.turn_index,
+            pq_id=cur_pq_id,
+            asked_question=rec.asked_text,
+            candidate_answer=candidate_answer,
+            evaluation=evaluation,
+            expected_facts=rec.expected_facts,
+            decision=decision,
+            project_id=rec.mapped_project_id,
+            area=rec.mapped_area,
+            level=rec.mapped_level,
+            parent_pq_id=parent_pq_id,
+        )
+        if not committed or decision.action != "TARGETED_FOLLOWUP":
+            return
+
+        pool = self._preparation.question_pool if self._preparation is not None else None
+        if pool is None or rec.mapped_area is None or rec.mapped_level is None:
+            return
+
+        # Prefer zero-LLM grounded QT-9 probe when available and cache it so suggest() cannot drop it
+        qt9_outcome = self._last_turn_outcome
+        if qt9_outcome is None and rec.mapped_area is not None and rec.mapped_level is not None:
+            qt9_outcome = TurnEvaluationContext(
+                turn_index=rec.turn_index,
+                matched_pq_id=cur_pq_id,
+                project_id=rec.mapped_project_id,
+                area=rec.mapped_area,
+                level=rec.mapped_level,
+                evaluation=evaluation,
+            )
+        if qt9_outcome is not None:
+            qt9_probe = _select_qt9_probe(
+                qt9_outcome,
+                pool=pool,
+                state=sel_state,
+                validation_context=validation_context,
+            )
+            if qt9_probe is not None:
+                self._cached_followup_suggestion = SelectedSuggestion(
+                    question=qt9_probe,
+                    reason=qt9_probe.reason,
+                    directive="qt9_probe",
+                    template_id="QT-9",
+                    is_repo_grounded=True,
+                    grounding_mode="repo_grounded",
+                )
+                return
+
+        remaining = turn_deadline - self._clock()
+        if remaining < 2.5:
+            return
+
+        root_facts = list(rec.expected_facts)
+        root_question_text = rec.asked_text
+        for pq in (*pool.questions, *pool.all_candidates):
+            if pq.pq_id == root_pq_id:
+                root_facts = list(pq.expected_facts) or root_facts
+                root_question_text = pq.text
+                break
+
+        ctx = build_bounded_followup_context(
+            sel_state.memory,
+            root_pq_id=root_pq_id,
+            original_question=root_question_text,
+        )
+        unresolved_ids = list(ctx.unresolved_fact_ids) or list(decision.unresolved_required_fact_ids)
+        if not unresolved_ids:
+            return
+
+        excerpts: list[RankedExcerpt] = []
+        seen_paths: set[str] = set()
+        for fact in root_facts:
+            if fact.fact_id not in unresolved_ids:
+                continue
+            for anc in fact.anchors:
+                if isinstance(anc, CodeAnchor) and anc.path not in seen_paths and len(excerpts) < 2:
+                    snippet, _is_trunc, err = validation_context.read_anchor_content(
+                        anc, max_bytes=1200
+                    )
+                    if snippet and err is None:
+                        seen_paths.add(anc.path)
+                        excerpts.append(
+                            RankedExcerpt(
+                                excerpt_id=f"ex_{len(excerpts) + 1}",
+                                source_type="code",
+                                content=snippet[:400],
+                            )
+                        )
+
+        mt10_input = MT10Input(
+            original_question=ctx.original_question,
+            candidate_answer=candidate_answer[:600],
+            area=rec.mapped_area,
+            level=rec.mapped_level,
+            checklist=[
+                ChecklistItem(fact_id=f.fact_id, text=f.text)
+                for f in root_facts
+                if f.fact_id in unresolved_ids
+            ],
+            unresolved_fact_ids=unresolved_ids,
+            covered_fact_ids=list(ctx.covered_fact_ids),
+            recent_turn_summary=ctx.recent_turn_summary,
+            excerpts=excerpts,
+        )
+        resp = gateway.invoke(
+            "MT-10",
+            mt10_input,
+            timeout_seconds=min(2.0, max(0.5, remaining - 0.5)),
+        )
+        if resp.fallback_used or not isinstance(resp.output, MT10Output):
+            return
+
+        val = validate_mt10_output(
+            resp.output,
+            parent_pq_id=cur_pq_id,
+            parent_question_text=rec.asked_text,
+            parent_expected_facts=root_facts,
+            unresolved_fact_ids=unresolved_ids,
+            asked_questions=sel_state.memory.asked_questions,
+            candidate_answer=candidate_answer,
+            project_id=rec.mapped_project_id,
+            area=rec.mapped_area,
+            level=rec.mapped_level,
+            parent_targets=rec.matched_targets,
+        )
+        if val.valid and val.question is not None:
+            self._cached_followup_suggestion = SelectedSuggestion(
+                question=val.question,
+                reason=val.question.reason,
+                directive="qt9_probe",
+                template_id=None,
+                is_repo_grounded=bool(val.question.anchors),
+                grounding_mode="repo_grounded" if val.question.anchors else "resume_only_fallback",
+            )
+
+    def _recover_adaptive_memory(self, rec: AskedTurnRecord) -> None:
+        """Idempotently record failed/fallback turn metadata without altering scores or facts."""
+        if self._selector_state is None:
+            return
+        try:
+            cur_pq_id = (
+                rec.matched_pq_id
+                or f"adhoc_t{rec.turn_index}_{content_hash_id({'q': rec.asked_text})}"
+            )
+            lineage_entry = self._selector_state.memory.lineage_by_pq_id.get(cur_pq_id)
+            parent_pq_id = lineage_entry[0] if lineage_entry is not None else None
+            recover_memory_after_failed_evaluation(
+                self._selector_state,
+                turn_index=rec.turn_index,
+                pq_id=cur_pq_id,
+                asked_question=rec.asked_text,
+                project_id=rec.mapped_project_id,
+                area=rec.mapped_area,
+                level=rec.mapped_level,
+                parent_pq_id=parent_pq_id,
+            )
+        except Exception:  # noqa: BLE001 - recovery never breaks record()
+            traceback.print_exc(file=sys.stderr)
 
     def _build_fallback_asked_record(self, state_machine: InterviewStateMachine | None) -> AskedTurnRecord | None:
         """Build a conservative placeholder AskedTurnRecord when adapter recorded a turn without one."""

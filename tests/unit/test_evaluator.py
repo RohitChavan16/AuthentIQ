@@ -20,6 +20,7 @@ from ai_interviewer.harness_adapter.mapper import validate_feedback_payload
 from ai_interviewer.llm_gateway.prompts import BuiltPrompt
 from ai_interviewer.llm_gateway.runtime import (
     GenerationConfig,
+    LLMRuntime,
     MockLLMRuntime,
     RawGeneration,
 )
@@ -30,12 +31,63 @@ from ai_interviewer.models import (
     CodeAnchor,
     CodeSymbol,
     ExpectedFact,
+    FactGroundingResult,
     FactResult,
     GitFacts,
     Repository,
 )
 from ai_interviewer.repo_intel.profiler import ProjectProfile
 from ai_interviewer.state_evidence.validators import ValidationContext, ValidationResult
+
+
+def _grounded_fact(
+    fact_id: str = "fact_1",
+    text: str = "Entries expire after the configured TTL.",
+    *,
+    anchors: list[CodeAnchor] | None = None,
+) -> ExpectedFact:
+    return ExpectedFact(
+        fact_id=fact_id,
+        text=text,
+        anchors=anchors or [],
+        required=True,
+        grounding=FactGroundingResult(
+            fact_id=fact_id,
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
+    )
+
+
+class _ScriptedRuntime(LLMRuntime):
+    def __init__(self, responder) -> None:
+        self._responder = responder
+
+    @property
+    def runtime_id(self) -> str:
+        return "scripted-evaluator-test"
+
+    def initialize(self) -> None:
+        return None
+
+    def generate(self, prompt: BuiltPrompt, config: GenerationConfig, cancel_token=None) -> RawGeneration:
+        _ = cancel_token
+        raw = self._responder(prompt, config)
+        return RawGeneration(
+            text=raw.text,
+            finish_reason=raw.finish_reason,
+            evaluation_provenance="runtime_declared",
+        )
+
+    def restart(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
 
 
 def _asked_record(question: str = "How does the cache expire entries?") -> AskedTurnRecord:
@@ -51,7 +103,7 @@ def _asked_record(question: str = "How does the cache expire entries?") -> Asked
         mapped_level=1,
         grounding_mode="ungrounded",
         checklist_mode="reused_suggested",
-        expected_facts=[ExpectedFact(fact_id="fact_1", text="Entries expire after the configured TTL.", required=True)],
+        expected_facts=[_grounded_fact()],
     )
 
 
@@ -129,8 +181,8 @@ def test_incomplete_mt08_output_is_not_converted_to_candidate_absence() -> None:
     rec = _asked_record().model_copy(
         update={
             "expected_facts": [
-                ExpectedFact(fact_id="fact_1", text="Fact one", required=True),
-                ExpectedFact(fact_id="fact_2", text="Fact two", required=True),
+                _grounded_fact("fact_1", "Fact one"),
+                _grounded_fact("fact_2", "Fact two"),
             ]
         }
     )
@@ -211,16 +263,16 @@ def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) 
     assert record is not None
     copilot._current_asked_record = record.model_copy(
         update={
-            "expected_facts": [ExpectedFact(fact_id="fact_1", text="TTL expiry", required=True)],
+            "expected_facts": [_grounded_fact("fact_1", "TTL expiry")],
             "checklist_mode": "reused_suggested",
             "insufficient_evidence": False,
         }
     )
-    copilot._adapter._gateway = LLMGateway(runtime=MockLLMRuntime(responder=respond))  # noqa: SLF001
+    copilot._adapter._gateway = LLMGateway(runtime=_ScriptedRuntime(respond))  # noqa: SLF001
 
     feedback = copilot.record("Entries expire after their TTL.")
 
-    assert "grading service" in feedback["assessment"]
+    assert "Assessment withheld" in feedback["assessment"]
     assert "follow_up" in feedback
     assert "evidence" not in feedback
     assert copilot.current_asked_record is None
@@ -309,11 +361,10 @@ def test_injection_directive_is_excluded_from_answer_evidence_quote(monkeypatch)
     rec = _asked_record().model_copy(
         update={
             "expected_facts": [
-                ExpectedFact(
-                    fact_id="fact_1",
-                    text="Entries expire after the configured TTL.",
+                _grounded_fact(
+                    "fact_1",
+                    "Entries expire after the configured TTL.",
                     anchors=[CodeAnchor(repo="demo", path="cache.py", start_line=1, end_line=2)],
-                    required=True,
                 )
             ]
         }
@@ -407,7 +458,7 @@ def test_ai_only_record_uses_current_asked_turn_and_injection_is_neutral(tmp_pat
             payload = {"assertions": []}
         return RawGeneration(text=json.dumps(payload), finish_reason="stop")
 
-    copilot = AuthentIQCopilot(runtime=MockLLMRuntime(responder=respond))
+    copilot = AuthentIQCopilot(runtime=_ScriptedRuntime(respond))
     copilot.start(
         resume={"pdf_path": str(tmp_path / "missing.pdf"), "text_path": str(tmp_path / "missing.txt")},
         repos=[],
@@ -422,7 +473,7 @@ def test_ai_only_record_uses_current_asked_turn_and_injection_is_neutral(tmp_pat
     copilot._current_asked_record = current.model_copy(
         update={
             "expected_facts": [
-                ExpectedFact(fact_id="current_fact", text="Entries expire after the configured TTL.", required=True)
+                _grounded_fact("current_fact", "Entries expire after the configured TTL.")
             ],
             "checklist_mode": "reused_suggested",
             "insufficient_evidence": False,
@@ -439,7 +490,7 @@ def test_ai_only_record_uses_current_asked_turn_and_injection_is_neutral(tmp_pat
     copilot._current_asked_record = current.model_copy(
         update={
             "expected_facts": [
-                ExpectedFact(fact_id="current_fact", text="Entries expire after the configured TTL.", required=True)
+                _grounded_fact("current_fact", "Entries expire after the configured TTL.")
             ],
             "checklist_mode": "reused_suggested",
             "insufficient_evidence": False,
@@ -548,11 +599,10 @@ def test_unicode_whitespace_answer_never_builds_an_answer_quote(monkeypatch) -> 
     rec = _asked_record().model_copy(
         update={
             "expected_facts": [
-                ExpectedFact(
-                    fact_id="fact_1",
-                    text="Entries expire after the configured TTL.",
+                _grounded_fact(
+                    "fact_1",
+                    "Entries expire after the configured TTL.",
                     anchors=[CodeAnchor(repo="demo", path="cache.py", start_line=1, end_line=2)],
-                    required=True,
                 )
             ]
         }
@@ -706,7 +756,7 @@ def test_def_t62_02_copilot_preserves_original_answer_and_provenance(monkeypatch
         lambda *_args, **_kwargs: ValidationResult(valid=True),
     )
 
-    copilot = AuthentIQCopilot(runtime=MockLLMRuntime(responder=respond))
+    copilot = AuthentIQCopilot(runtime=_ScriptedRuntime(respond))
     copilot.start(
         resume={"pdf_path": str(tmp_path / "missing.pdf"), "text_path": str(tmp_path / "missing.txt")},
         repos=[],
@@ -723,11 +773,10 @@ def test_def_t62_02_copilot_preserves_original_answer_and_provenance(monkeypatch
             "mapped_area": "understanding",
             "mapped_level": 2,
             "expected_facts": [
-                ExpectedFact(
-                    fact_id="current_fact",
-                    text="Computes CRC32 checksums.",
+                _grounded_fact(
+                    "current_fact",
+                    "Computes CRC32 checksums.",
                     anchors=[CodeAnchor(repo="ledgervault", path="ledgervault/store.py", start_line=1, end_line=2)],
-                    required=True,
                 )
             ],
             "checklist_mode": "reused_suggested",
@@ -875,7 +924,7 @@ def test_f04_extract_clean_answer_evidence_span_handles_prefix_middle_multi_and_
     monkeypatch.setattr(copilot_module, "validate_anchor", lambda *_a, **_kw: ValidationResult(valid=True))
     monkeypatch.setattr(validators_module, "validate_anchor", lambda *_a, **_kw: ValidationResult(valid=True))
 
-    copilot = AuthentIQCopilot(runtime=MockLLMRuntime(responder=respond))
+    copilot = AuthentIQCopilot(runtime=_ScriptedRuntime(respond))
     copilot.start(
         resume={"pdf_path": str(tmp_path / "missing.pdf"), "text_path": str(tmp_path / "missing.txt")},
         repos=[],
@@ -892,11 +941,10 @@ def test_f04_extract_clean_answer_evidence_span_handles_prefix_middle_multi_and_
             "mapped_area": "understanding",
             "mapped_level": 2,
             "expected_facts": [
-                ExpectedFact(
-                    fact_id="current_fact",
-                    text="Computes CRC32 checksums.",
+                _grounded_fact(
+                    "current_fact",
+                    "Computes CRC32 checksums.",
                     anchors=[CodeAnchor(repo="ledgervault", path="ledgervault/store.py", start_line=1, end_line=2)],
-                    required=True,
                 )
             ],
             "checklist_mode": "reused_suggested",

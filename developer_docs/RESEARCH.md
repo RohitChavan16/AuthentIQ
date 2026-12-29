@@ -45,6 +45,14 @@ More proof is active deception during interviews: Recruiters aren't just screeni
 - Using deepfakes during video interviews
 - Using the fake(someone else's) Projects or vibe coded
 
+### Section 1 Q&A
+
+**Q1. What limitations did you identify in existing hiring approaches such as ATS screening, GitHub profile reviews, coding-platform ratings and conventional technical interviews? What specific gap does AuthentiQ address?**  
+ATS tools match resume keywords without checking if claimed work is real or not. Manual GitHub reviews are slow and easily fooled by forked or copied repositories, while coding-platform ratings only measure algorithmic puzzles rather than real software engineering. Conventional interviews also struggle to catch AI-scripted or "vibe-coded" projects. AuthentIQ bridges this gap by combining static code and Git history inspection with structured, project-specific interviews, verifying both what the candidate actually built and whether they genuinely understand how their code works.
+
+**Q2. What makes verifying a candidate's actual project contribution and technical understanding difficult, and why is a separate project-authenticity assessment necessary?**  
+A candidate can study someone else's repository, read its README, and explain high-level features fluently without having written a single line of code. Conversely, genuine authors may have squashed commits, team repositories, or missing Git history. Because surface fluency and raw repository stats can both mislead, a dedicated project-authenticity assessment is necessary. Separating historical ownership from passive code understanding ensures we probe both how a project was built and why design choices were made, without guessing authorship from comprehension alone.
+
 
 ## 2. Project Authenticity and Repository Intelligence
 
@@ -55,6 +63,14 @@ Reference -> https://tree-sitter.github.io/tree-sitter/
 https://git-scm.com/docs/git-log
 https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
 https://storm.cis.fordham.edu/~gweiss/selected-papers/classic-pagerank-paper.pdf
+
+### Section 2 Q&A
+
+**Q1. What techniques can be used to understand a software repository (Git history, AST, Tree-sitter, dependency graphs and PageRank), what does each reveal, and what are their limitations?**  
+Git history reveals code evolution and authorship, but may be incomplete. Tree-sitter extracts functions, classes and imports without executing code, while dependency graphs and PageRank identify structurally important modules. However, these techniques help prioritise inspection; they cannot independently prove code ownership or understanding.
+
+**Q2. Why did you choose static repository analysis and graph-based prioritization instead of relying only on README files, commit counts or LLM-based code analysis? How do these techniques help generate meaningful project-specific questions?**  
+README files and commit counts are unreliable indicators of actual work. Analysing entire repositories also exceeds local LLM context limits. AuthentIQ uses Tree-sitter and PageRank to identify key modules, entry points and architectural patterns efficiently, grounding interview questions in verified code rather than generic claims.
 
 
 ## 3. Structured and Adaptive Technical Interviews
@@ -70,6 +86,14 @@ https://www.opm.gov/policy-data-oversight/assessment-and-selection/structured-in
 https://www.opm.gov/frequently-asked-questions/assessment-policy-faq/structured-interviews/how-do-i-create-structured-interview-questions/
 https://www.opm.gov/policy-data-oversight/assessment-and-selection/structured-interviews/guide/
 
+### Section 3 Q&A
+
+**Q1. What are the limitations of traditional fixed-question interviews and keyword-based answer evaluation? How can structured interviews evaluate technical correctness without depending on exact wording or English fluency?**  
+Fixed scripts cannot probe candidate-specific work, while keyword matching penalizes valid explanations with different wording. AuthentIQ evaluates answers against code-anchored facts and underlying mechanisms, ensuring fair assessment regardless of phrasing, answer length or English fluency.
+
+**Q2. Why are adaptive follow-up questions important? How should an interviewer decide when to ask a follow-up based on missing facts, answer specificity, difficulty and previous responses?**  
+A single top-level answer often sounds plausible on the surface while skipping critical implementation details. Adaptive follow-ups let the interviewer test depth without repeating solved topics. The decision should be driven by answer specificity and unresolved expected facts: if a response is vague or misses required facts, ask a targeted follow-up within a bounded depth limit; if all required facts are covered accurately, advance to a higher difficulty level or move on to the next uncovered project area.
+
 ## 4. Evidence-Based Assessment and Candidate Ranking
 
 LLM can hallucinate. we cannot just completely depend on the llm hence we need relevent evidence to prove whatever llm tells. I was reading below reference for this where important things was when to use llm and and when not. we can go with concept of Chain-of-Verification approach to reduce the Hallucination. 
@@ -83,6 +107,13 @@ Reference :
 https://arxiv.org/html/2510.06265v2
 https://www.opm.gov/policy-data-oversight/assessment-and-selection/structured-interviews/
 
+### Section 4 Q&A
+
+**Q1. Why should LLM-generated judgments be supported by independently validated evidence? What are the limitations of approaches such as unrestricted LLM judgment and Chain-of-Verification, and how can evidence provenance and deterministic validation improve reliability?**  
+Local LLMs can hallucinate paths, misquote answers and miss context. Model self-verification is not sufficient. AuthentIQ independently validates code anchors against Git objects and quotes against original text, ensuring only verifiable evidence enters the ledger and assessments remain auditable.
+
+**Q2. Why should ownership, understanding, design reasoning and job fit be assessed separately? Why is Pareto-based ranking with graph algorithms preferable to a simple weighted average when candidates have different strengths?**  
+Understanding or designing a project doesn't prove ownership, and strong project work doesn't guarantee job fit. Keeping these dimensions separate prevents misleading assessments. For ranking, Pareto dominance preserves trade-offs, while Tarjan's SCC and Kahn's topological sort produce a deterministic order without arbitrary weighted averages.
 
 
 ## 5. Security, Fairness and Responsible AI
@@ -96,6 +127,14 @@ Automated assessments do have limitations, including hallucinations, false contr
 Reference:
 https://genai.owasp.org/llmrisk/llm01-prompt-injection/
 https://www.nist.gov/itl/ai-risk-management-framework
+
+### Section 5 Q&A
+
+**Q1. How can direct and indirect prompt injection manipulate an AI interviewer, and what protection techniques can reduce these risks? Why are input sanitization, instruction separation and output validation all necessary?**  
+Direct injection happens when a candidate tells the grading prompt to ignore rubrics or award top marks, while indirect injection hides instructions inside READMEs, code comments, or resumes. Relying on a single defense is brittle. Input sanitization strips hidden control and bidirectional characters, instruction separation wraps external text in escaped untrusted-data blocks, and strict output validation verifies schemas, IDs, and source anchors. Together, these layers ensure injected text cannot hijack system instructions or fabricate evidence.
+
+**Q2. How can an automated hiring system avoid unfair judgments based on identity, English fluency, short answers or incomplete repository history? Why should uncertain cases produce an Inconclusive result rather than an unsupported accusation?**  
+Automated systems avoid bias by scrubbing personal identity tokens before model calls, grading technical facts rather than grammar or verbosity, and protecting concise but accurate answers from being misclassified as non-substantive. Missing Git history or ambiguous matches must never be treated as dishonesty. In hiring, false accusations of fraud are far more damaging than missed detections; therefore, when evidence is missing, unpaired, or conflicting, emitting an Inconclusive result preserves fairness and flags the case for human review.
 
 
 ## 6. Local LLM Inference and System Reliability
@@ -111,4 +150,12 @@ https://developer.nvidia.com/ai-apps-for-rtx-pcs/inference-backends
 https://huggingface.co/docs/course/main/en/chapter2/8
 https://github.com/ggml-org/llama.cpp
 https://archive.docs.nvidia.com/nim/large-language-models/1.15.0/structured-generation.html
+
+### Section 6 Q&A
+
+**Q1. What are the differences between llama.cpp, Ollama, vLLM and Hugging Face Transformers? Considering offline execution, NVIDIA T4 hardware, VRAM, latency and deployment complexity, why was llama.cpp with GGUF selected?**  
+Hugging Face Transformers is great for experimentation but slower for eager local decoding; vLLM excels at high-throughput server batching but brings heavy image size and startup overhead; Ollama wraps `llama.cpp` behind an extra background daemon. On a single offline NVIDIA T4 with 16 GB VRAM and tight startup/turn budgets, `llama.cpp` with quantized GGUF weights is lightweight, self-contained, and runs in-process with direct GPU-layer, context, and memory control—avoiding daemon or server complexity.
+
+**Q2. Why are quantization, context-window management, structured JSON generation, Pydantic validation and deterministic fallbacks important? How should model reliability be evaluated using schema validity, task accuracy, invalid references, latency and resource utilization?**  
+Quantization (such as 4-bit GGUF) fits 7B–9B models alongside KV caches inside 16 GB VRAM, while context preflight prevents prompt overflows. Structured JSON decoding and strict Pydantic validation constrain outputs, and deterministic fallbacks keep the interview running if inference fails or times out. Model reliability must be tested beyond syntax: measuring schema validity, task agreement, invalid-reference rate, fallback frequency, cold/warm latency, and peak RAM/VRAM ensures the runtime is accurate, fast, and safe under real hardware limits.
 

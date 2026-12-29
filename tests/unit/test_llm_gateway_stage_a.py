@@ -159,7 +159,7 @@ class FakeNativeRuntime(LLMRuntime):
 
 
 def _sample_payloads() -> dict[str, dict[str, Any]]:
-    """Minimal schema-valid outputs for all nine MT tasks."""
+    """Minimal schema-valid outputs for all ten MT tasks."""
     return {
         "MT-01": {
             "projects": [
@@ -194,6 +194,11 @@ def _sample_payloads() -> dict[str, dict[str, Any]]:
             "manipulation_flags": ["direct_override"],
         },
         "MT-09": {"assertions": [{"text": "Writes WAL synchronously", "kind": "behavior"}]},
+        "MT-10": {
+            "followup_question": "How does WALWriter ensure durability before acknowledging writes?",
+            "target_expected_fact_ids": ["f1"],
+            "rationale": "Targets missing durability detail.",
+        },
     }
 
 
@@ -512,9 +517,9 @@ def test_tokenizer_failure_during_preflight_falls_back_without_restart() -> None
 
 
 def test_all_nine_mt_schemas_emit_minlength_and_validate_defs_anyof_empty_whitespace() -> None:
-    """Audit all nine MT schemas: deterministic JSON Schema, minLength=1, $defs/$ref/anyOf, strict validation."""
+    """Audit all ten MT schemas: deterministic JSON Schema, minLength=1, $defs/$ref/anyOf, strict validation."""
     valid_payloads = _sample_payloads()
-    assert set(valid_payloads) == {f"MT-0{i}" for i in range(1, 10)}
+    assert set(valid_payloads) == {*(f"MT-0{i}" for i in range(1, 10)), "MT-10"}
 
     defs_tasks = {"MT-01", "MT-02", "MT-04", "MT-05", "MT-07", "MT-08", "MT-09"}
     for task_id, spec in TASK_REGISTRY.items():
@@ -580,6 +585,11 @@ def test_all_nine_mt_schemas_emit_minlength_and_validate_defs_anyof_empty_whites
         ("MT-08", {"fact_results": [], "specificity": "generic"}),
         ("MT-09", {"assertions": [{"text": "", "kind": "behavior"}]}),
         ("MT-09", {"assertions": [{"text": "Valid", "kind": "   "}]}),
+        ("MT-10", {"followup_question": "", "target_expected_fact_ids": ["f1"], "rationale": "diag"}),
+        ("MT-10", {"followup_question": "   ", "target_expected_fact_ids": ["f1"], "rationale": "diag"}),
+        ("MT-10", {"followup_question": "Valid question?", "target_expected_fact_ids": [], "rationale": "diag"}),
+        ("MT-10", {"followup_question": "Valid question?", "target_expected_fact_ids": [""], "rationale": "diag"}),
+        ("MT-10", {"followup_question": "Valid question?", "target_expected_fact_ids": ["f1"], "rationale": "   "}),
     ]
     for task_id, bad_payload in invalid_cases:
         spec = get_task(task_id)

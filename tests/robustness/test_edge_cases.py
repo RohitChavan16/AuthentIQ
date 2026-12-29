@@ -284,7 +284,8 @@ def test_empty_unicode_idk_answers_and_run_failure_with_build_success(tmp_path: 
             break
         copilot.asked(sugg["question"])
         fb = copilot.record(ans)
-        assert fb["follow_up"]
+        assert "Simulation only" in fb["assessment"]
+        assert fb["follow_up"] is None
         assert "evidence" not in fb
 
     rep = validate_report_payload(copilot.report())

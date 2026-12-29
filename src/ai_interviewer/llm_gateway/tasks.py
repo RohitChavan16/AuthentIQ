@@ -19,6 +19,7 @@ from ai_interviewer.models import (
     FactCategory,
     FactResult,
     NonEmptyText,
+    SingleLineText,
     SkillLevel,
     _StrictModel,
 )
@@ -33,6 +34,7 @@ TaskId = Literal[
     "MT-07",
     "MT-08",
     "MT-09",
+    "MT-10",
     "EV-01",
 ]
 
@@ -312,6 +314,33 @@ class MT09Output(_StrictModel):
 
 
 # ---------------------------------------------------------------------------
+# MT-10: followup_generate
+# ---------------------------------------------------------------------------
+
+
+class MT10Input(_StrictModel):
+    """Bounded context for generating a targeted follow-up question."""
+
+    original_question: NonEmptyText
+    candidate_answer: str
+    area: AreaName
+    level: SkillLevel
+    checklist: list[ChecklistItem] = Field(default_factory=list, max_length=10)
+    unresolved_fact_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    covered_fact_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    recent_turn_summary: str = ""
+    excerpts: list[RankedExcerpt] = Field(default_factory=list, max_length=4)
+
+
+class MT10Output(_StrictModel):
+    """Strict structured output for MT-10 targeted follow-up generation."""
+
+    followup_question: SingleLineText
+    target_expected_fact_ids: list[NonEmptyText] = Field(min_length=1, max_length=3)
+    rationale: SingleLineText
+
+
+# ---------------------------------------------------------------------------
 # EV-01: fact_grounding_validate (internal evidence-grounding verification)
 # ---------------------------------------------------------------------------
 
@@ -361,6 +390,7 @@ TaskInput = Union[
     MT07Input,
     MT08Input,
     MT09Input,
+    MT10Input,
     FactGroundingInput,
 ]
 
@@ -374,6 +404,7 @@ TaskOutput = Union[
     MT07Output,
     MT08Output,
     MT09Output,
+    MT10Output,
     FactGroundingOutput,
 ]
 
@@ -588,6 +619,18 @@ def _fallback_mt09(inp: MT09Input) -> MT09Output:
     return MT09Output(assertions=[])
 
 
+def _fallback_mt10(inp: MT10Input) -> MT10Output:
+    """Conservative deterministic fallback for MT-10 targeting the first unresolved fact."""
+    target_id = inp.unresolved_fact_ids[0] if inp.unresolved_fact_ids else (
+        inp.checklist[0].fact_id if inp.checklist else "fact_fallback"
+    )
+    return MT10Output(
+        followup_question="Could you walk through the specific implementation details that are still missing?",
+        target_expected_fact_ids=[target_id],
+        rationale="Fallback follow-up targeting unresolved expected fact.",
+    )
+
+
 def _fallback_ev01(inp: FactGroundingInput) -> FactGroundingOutput:
     """Conservative fail-closed fallback for EV-01 (never promotes unvalidated facts)."""
     _ = inp
@@ -710,6 +753,16 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         max_tokens=256,
         fallback_fn=_fallback_mt09,
     ),
+    ModelTaskSpec(
+        task_id="MT-10",
+        name="followup_generate",
+        purpose="Generate one concise single-line follow-up targeting unresolved expected facts.",
+        used_by="evaluator",
+        input_model=MT10Input,
+        output_model=MT10Output,
+        max_tokens=64,
+        fallback_fn=_fallback_mt10,
+    ),
 )
 
 TASK_REGISTRY: dict[str, ModelTaskSpec] = {spec.task_id: spec for spec in _TASK_SPECS}
@@ -767,6 +820,8 @@ __all__ = [
     "MT08Output",
     "MT09Input",
     "MT09Output",
+    "MT10Input",
+    "MT10Output",
     "ModelTaskSpec",
     "RankedExcerpt",
     "TaskId",
