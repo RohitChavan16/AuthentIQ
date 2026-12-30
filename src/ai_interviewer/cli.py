@@ -1,4 +1,4 @@
-"""Local development entry point for the AuthentIQ package scaffold.
+"""Local development entry point for the AuthentIQ package.
 
 This module provides a standalone status CLI for local verification during
 development. It is separate from ``ai_interviewer.harness_adapter`` and does
@@ -13,15 +13,14 @@ from collections.abc import Sequence
 
 from ai_interviewer import __version__
 
-IMPLEMENTED_STATUS = "Phase 0 / T-0.2 repository foundation scaffold"
-UNIMPLEMENTED_NOTE = (
-    "AuthentIQ is currently under development. Candidate ingestion, repository "
-    "intelligence, claim verification, interview planning, answer evaluation, "
-    "judgment, ranking, and local LLM gateway modules are not implemented yet."
+IMPLEMENTED_STATUS = "Core 11-module interview, evidence, judgment, and ranking platform implemented"
+RUNTIME_NOTE = (
+    "Default runtime backend is deterministic mock mode (MockLLMRuntime); "
+    "configure AUTHENTIQ_RUNTIME_BACKEND=llama_cpp with AUTHENTIQ_MODEL_PATH for local GGUF inference."
 )
 HARNESS_NOTE = (
-    "Local entry point only (separate from the organiser's 7-method "
-    "starter-kit harness)."
+    "Local status CLI only — run assessments via ai_interviewer.copilot:AuthentIQCopilot "
+    "or ai_interviewer.harness_adapter.stdio_server with the starter-kit harness."
 )
 
 
@@ -32,7 +31,7 @@ def format_status_message() -> str:
         f"AuthentIQ v{__version__}",
         f"Status: {IMPLEMENTED_STATUS}",
         f"Python: {py_version} ({sys.platform})",
-        UNIMPLEMENTED_NOTE,
+        RUNTIME_NOTE,
         HARNESS_NOTE,
     ]
     return "\n".join(lines)

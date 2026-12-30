@@ -1,4 +1,4 @@
-"""Smoke tests for T-0.2 package scaffold and local development entry point."""
+"""Smoke tests for package imports and local development entry point."""
 
 from __future__ import annotations
 
@@ -39,15 +39,15 @@ def test_package_and_subpackages_import() -> None:
         assert module.__name__ == f"ai_interviewer.{name}"
 
 
-def test_local_cli_reports_under_development_status(capsys) -> None:
-    """Verify local entry point identifies AuthentIQ and reports dev status."""
+def test_local_cli_reports_implemented_status(capsys) -> None:
+    """Verify local entry point identifies AuthentIQ and reports runtime status."""
     exit_code = cli.main([])
     captured = capsys.readouterr()
 
     assert exit_code == 0
     assert "AuthentIQ" in captured.out
-    assert "under development" in captured.out.lower()
-    assert "not implemented" in captured.out.lower()
+    assert "implemented" in captured.out.lower()
+    assert "starter-kit harness" in captured.out.lower()
 
 
 def test_module_entrypoint_runs_with_pythonpath() -> None:
@@ -71,7 +71,7 @@ def test_module_entrypoint_runs_with_pythonpath() -> None:
 
     assert result.returncode == 0
     assert "AuthentIQ" in result.stdout
-    assert "under development" in result.stdout.lower()
+    assert "implemented" in result.stdout.lower()
 
 
 def test_f01_standalone_and_varied_order_imports_have_no_cycles() -> None:

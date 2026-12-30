@@ -48,29 +48,9 @@ The architecture separates probabilistic model tasks from deterministic system c
 
 ### 2.1 High-Level Architecture Diagram
 
-```mermaid
-flowchart TB
-    IN["Candidate Inputs: Resume, Repos (main), JD, Build Results"] --> ING["ingest: Hygiene, Segmenter, Identity Scrubber"]
-    ING --> REPO["repo_intel: Git main + Tree-sitter + Build Inspector"]
-    REPO --> CLM["claims: 1-to-1 Bipartite Match + Verification"]
-    ING --> JOB["job: JD Extraction + Equal-Weight Relevance"]
-    CLM --> POOL["planner: CoverageMatrix + Anchored Question Pool"]
-    JOB --> POOL
-    POOL --> BRIEF["report_rank: Brief"]
+This diagram illustrates the high level architecture
 
-    SEL["suggest(): Deterministic Selector"] --> ASK["asked(q): Similarity + Turn State"]
-    ASK --> EVAL["record(answer): Checklist + Grading + answer_guard"]
-    EVAL --> LED["EvidenceLedger (Append-Only) + ValidationContext"]
-    EVAL --> FUP["Follow-up Phase: InterviewMemory + Grounded Follow-up"]
-    LED --> JDG["JudgmentEngine: Levels, JobFit, Conservative Gates"]
-    JDG --> OUT["notes() -> Notes | report() -> Report | rank() -> Pareto Ranking"]
-
-    GW["LLMGateway: Untrusted-Data Escaping, Cache, Retry, Fallback"] <-->|"Bounded Extraction & Grading Tasks"| RT["Local GGUF (LlamaCppRuntime | MockLLMRuntime)"]
-    REPO -.-> GW
-    CLM -.-> GW
-    JOB -.-> GW
-    EVAL -.-> GW
-```
+![High Level](docs/images/high_level.png)
 
 ### 2.2 Component Responsibilities
 
@@ -171,6 +151,13 @@ All model operations pass through `LLMGateway` (Section 7.2); invalid or unusabl
 | Evidence & state | Links and persists verified turns. | Clean `AnswerAnchor` + repo anchors -> `EvidenceLedger`; updates selector & `JudgmentEngine` (Section 1.1). |
 
 ---
+
+### Interview Execution Flow
+
+This diagram illustrates the adaptive interview process.
+
+![Adaptive Interview Flow](docs/images/flow.jpg)
+
 
 ## 5. Evidence, Trust and Safety
 
