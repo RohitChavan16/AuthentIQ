@@ -660,64 +660,107 @@ def _invoke_mt05_batches(
     error_reasons: list[str] = []
 
     runtime = active_gateway.runtime
+    try:
+        active_gateway.initialize()
+    except Exception as exc:  # pragma: no cover - let invoke() handle runtime unavailability
+        _LOGGER.warning("MT-05 runtime pre-init failed during budgeting for %s: %s", repo_name, exc)
     n_ctx = runtime.n_ctx
-    if n_ctx is not None:
-        try:
-            active_gateway.initialize()
-        except Exception as exc:  # pragma: no cover - let invoke() handle runtime unavailability
-            _LOGGER.warning("MT-05 runtime pre-init failed during budgeting for %s: %s", repo_name, exc)
 
     def _fits_budget(candidate_chunk: list[RankedExcerpt]) -> bool:
         prompt = build_prompt(mt05_spec, MT05Input(excerpts=candidate_chunk))
         if n_ctx is not None:
-            try:
-                tok_count = runtime.count_tokens(prompt)
-            except Exception:  # noqa: BLE001 - fall back to char budget if tokenizer fails
-                tok_count = None
+            tok_count = runtime.count_tokens(prompt)
             if (
-                tok_count is not None
-                and not isinstance(tok_count, bool)
-                and isinstance(tok_count, int)
-                and tok_count >= 0
+                tok_count is None
+                or isinstance(tok_count, bool)
+                or not isinstance(tok_count, int)
+                or tok_count < 0
             ):
-                return tok_count + mt05_spec.max_tokens <= n_ctx
+                raise ValueError(
+                    f"Runtime {runtime.runtime_id!r} enforces n_ctx={n_ctx} but returned invalid token count: {tok_count!r}"
+                )
+            return tok_count + mt05_spec.max_tokens <= n_ctx
         return len(prompt.user_content) <= MAX_MT05_PROMPT_CHARS_FALLBACK
 
     batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance]]] = []
     current_chunk: list[RankedExcerpt] = []
     skipped_oversized_single = False
     truncated_by_budget = False
+    packing_failed_reason: str | None = None
 
-    for idx, ex in enumerate(excerpts):
-        if len(current_chunk) < MAX_EXCERPTS_PER_MT05_CALL and _fits_budget([*current_chunk, ex]):
-            current_chunk.append(ex)
-            continue
+    try:
+        for idx, ex in enumerate(excerpts):
+            if len(current_chunk) < MAX_EXCERPTS_PER_MT05_CALL and _fits_budget([*current_chunk, ex]):
+                current_chunk.append(ex)
+                continue
 
-        if current_chunk:
+            if current_chunk:
+                batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
+                batches.append((current_chunk, batch_prov))
+                current_chunk = []
+                if len(batches) >= active_calls:
+                    truncated_by_budget = True
+                    break
+
+            if _fits_budget([ex]):
+                current_chunk = [ex]
+            else:
+                skipped_oversized_single = True
+                _LOGGER.warning(
+                    "Skipping single oversized MT-05 excerpt %s for %s (exceeds context budget)",
+                    ex.excerpt_id,
+                    repo_name,
+                )
+
+            if idx == len(excerpts) - 1 and current_chunk and len(batches) >= active_calls:
+                truncated_by_budget = True
+                current_chunk = []
+
+        if current_chunk and len(batches) < active_calls:
             batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
             batches.append((current_chunk, batch_prov))
-            current_chunk = []
-            if len(batches) >= active_calls:
-                truncated_by_budget = True
-                break
-
-        if _fits_budget([ex]):
-            current_chunk = [ex]
-        else:
-            skipped_oversized_single = True
-            _LOGGER.warning(
-                "Skipping single oversized MT-05 excerpt %s for %s (exceeds context budget)",
-                ex.excerpt_id,
-                repo_name,
-            )
-
-        if idx == len(excerpts) - 1 and current_chunk and len(batches) >= active_calls:
-            truncated_by_budget = True
-            current_chunk = []
-
-    if current_chunk and len(batches) < active_calls:
-        batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
-        batches.append((current_chunk, batch_prov))
+    except Exception as exc:  # noqa: BLE001 - fail closed to deterministic fallback without char bypass
+        _LOGGER.warning("MT-05 tokenizer/budget failure for %s: %s", repo_name, exc)
+        fallback_used = True
+        packing_failed_reason = f"tokenizer_error: {exc}"
+        error_reasons.append(packing_failed_reason)
+        batches = []
+        fallback_chunk = excerpts[:MAX_EXCERPTS_PER_MT05_CALL]
+        fallback_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in fallback_chunk}
+        fallback_out = mt05_spec.fallback_fn(MT05Input(excerpts=fallback_chunk))
+        if isinstance(fallback_out, MT05Output):
+            for labeled in fallback_out.decisions:
+                prov = fallback_prov.get(labeled.excerpt_id)
+                if prov is None:
+                    continue
+                anchor = CodeAnchor(
+                    repo=repo_name,
+                    path=prov.path,
+                    start_line=prov.start_line,
+                    end_line=prov.end_line,
+                )
+                cat = _map_decision_category(labeled.decision_kind)
+                mapped_candidates.append(
+                    DecisionCandidate(
+                        decision_id=_make_decision_id(
+                            repo_name=repo_name,
+                            category=cat,
+                            decision_kind=labeled.decision_kind,
+                            identifier_desc=labeled.identifier_desc,
+                            discovery_method="mt05_fallback",
+                            anchor=anchor,
+                        ),
+                        repo_name=repo_name,
+                        category=cat,
+                        decision_kind=labeled.decision_kind,
+                        identifier_desc=labeled.identifier_desc,
+                        summary=f"MT-05 fallback ({labeled.decision_kind}) on {prov.path}:{prov.start_line}-{prov.end_line}",
+                        discovery_method="mt05_fallback",
+                        excerpt_id=labeled.excerpt_id,
+                        code_anchor=anchor,
+                        verified=False,
+                    )
+                )
 
     if skipped_oversized_single:
         error_reasons.append("mt05_single_excerpt_exceeds_budget")

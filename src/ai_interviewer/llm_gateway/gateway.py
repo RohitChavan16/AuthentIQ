@@ -605,20 +605,21 @@ def prompt_fits_context_budget(
     """Return True when *payload* fits within ``n_ctx - max_tokens`` or char fallback."""
     prompt = build_prompt(task_spec, payload)
     runtime = gateway.runtime
+    if runtime.n_ctx is not None:
+        gateway.initialize()
     n_ctx = runtime.n_ctx
     if n_ctx is not None:
-        try:
-            gateway.initialize()
-            tok_count = runtime.count_tokens(prompt)
-        except Exception:  # noqa: BLE001 - fall back to char budget if tokenizer fails
-            tok_count = None
+        tok_count = runtime.count_tokens(prompt)
         if (
-            tok_count is not None
-            and not isinstance(tok_count, bool)
-            and isinstance(tok_count, int)
-            and tok_count >= 0
+            tok_count is None
+            or isinstance(tok_count, bool)
+            or not isinstance(tok_count, int)
+            or tok_count < 0
         ):
-            return tok_count + task_spec.max_tokens <= n_ctx
+            raise TokenizerError(
+                f"Runtime {runtime.runtime_id!r} enforces n_ctx={n_ctx} but returned invalid token count: {tok_count!r}"
+            )
+        return tok_count + task_spec.max_tokens <= n_ctx
     return len(prompt.user_content) <= fallback_max_user_chars
 
 

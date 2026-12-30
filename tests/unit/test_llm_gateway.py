@@ -1017,3 +1017,29 @@ def test_mt08_fact_prefix_prompt_clarification_and_stripped_prefix_rejection() -
     assert bad_gw.cache_size == 0
     assert bad_gw.task_diagnostics[-1].schema_validated is False
     assert bad_gw.task_diagnostics[-1].fallback_used is True
+
+
+def test_prompt_fits_context_budget_fails_closed_on_tokenizer_error_and_allows_unconfigured_mock() -> None:
+    """Configured n_ctx must never fall back to char counting when count_tokens() fails."""
+    from ai_interviewer.llm_gateway.gateway import prompt_fits_context_budget
+    from ai_interviewer.llm_gateway.runtime import TokenizerError
+
+    spec = get_task("MT-03")
+    payload = MT03Input(claim_text="Uses CRC32.", excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content="zlib.crc32(x)")])
+
+    class _BrokenTokRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return 4096
+
+        def count_tokens(self, _prompt) -> int:
+            raise TokenizerError("native tokenize failed")
+
+    broken_gw = LLMGateway(runtime=_BrokenTokRuntime())
+    with pytest.raises(TokenizerError, match="native tokenize failed"):
+        prompt_fits_context_budget(broken_gw, spec, payload)
+
+    # Unconfigured MockLLMRuntime (n_ctx is None) remains compatible via char fallback
+    mock_gw = LLMGateway(runtime=MockLLMRuntime())
+    assert prompt_fits_context_budget(mock_gw, spec, payload) is True
+    assert prompt_fits_context_budget(mock_gw, spec, payload, fallback_max_user_chars=10) is False

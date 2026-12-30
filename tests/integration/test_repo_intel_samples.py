@@ -619,3 +619,106 @@ def test_invoke_mt05_batches_char_fallback_and_oversized_single_excerpt(monkeypa
     assert rej == []
     assert "mt05_single_excerpt_exceeds_budget" in errs
     assert [c.excerpt_id for c in cands] == ["ex_small"]
+
+
+def test_mt05_reads_n_ctx_after_gateway_initialize() -> None:
+    from ai_interviewer.llm_gateway.prompts import BuiltPrompt
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
+
+    mt05_spec = get_task("MT-05")
+    observed_tokens: list[int] = []
+
+    class _LateNCtxRuntime(MockLLMRuntime):
+        def __init__(self) -> None:
+            super().__init__()
+            self._ready_ctx: int | None = None
+
+        @property
+        def n_ctx(self) -> int | None:
+            return self._ready_ctx
+
+        def initialize(self) -> None:
+            self._ready_ctx = 600
+
+        def count_tokens(self, prompt: BuiltPrompt) -> int:
+            return (len(prompt.system_instruction) + len(prompt.user_content) + 3) // 4
+
+        def generate(self, prompt: BuiltPrompt, config) -> RawGeneration:
+            toks = self.count_tokens(prompt)
+            observed_tokens.append(toks)
+            assert self._ready_ctx is not None
+            assert toks + mt05_spec.max_tokens <= self._ready_ctx
+            return super().generate(prompt, config)
+
+    excerpts = [
+        RankedExcerpt(excerpt_id=f"ex_{i:02d}", source_type="code", content=f"import sqlite3\n# {'x' * 90}")
+        for i in range(4)
+    ]
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id=ex.excerpt_id,
+            repo_name="repo",
+            path=f"src/f{i}.py",
+            start_line=1,
+            end_line=2,
+            source_type="code",
+            selection_reason="test",
+        )
+        for i, ex in enumerate(excerpts)
+    ]
+    gw = LLMGateway(runtime=_LateNCtxRuntime())
+    _cands, _rej, calls, fb, errs = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=prov,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    assert calls >= 1
+    assert fb is False
+    assert observed_tokens
+    assert all(t + mt05_spec.max_tokens <= 600 for t in observed_tokens)
+    assert "mt05_context_budget_truncated" in errs
+
+
+def test_mt05_tokenizer_exception_fails_closed_without_char_fallback() -> None:
+    from ai_interviewer.llm_gateway.runtime import TokenizerError
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+
+    class _BrokenTokenizerRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return 4096
+
+        def count_tokens(self, _prompt) -> int:
+            raise TokenizerError("tokenizer failure")
+
+        def generate(self, _prompt, _config) -> RawGeneration:
+            raise AssertionError("generate must not be called when tokenizer fails")
+
+    ex = RankedExcerpt(excerpt_id="ex_1", source_type="code", content="import sqlite3\nconn = sqlite3.connect('x.db')")
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_1",
+            repo_name="repo",
+            path="src/db.py",
+            start_line=1,
+            end_line=2,
+            source_type="code",
+            selection_reason="test",
+        )
+    ]
+    gw = LLMGateway(runtime=_BrokenTokenizerRuntime())
+    cands, _rej, calls, fb, errs = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=[ex],
+        provenance=prov,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    assert calls == 0
+    assert fb is True
+    assert any("tokenizer_error: tokenizer failure" in e for e in errs)
+    assert any(c.discovery_method == "mt05_fallback" for c in cands)
