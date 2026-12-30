@@ -892,3 +892,45 @@ def test_mt03_input_aware_excerpt_reference_enforcement(
         assert gw.cache_size == 0
         assert gw.task_diagnostics[-1].schema_validated is False
         assert gw.task_diagnostics[-1].fallback_used is True
+
+
+def test_mt03_empty_excerpts_prompt_instruction_and_boundaries() -> None:
+    """Empty MT-03 excerpts emit an explicit static instruction without breaking block parsing."""
+    from ai_interviewer.llm_gateway.runtime import _parse_prompt_blocks  # noqa: PLC2701
+
+    claim_text = "Supports TLS 1.3 mutual authentication."
+    spec = get_task("MT-03")
+    empty_prompt = build_prompt(
+        spec,
+        MT03Input(claim_text=claim_text, excerpts=[]),
+    )
+    assert "NO_EXCERPTS_SUPPLIED (excerpts=[]):" in empty_prompt.user_content
+    assert 'label="not_found"' in empty_prompt.user_content
+    assert "excerpt_id=null" in empty_prompt.user_content
+
+    parsed_blocks = _parse_prompt_blocks(empty_prompt.user_content)
+    assert parsed_blocks == [("claim_text", claim_text)]
+
+    non_empty_prompt = build_prompt(
+        spec,
+        MT03Input(
+            claim_text=claim_text,
+            excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content="tls_1_3 = True")],
+        ),
+    )
+    assert "NO_EXCERPTS_SUPPLIED" not in non_empty_prompt.user_content
+
+    # Strict input-contract validation & conservative fallback remain unchanged if model still hallucinates
+    gw = LLMGateway(
+        runtime=MockLLMRuntime(
+            responder=lambda _p, _c: RawGeneration(
+                text='{"label":"supports","excerpt_id":"data"}',
+                finish_reason="stop",
+            )
+        )
+    )
+    resp = gw.invoke("MT-03", MT03Input(claim_text=claim_text, excerpts=[]))
+    assert resp.fallback_used is True
+    assert resp.output.label == "not_found"
+    assert resp.output.excerpt_id is None
+    assert gw.cache_size == 0

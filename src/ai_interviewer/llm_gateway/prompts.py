@@ -230,6 +230,11 @@ def _render_user_blocks(task_id: TaskId, task_input: TaskInput) -> str:
         blocks.append(
             format_untrusted_block("claim_text", task_input.claim_text, "resume_claim")
         )
+        if not task_input.excerpts:
+            blocks.append(
+                'NO_EXCERPTS_SUPPLIED (excerpts=[]): Return label="not_found" and '
+                "excerpt_id=null. Do not use 'data' or 'claim_text' as an excerpt_id."
+            )
         for idx, excerpt in enumerate(task_input.excerpts):
             blocks.append(
                 format_untrusted_block(
