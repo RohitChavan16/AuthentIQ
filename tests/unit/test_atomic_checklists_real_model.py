@@ -62,10 +62,18 @@ _CASES: tuple[ChecklistCase, ...] = (
 def test_real_model_mt07_atomic_checklist_and_ev01(tmp_path: Path, case: ChecklistCase) -> None:
     model_path = os.environ.get("AUTHENTIQ_MODEL_PATH", "").strip()
     probe = probe_llama_cpp_environment()
-    if not probe.get("available") or not model_path or not Path(model_path).is_file():
+    runtime_usable = bool(
+        probe.get("installed")
+        and probe.get("version_matches_pinned")
+        and probe.get("supports_gpu_offload")
+    )
+    if not runtime_usable or not model_path or not Path(model_path).is_file():
         pytest.skip(
             "Real local GGUF/llama_cpp runtime unavailable "
-            f"(probe={probe.get('available')}, AUTHENTIQ_MODEL_PATH={model_path!r})."
+            f"(installed={probe.get('installed')}, "
+            f"version_matches_pinned={probe.get('version_matches_pinned')}, "
+            f"supports_gpu_offload={probe.get('supports_gpu_offload')}, "
+            f"AUTHENTIQ_MODEL_PATH={model_path!r})."
         )
 
     repo_dir = tmp_path / "repo"
