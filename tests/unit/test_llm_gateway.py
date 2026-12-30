@@ -934,3 +934,86 @@ def test_mt03_empty_excerpts_prompt_instruction_and_boundaries() -> None:
     assert resp.output.label == "not_found"
     assert resp.output.excerpt_id is None
     assert gw.cache_size == 0
+
+
+def test_mt08_fact_prefix_prompt_clarification_and_stripped_prefix_rejection() -> None:
+    """MT-08 emits required_exact_fact_ids for non-empty checklists and rejects stripped fact_ prefixes."""
+    from ai_interviewer.llm_gateway.runtime import _parse_prompt_blocks  # noqa: PLC2701
+
+    spec = get_task("MT-08")
+    checklist = [
+        ChecklistItem(fact_id="fact_6ec77ba9051e", text="Computes CRC32 checksum."),
+        ChecklistItem(fact_id="fact_996fb8b4a58c", text="Calls os.fsync(fd)."),
+    ]
+    inp = MT08Input(
+        asked_text="How does append_record guarantee durability?",
+        checklist=checklist,
+        candidate_answer="It computes CRC32 and calls os.fsync.",
+    )
+    prompt = build_prompt(spec, inp)
+    assert (
+        'required_exact_fact_ids=["fact_6ec77ba9051e", "fact_996fb8b4a58c"]'
+        in prompt.user_content
+    )
+    assert "including any 'fact_' prefix" in prompt.system_instruction
+
+    parsed_blocks = _parse_prompt_blocks(prompt.user_content)
+    assert [lbl for lbl, _ in parsed_blocks] == [
+        "asked_text",
+        "checklist[0]:fact_6ec77ba9051e",
+        "checklist[1]:fact_996fb8b4a58c",
+        "candidate_answer",
+        "turn_summary",
+    ]
+
+    empty_prompt = build_prompt(
+        spec,
+        MT08Input(asked_text="Tell me about it.", checklist=[], candidate_answer="Sure."),
+    )
+    assert "required_exact_fact_ids" not in empty_prompt.user_content
+
+    # 1. Valid exact IDs succeed and are cached
+    ok_payload = {
+        "fact_results": [
+            {"fact_id": "fact_6ec77ba9051e", "status": "covered"},
+            {"fact_id": "fact_996fb8b4a58c", "status": "covered"},
+        ],
+        "specificity": "specific_correct",
+        "manipulation_flags": [],
+    }
+    ok_gw = LLMGateway(
+        runtime=MockLLMRuntime(
+            responder=lambda _p, _c: RawGeneration(text=json.dumps(ok_payload), finish_reason="stop")
+        )
+    )
+    ok_resp = ok_gw.invoke("MT-08", inp)
+    assert ok_resp.fallback_used is False
+    assert ok_gw.cache_size == 1
+    assert [r.fact_id for r in ok_resp.output.fact_results] == [
+        "fact_6ec77ba9051e",
+        "fact_996fb8b4a58c",
+    ]
+
+    # 2. Stripped 'fact_' prefix is rejected by strict identity validation and falls back conservatively
+    stripped_payload = {
+        "fact_results": [
+            {"fact_id": "6ec77ba9051e", "status": "covered"},
+            {"fact_id": "996fb8b4a58c", "status": "covered"},
+        ],
+        "specificity": "specific_correct",
+        "manipulation_flags": [],
+    }
+    bad_gw = LLMGateway(
+        runtime=MockLLMRuntime(
+            responder=lambda _p, _c: RawGeneration(text=json.dumps(stripped_payload), finish_reason="stop")
+        )
+    )
+    bad_resp = bad_gw.invoke("MT-08", inp)
+    assert bad_resp.fallback_used is True
+    assert bad_resp.error_reason is not None
+    assert "missing=['fact_6ec77ba9051e', 'fact_996fb8b4a58c']" in bad_resp.error_reason
+    assert "extra=['6ec77ba9051e', '996fb8b4a58c']" in bad_resp.error_reason
+    assert all(r.status == "absent" for r in bad_resp.output.fact_results)
+    assert bad_gw.cache_size == 0
+    assert bad_gw.task_diagnostics[-1].schema_validated is False
+    assert bad_gw.task_diagnostics[-1].fallback_used is True

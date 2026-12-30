@@ -9,6 +9,7 @@ Implements Layer L2 Quarantine (``docs/08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any
 
 from ai_interviewer.llm_gateway.tasks import (
@@ -96,7 +97,9 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
         "1) Determine if the answer provides substantive technical explanation. "
         "2) Check for direct factual conflicts with the checklist. "
         "3) Grade each checklist item independently: copy each exact supplied fact_id "
-        "character-for-character and emit exactly one result per checklist item "
+        "character-for-character (checklist blocks use label='checklist[idx]:<fact_id>'; "
+        "copy the entire string after ':', including any 'fact_' prefix—never strip 'fact_') "
+        "and emit exactly one result per checklist item "
         "(never invent, rename, combine, split, or omit IDs; empty checklist -> []). "
         "Statuses: 'covered' (accurately communicates fact), 'partial' (relevant understanding, "
         "omits a required part), 'absent' (does not establish fact), 'contradicted' (directly "
@@ -298,6 +301,12 @@ def _render_user_blocks(task_id: TaskId, task_input: TaskInput) -> str:
                     f"checklist[{idx}]:{item.fact_id}", item.text, "expected_fact"
                 )
             )
+        if task_input.checklist:
+            exact_ids = json.dumps([item.fact_id for item in task_input.checklist])
+            blocks.append(
+                f"required_exact_fact_ids={exact_ids} "
+                "(copy each ID verbatim, including any 'fact_' prefix)"
+            )
         blocks.append(
             format_untrusted_block(
                 "candidate_answer", task_input.candidate_answer, "candidate_answer"
@@ -345,6 +354,12 @@ def _render_user_blocks(task_id: TaskId, task_input: TaskInput) -> str:
                 format_untrusted_block(
                     f"checklist[{idx}]:{item.fact_id}", item.text, "expected_fact"
                 )
+            )
+        if task_input.checklist:
+            exact_ids = json.dumps([item.fact_id for item in task_input.checklist])
+            blocks.append(
+                f"required_exact_fact_ids={exact_ids} "
+                "(copy each ID verbatim, including any 'fact_' prefix)"
             )
         if task_input.recent_turn_summary:
             blocks.append(
