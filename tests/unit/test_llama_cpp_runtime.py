@@ -617,3 +617,154 @@ def test_llama_cpp_runtime_resets_kv_cache_before_every_inference_and_handles_mi
         assert r3.fallback_used is False
     finally:
         gw.close()
+
+
+def test_count_tokens_uses_registered_chat_formatter_and_special_tokens(tmp_path: Path) -> None:
+    """count_tokens() formats via registered chat_handler closure and passes add_bos/special=True."""
+    from types import SimpleNamespace
+    from ai_interviewer.llm_gateway import TokenizerError
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import MT06Input, get_task
+
+    class _FakeJinja2ChatFormatter:
+        def to_chat_handler(self):
+            formatter = self
+
+            def _handler(*, messages, **_kwargs):
+                return formatter(messages=messages)
+
+            return _handler
+
+        def __call__(self, *, messages):
+            sys_txt = messages[0]["content"]
+            usr_txt = messages[1]["content"]
+            rendered = (
+                f"<|im_start|>system\n{sys_txt}<|im_end|>\n"
+                f"<|im_start|>user\n{usr_txt}<|im_end|>\n"
+                "<|im_start|>assistant\n"
+            )
+            return SimpleNamespace(prompt=rendered, added_special=True)
+
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module()
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+
+    # Uninitialized runtime still raises RuntimeUnavailableError
+    prompt_small = build_prompt(get_task("MT-06"), MT06Input(question_text="Short?"))
+    with pytest.raises(RuntimeUnavailableError, match="not initialized"):
+        runtime.count_tokens(prompt_small)
+
+    runtime.initialize()
+    instance = controller["instances"][0]
+    formatter = _FakeJinja2ChatFormatter()
+    instance.chat_handler = formatter.to_chat_handler()
+
+    recorded_calls: list[tuple[bytes, bool, bool]] = []
+
+    def _special_tokenize(text_bytes: bytes, add_bos: bool = True, special: bool = False) -> list[int]:
+        recorded_calls.append((text_bytes, add_bos, special))
+        text = text_bytes.decode("utf-8")
+        # Count special markers (<|im_start|>, <|im_end|>) as extra tokens only when special=True
+        base = text.split()
+        extra = (text.count("<|im_start|>") + text.count("<|im_end|>")) if special else 0
+        return list(range(len(base) + extra + (1 if add_bos else 0)))
+
+    instance.tokenize = _special_tokenize
+
+    count_small = runtime.count_tokens(prompt_small)
+    expected_small = formatter(
+        messages=[
+            {"role": "system", "content": prompt_small.system_instruction},
+            {"role": "user", "content": prompt_small.user_content},
+        ]
+    )
+    assert recorded_calls[-1] == (expected_small.prompt.encode("utf-8"), False, True)
+    assert count_small == len(_special_tokenize(expected_small.prompt.encode("utf-8"), add_bos=False, special=True))
+
+    # Larger prompt produces strictly larger token count
+    prompt_large = build_prompt(
+        get_task("MT-06"),
+        MT06Input(question_text="Explain how WALWriter, CRC32 checksums, and fsync durability work together? " * 5),
+    )
+    count_large = runtime.count_tokens(prompt_large)
+    assert count_large > count_small
+
+    # Missing tokenize() still raises TokenizerError
+    instance.tokenize = None
+    with pytest.raises(TokenizerError, match="does not expose tokenize"):
+        runtime.count_tokens(prompt_small)
+
+    runtime.close()
+
+
+def test_count_tokens_resolves_registered_handler_from_chat_handlers_and_rejects_unresolvable_format(
+    tmp_path: Path,
+) -> None:
+    """Reproduce llama-cpp-python 0.3.38: chat_handler=None, handler in _chat_handlers[chat_format]."""
+    from types import SimpleNamespace
+    from ai_interviewer.llm_gateway import TokenizerError
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import MT06Input, get_task
+
+    class _Jinja2ChatFormatter:
+        def to_chat_handler(self):
+            chat_formatter = self
+
+            def _handler(*, messages, **_kwargs):
+                return chat_formatter(messages=messages)
+
+            return _handler
+
+        def __call__(self, *, messages):
+            sys_txt = messages[0]["content"]
+            usr_txt = messages[1]["content"]
+            rendered = (
+                f"<|im_start|>system\n{sys_txt}<|im_end|>\n"
+                f"<|im_start|>user\n{usr_txt}<|im_end|>\n"
+                "<|im_start|>assistant\n"
+            )
+            return SimpleNamespace(prompt=rendered, added_special=True)
+
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module()
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    runtime.initialize()
+    instance = controller["instances"][0]
+
+    # Exact llama-cpp-python 0.3.38 layout
+    formatter = _Jinja2ChatFormatter()
+    instance.chat_handler = None
+    instance.chat_format = "chat_template.default"
+    instance._chat_handlers = {"chat_template.default": formatter.to_chat_handler()}
+
+    seen: list[tuple[bytes, bool, bool]] = []
+
+    def _tok(text_bytes: bytes, add_bos: bool = True, special: bool = False) -> list[int]:
+        seen.append((text_bytes, add_bos, special))
+        text = text_bytes.decode("utf-8")
+        return list(range(len(text.split()) + (text.count("<|im_start|>") if special else 0) + (1 if add_bos else 0)))
+
+    instance.tokenize = _tok
+    prompt = build_prompt(get_task("MT-06"), MT06Input(question_text="Short?"))
+    tok_count = runtime.count_tokens(prompt)
+    expected = formatter(
+        messages=[
+            {"role": "system", "content": prompt.system_instruction},
+            {"role": "user", "content": prompt.user_content},
+        ]
+    )
+    assert seen[-1] == (expected.prompt.encode("utf-8"), False, True)
+    assert tok_count == len(_tok(expected.prompt.encode("utf-8"), add_bos=False, special=True))
+
+    # Configured chat_format whose handler lacks a formatter must raise TokenizerError (no silent fallback)
+    instance._chat_handlers = {"chat_template.default": lambda **_kw: None}
+    with pytest.raises(TokenizerError, match="Could not resolve chat formatter"):
+        runtime.count_tokens(prompt)
+
+    runtime.close()

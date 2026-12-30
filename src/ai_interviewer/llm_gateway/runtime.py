@@ -1273,18 +1273,80 @@ class LlamaCppRuntime(LLMRuntime):
                 except (TypeError, ValueError):
                     pass
 
+    @staticmethod
+    def _resolve_chat_formatter(llama_instance: Any) -> tuple[Callable[..., Any] | None, bool]:
+        """Extract the registered chat formatter and whether a chat format is configured."""
+        handler = getattr(llama_instance, "chat_handler", None)
+        has_configured_format = handler is not None
+        if handler is None:
+            chat_format = getattr(llama_instance, "chat_format", None)
+            chat_handlers = getattr(llama_instance, "_chat_handlers", None)
+            if isinstance(chat_format, str) and chat_format and isinstance(chat_handlers, Mapping):
+                has_configured_format = True
+                handler = chat_handlers.get(chat_format)
+        if handler is None:
+            return None, has_configured_format
+        direct = getattr(handler, "formatter", None)
+        if callable(direct):
+            return direct, True
+        closure = getattr(handler, "__closure__", None) or ()
+        for cell in closure:
+            try:
+                obj = cell.cell_contents
+            except ValueError:
+                continue
+            if callable(obj) and (
+                hasattr(obj, "to_chat_handler")
+                or "ChatFormatter" in type(obj).__name__
+            ):
+                return obj, True
+        return None, True
+
     def count_tokens(self, prompt: BuiltPrompt) -> int:
         with redirect_stdout_to_stderr():
             if self._llama is None:
                 raise RuntimeUnavailableError("LlamaCppRuntime is not initialized")
-            combined = f"{prompt.system_instruction}\n\n{prompt.user_content}".encode("utf-8")
             tokenize_fn = getattr(self._llama, "tokenize", None)
             if not callable(tokenize_fn):
                 raise TokenizerError("Llama instance does not expose tokenize()")
+
+            messages = [
+                {"role": "system", "content": prompt.system_instruction},
+                {"role": "user", "content": prompt.user_content},
+            ]
+            formatter, has_configured_format = self._resolve_chat_formatter(self._llama)
+            add_bos = True
+            if formatter is not None:
+                try:
+                    formatted = formatter(messages=messages)
+                except Exception as exc:  # noqa: BLE001
+                    raise TokenizerError(
+                        f"Chat formatter failed during count_tokens: {exc}"
+                    ) from exc
+                formatted_prompt = getattr(formatted, "prompt", None)
+                if not isinstance(formatted_prompt, str):
+                    raise TokenizerError(
+                        "Chat formatter returned invalid prompt payload during count_tokens"
+                    )
+                prompt_bytes = formatted_prompt.encode("utf-8")
+                add_bos = not bool(getattr(formatted, "added_special", False))
+            elif has_configured_format:
+                raise TokenizerError(
+                    "Could not resolve chat formatter for configured "
+                    f"chat_format={getattr(self._llama, 'chat_format', None)!r}"
+                )
+            else:
+                prompt_bytes = f"{prompt.system_instruction}\n\n{prompt.user_content}".encode(
+                    "utf-8"
+                )
+
             try:
-                tokens = tokenize_fn(combined, add_bos=True)
+                tokens = tokenize_fn(prompt_bytes, add_bos=add_bos, special=True)
             except TypeError:
-                tokens = tokenize_fn(combined)
+                try:
+                    tokens = tokenize_fn(prompt_bytes, add_bos=add_bos)
+                except TypeError:
+                    tokens = tokenize_fn(prompt_bytes)
             return len(tokens)
 
     def reset_after_timeout(self) -> None:
