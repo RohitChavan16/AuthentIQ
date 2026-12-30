@@ -495,12 +495,8 @@ class RuntimeLifecycleCoordinator:
                     )
                 self._cond.wait(timeout=rem)
 
-            if self._state in ("ready", "generating", "cancelling"):
+            if self._state in ("ready", "generating", "cancelling", "busy_timed_out"):
                 return
-            if self._state == "busy_timed_out":
-                raise RuntimeBusyError(
-                    "Runtime context is still processing a timed-out request"
-                )
             if self._state in ("closed", "closing", "unavailable"):
                 raise RuntimeUnavailableError(
                     f"Runtime {self._runtime.runtime_id!r} cannot initialize in state={self._state}"
@@ -538,10 +534,23 @@ class RuntimeLifecycleCoordinator:
         deadline = time.monotonic() + config.timeout_seconds
         with self._cond:
             while self._state in ("initializing", "restarting") or (
-                exclusive and (self._state in ("generating", "cancelling") or self._preflight_active)
+                exclusive
+                and (
+                    self._state in ("generating", "cancelling", "busy_timed_out")
+                    or self._preflight_active
+                    or self._active_workers > 0
+                )
             ):
+                if self._state in ("closed", "closing", "unavailable"):
+                    raise RuntimeUnavailableError(
+                        f"Runtime {self._runtime.runtime_id!r} is unavailable (state={self._state})"
+                    )
                 rem = deadline - time.monotonic()
                 if rem <= 0:
+                    if self._state == "busy_timed_out":
+                        raise RuntimeBusyError(
+                            "Runtime context is still processing a timed-out request"
+                        )
                     raise RuntimeBusyError(
                         "Timed out waiting for exclusive runtime context before preflight"
                     )
@@ -585,21 +594,21 @@ class RuntimeLifecycleCoordinator:
             while self._state in ("initializing", "restarting") or (
                 exclusive
                 and (
-                    self._state in ("generating", "cancelling")
+                    self._state in ("generating", "cancelling", "busy_timed_out")
                     or self._preflight_active
                     or self._active_workers > 0
                 )
             ):
-                if self._state == "busy_timed_out":
-                    raise RuntimeBusyError(
-                        "Runtime context is still processing a timed-out request"
-                    )
                 if self._state in ("closed", "closing", "unavailable"):
                     raise RuntimeUnavailableError(
                         f"Runtime {self._runtime.runtime_id!r} is unavailable (state={self._state})"
                     )
                 rem = deadline - time.monotonic()
                 if rem <= 0:
+                    if self._state == "busy_timed_out":
+                        raise RuntimeBusyError(
+                            "Runtime context is still processing a timed-out request"
+                        )
                     raise RuntimeBusyError(
                         "Timed out waiting for exclusive runtime context"
                     )

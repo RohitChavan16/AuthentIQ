@@ -282,6 +282,69 @@ def test_timed_out_exclusive_context_blocks_second_call_until_safe_unwind() -> N
     assert rt.generate_calls == 2
 
 
+def test_sequential_call_waits_for_busy_timed_out_recovery_without_overlap() -> None:
+    """A sequential request waits within its timeout budget for a timed-out worker to finish and reset."""
+    rt = FakeNativeRuntime(cooperative_cancel=False)
+    rt.should_block = True
+    gw = LLMGateway(runtime=rt, default_timeout_seconds=0.05, cancel_grace_seconds=0.0)
+    coord = get_runtime_lifecycle(rt)
+
+    first = gw.invoke("MT-02", MT02Input(bullet_text="Slow first call"))
+    assert first.fallback_used is True
+    assert first.error_reason is not None and "timeout" in first.error_reason.lower()
+    assert coord.state == "busy_timed_out"
+
+    # Release the timed-out worker shortly after the second call begins waiting
+    releaser = threading.Timer(0.08, rt.release.set)
+    releaser.start()
+    try:
+        rt.should_block = False
+        second = gw.invoke(
+            "MT-02",
+            MT02Input(bullet_text="Sequential call after timeout"),
+            timeout_seconds=1.0,
+        )
+    finally:
+        releaser.cancel()
+        releaser.join(timeout=1.0)
+
+    assert second.fallback_used is False
+    assert rt.overlap_detected is False
+    assert rt.max_in_flight == 1
+    assert rt.reset_timeout_calls == 1
+    assert rt.generate_calls == 2
+    assert coord.state == "ready"
+
+
+def test_permanently_stuck_worker_still_fails_with_runtime_busy() -> None:
+    """A worker that stays stuck past the next request's timeout still fails safely with RuntimeBusyError."""
+    rt = FakeNativeRuntime(cooperative_cancel=False)
+    rt.should_block = True
+    gw = LLMGateway(runtime=rt, default_timeout_seconds=0.05, cancel_grace_seconds=0.0)
+    coord = get_runtime_lifecycle(rt)
+
+    first = gw.invoke("MT-02", MT02Input(bullet_text="Permanently stuck call"))
+    assert first.fallback_used is True
+    assert coord.state == "busy_timed_out"
+
+    try:
+        second = gw.invoke(
+            "MT-02",
+            MT02Input(bullet_text="Blocked while still stuck"),
+            timeout_seconds=0.05,
+        )
+        assert second.fallback_used is True
+        assert second.error_reason is not None and "runtime_busy" in second.error_reason
+        assert rt.overlap_detected is False
+        assert rt.generate_calls == 1
+        assert rt.reset_timeout_calls == 0
+        assert coord.state == "busy_timed_out"
+    finally:
+        rt.should_block = False
+        rt.release.set()
+        gw.close(wait_timeout_seconds=1.0)
+
+
 def test_timed_out_crash_or_failed_reset_transitions_to_unavailable() -> None:
     """Unclean timed-out unwind moves exclusive context to unavailable rather than ready."""
     rt = FakeNativeRuntime(cooperative_cancel=False, reset_timeout_fails=True)
