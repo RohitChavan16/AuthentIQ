@@ -279,19 +279,21 @@ def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) 
 
 
 def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> None:
-    """Directly verify MT08_TIMEOUT_SECONDS=5.0 and MT09_TIMEOUT_SECONDS=1.5 without copilot mock short-circuit."""
+    """Directly verify MT08_TIMEOUT_SECONDS=5.0 and MT09_TIMEOUT_SECONDS=4.0 without copilot mock short-circuit."""
     import threading
     import time
 
+    from ai_interviewer.evaluator.asked_handler import DEFAULT_RECORD_MT07_TIMEOUT_SECONDS
     from ai_interviewer.evaluator.grader import (
         MT08_TIMEOUT_SECONDS,
         MT09_TIMEOUT_SECONDS,
         extract_assertions,
     )
 
+    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 6.5
     assert MT08_TIMEOUT_SECONDS == 5.0
-    assert MT09_TIMEOUT_SECONDS == 1.5
-    assert 4.5 + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 20.0
+    assert MT09_TIMEOUT_SECONDS == 4.0
+    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 18.0
 
     observed_timeouts: list[tuple[str, float]] = []
     release = threading.Event()
@@ -324,15 +326,15 @@ def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> Non
         assert res_timeout.output.fact_results == []
         assert res_timeout.output.specificity == "vague"
 
-        # 3. MT-09 at 1.8s (> 1.5s) must still time out conservatively
-        res_mt09 = extract_assertions("Entries expire after TTL.", gateway=_make_gw(1.8, wait_on_release=True))
+        # 3. MT-09 at 4.3s (> 4.0s) must still time out conservatively
+        res_mt09 = extract_assertions("Entries expire after TTL.", gateway=_make_gw(4.3, wait_on_release=True))
         assert res_mt09.fallback_used is True
         assert res_mt09.assertions == ()
 
         assert observed_timeouts == [
             ("MT-08", 5.0),
             ("MT-08", 5.0),
-            ("MT-09", 1.5),
+            ("MT-09", 4.0),
         ]
     finally:
         release.set()

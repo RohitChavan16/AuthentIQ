@@ -854,7 +854,7 @@ def test_mt01_context_budgeting_splits_oversized_project_sections_without_overfl
     from ai_interviewer.llm_gateway.tasks import get_task
 
     mt01_spec = get_task("MT-01")
-    n_ctx = 720  # max_tokens=512 -> prompt budget = 208 tokens
+    n_ctx = 464  # max_tokens=256 -> prompt budget = 208 tokens
     observed_tokens: list[int] = []
 
     class _BudgetedMT01Runtime(MockLLMRuntime):

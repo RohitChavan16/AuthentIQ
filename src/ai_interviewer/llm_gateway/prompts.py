@@ -42,8 +42,9 @@ _SECURITY_PREAMBLE = (
 _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     "MT-01": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-01 (resume_projects): Extract project names, technology tokens, "
-        "and exact bullet quotes from the scrubbed resume sections."
+        "Task MT-01 (resume_projects): Extract project names, concise technology tokens, "
+        "and brief bullet identifier/prefix strings (omit or shorten full bullet prose) "
+        "from the scrubbed resume sections."
     ),
     "MT-02": (
         f"{_SECURITY_PREAMBLE} "
@@ -71,7 +72,9 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     "MT-05": (
         f"{_SECURITY_PREAMBLE} "
         "Task MT-05 (decision_label): Label architectural or implementation "
-        "decisions present in the ranked main-branch excerpts."
+        "decisions present in the ranked main-branch excerpts using concise "
+        "decision_kind labels, exact excerpt_id values, and brief identifier_desc "
+        "symbol/mechanism phrases (no verbose prose)."
     ),
     "MT-06": (
         f"{_SECURITY_PREAMBLE} "

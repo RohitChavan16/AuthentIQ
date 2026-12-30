@@ -670,7 +670,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="claims",
         input_model=MT01Input,
         output_model=MT01Output,
-        max_tokens=512,
+        max_tokens=256,
         fallback_fn=_fallback_mt01,
     ),
     ModelTaskSpec(
@@ -710,7 +710,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="repo_intel",
         input_model=MT05Input,
         output_model=MT05Output,
-        max_tokens=384,
+        max_tokens=224,
         fallback_fn=_fallback_mt05,
     ),
     ModelTaskSpec(
@@ -730,7 +730,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="evaluator",
         input_model=MT07Input,
         output_model=MT07Output,
-        max_tokens=256,
+        max_tokens=160,
         fallback_fn=_fallback_mt07,
     ),
     ModelTaskSpec(
@@ -750,7 +750,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="evaluator",
         input_model=MT09Input,
         output_model=MT09Output,
-        max_tokens=256,
+        max_tokens=128,
         fallback_fn=_fallback_mt09,
     ),
     ModelTaskSpec(

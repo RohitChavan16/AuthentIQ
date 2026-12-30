@@ -77,7 +77,7 @@ ChecklistMode = Literal[
 # Must never be marked calibrated until T-6.4 experimental calibration completes.
 PROVISIONAL_H02_SIMILARITY_CUTOFF = 0.25
 DEFAULT_ASKED_MT06_TIMEOUT_SECONDS = 4.0
-DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 4.5
+DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 6.5
 
 _WORD_OR_IDENT_RE = re.compile(r"[A-Za-z0-9_./+#-]+")
 _STOPWORDS: frozenset[str] = frozenset(
