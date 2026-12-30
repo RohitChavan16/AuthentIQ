@@ -355,12 +355,6 @@ def _render_user_blocks(task_id: TaskId, task_input: TaskInput) -> str:
                     f"checklist[{idx}]:{item.fact_id}", item.text, "expected_fact"
                 )
             )
-        if task_input.checklist:
-            exact_ids = json.dumps([item.fact_id for item in task_input.checklist])
-            blocks.append(
-                f"required_exact_fact_ids={exact_ids} "
-                "(copy each ID verbatim, including any 'fact_' prefix)"
-            )
         if task_input.recent_turn_summary:
             blocks.append(
                 format_untrusted_block(
