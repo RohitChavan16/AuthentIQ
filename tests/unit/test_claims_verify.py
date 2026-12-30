@@ -1233,3 +1233,78 @@ def test_candidate_06_p18_emberkv_claims_and_anchors_validate(tmp_path: Path) ->
             if claim.state in ("verified", "contradicted"):
                 assert claim.evidence_ids
                 assert set(claim.evidence_ids).issubset(ledger_ids)
+
+
+def test_mt03_context_budgeting_packs_highest_ranked_excerpts_under_n_ctx(tmp_path: Path) -> None:
+    """MT-03 greedily packs excerpts in score order so prompt_tokens + max_tokens <= n_ctx."""
+    from ai_interviewer.llm_gateway.tasks import get_task
+
+    mt03_spec = get_task("MT-03")
+    n_ctx = 550  # max_tokens=128 -> prompt budget = 422 tokens
+    observed_prompts: list[int] = []
+
+    class _BudgetedMT03Runtime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return n_ctx
+
+        def count_tokens(self, prompt) -> int:
+            return (len(prompt.system_instruction) + len(prompt.user_content) + 3) // 4
+
+        def generate(self, prompt, config) -> RawGeneration:
+            toks = self.count_tokens(prompt)
+            observed_prompts.append(toks)
+            assert toks + mt03_spec.max_tokens <= n_ctx
+            if prompt.task_id == "MT-02":
+                return RawGeneration(
+                    text=json.dumps({"claims": [{"claim_type": "feature", "quote": "Uses CRC32 checksums and fsync."}]}),
+                    finish_reason="stop",
+                )
+            ex_ids = _extract_excerpt_ids_from_prompt(prompt.user_content)
+            assert len(ex_ids) >= 1
+            return RawGeneration(
+                text=json.dumps({"label": "supports", "excerpt_id": ex_ids[0]}),
+                finish_reason="stop",
+            )
+
+    repo_dir = tmp_path / "budget-repo"
+    _init_git_repo(
+        repo_dir,
+        {
+            "src/wal.py": (
+                "import zlib, os\n"
+                "def append_record(fd, payload):\n"
+                "    crc = zlib.crc32(payload)\n"
+                "    os.fsync(fd)\n"
+                + "".join(f"    # crc32 fsync padding {i}\n" for i in range(25))
+            ),
+            "src/other.py": (
+                "def helper_crc32_fsync():\n"
+                + "".join(f"    # extra crc32 fsync line {i}\n" for i in range(25))
+            ),
+        },
+    )
+    resume = "PROJECTS\nbudget-repo\n- Uses CRC32 checksums and fsync.\n"
+    gw = LLMGateway(runtime=_BudgetedMT03Runtime())
+    prof = profile_repository(("budget-repo", repo_dir), max_mt05_calls=0)
+    from ai_interviewer.models import RepoInput
+    from ai_interviewer.state_evidence.validators import ValidationContext
+
+    val_ctx = ValidationContext(resume_text=resume, repo_paths={"budget-repo": repo_dir})
+    matched = extract_and_match_projects(
+        resume,
+        [RepoInput(name="budget-repo", url=str(repo_dir), path=str(repo_dir))],
+        [prof],
+        gateway=gw,
+        validation_context=val_ctx,
+    )
+    verified = verify_all_projects_claims(
+        matched,
+        [prof],
+        val_ctx,
+        repo_paths={"budget-repo": repo_dir},
+        gateway=gw,
+    )
+    assert observed_prompts
+    assert all(t + mt03_spec.max_tokens <= n_ctx for t in observed_prompts)
+    assert verified.projects[0].claims[0].state == "verified"

@@ -35,7 +35,7 @@ from ai_interviewer.claims.matcher import (
     ProjectMatchResult,
     ResumeBulletSpan,
 )
-from ai_interviewer.llm_gateway.gateway import LLMGateway
+from ai_interviewer.llm_gateway.gateway import LLMGateway, prompt_fits_context_budget
 from ai_interviewer.llm_gateway.tasks import (
     AtomizedClaim,
     MT02Input,
@@ -43,6 +43,7 @@ from ai_interviewer.llm_gateway.tasks import (
     MT03Input,
     MT03Output,
     RankedExcerpt,
+    get_task,
 )
 from ai_interviewer.models import (
     AreaName,
@@ -1122,10 +1123,23 @@ def _verify_single_claim(
         reason = "mt03_unavailable" if gateway is None else "mt03_budget_exhausted"
         return _unclear(reason, mt03_label="not_run"), False, True, None
 
+    mt03_spec = get_task("MT-03")
+    packed_excerpts: list[RankedExcerpt] = []
+    for ex in excerpts:
+        candidate = [*packed_excerpts, ex]
+        if prompt_fits_context_budget(
+            gateway,
+            mt03_spec,
+            MT03Input(claim_text=atom.claim_quote, excerpts=candidate),
+        ):
+            packed_excerpts.append(ex)
+    if not packed_excerpts:
+        return _unclear("mt03_context_budget_exceeded", mt03_label="not_found"), False, False, None
+
     try:
         response = gateway.invoke(
             "MT-03",
-            MT03Input(claim_text=atom.claim_quote, excerpts=excerpts),
+            MT03Input(claim_text=atom.claim_quote, excerpts=packed_excerpts),
             timeout_seconds=timeout_seconds,
         )
     except Exception as exc:  # noqa: BLE001 - safe degradation to unclear

@@ -25,6 +25,7 @@ from pydantic import Field
 from ai_interviewer.ingest.loader import IngestLimits
 from ai_interviewer.ingest.scrubber import IdentityTokens
 from ai_interviewer.llm_gateway.gateway import GatewayResponse, LLMGateway
+from ai_interviewer.llm_gateway.prompts import build_prompt
 from ai_interviewer.llm_gateway.tasks import (
     MT05Input,
     MT05Output,
@@ -88,6 +89,7 @@ MAX_MT05_CALLS_PER_REPO = 2
 MAX_EXCERPTS_PER_MT05_CALL = 20
 MAX_EXCERPT_LINES = 30
 MAX_EXCERPT_CHARS = 1200
+MAX_MT05_PROMPT_CHARS_FALLBACK = 8000
 MAX_RULE_HITS_PER_CATEGORY_PER_FILE = 2
 MAX_DETERMINISTIC_CANDIDATES_PER_REPO = 30
 
@@ -509,7 +511,20 @@ def _build_ranked_excerpts(
     excerpts: list[RankedExcerpt] = []
     provenance: list[RankedExcerptProvenance] = []
     seen_spans: set[tuple[str, int, int]] = set()
+    accepted_spans_by_path: dict[str, list[tuple[int, int]]] = {}
     seen_ids: set[str] = set()
+
+    def _is_redundant_overlap(path: str, s_line: int, e_line: int) -> bool:
+        cand_len = e_line - s_line + 1
+        if cand_len <= 0:
+            return True
+        for prev_s, prev_e in accepted_spans_by_path.get(path, ()):
+            if prev_s <= s_line and e_line <= prev_e:
+                return True
+            overlap = min(e_line, prev_e) - max(s_line, prev_s) + 1
+            if overlap > 0 and overlap * 2 >= cand_len:
+                return True
+        return False
 
     def _try_add(path: str, start_line: int, end_line: int, reason: str) -> None:
         if len(excerpts) >= max_excerpts:
@@ -522,7 +537,7 @@ def _build_ranked_excerpts(
             return
         content, s_line, e_line = sliced
         span_key = (path, s_line, e_line)
-        if span_key in seen_spans:
+        if span_key in seen_spans or _is_redundant_overlap(path, s_line, e_line):
             return
         excerpt_id = content_hash_id(
             {
@@ -535,6 +550,7 @@ def _build_ranked_excerpts(
         if excerpt_id in seen_ids:
             return
         seen_spans.add(span_key)
+        accepted_spans_by_path.setdefault(path, []).append((s_line, e_line))
         seen_ids.add(excerpt_id)
         excerpts.append(
             RankedExcerpt(
@@ -633,17 +649,7 @@ def _invoke_mt05_batches(
         return [], [], 0, False, ()
 
     active_calls = min(MAX_MT05_CALLS_PER_REPO, max(1, max_calls))
-    batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance]]] = []
     prov_by_id = {p.excerpt_id: p for p in provenance}
-
-    for batch_idx in range(active_calls):
-        start = batch_idx * MAX_EXCERPTS_PER_MT05_CALL
-        chunk = excerpts[start : start + MAX_EXCERPTS_PER_MT05_CALL]
-        if not chunk:
-            break
-        batch_prov = {ex.excerpt_id: prov_by_id[ex.excerpt_id] for ex in chunk}
-        batches.append((chunk, batch_prov))
-
     active_gateway = gateway if gateway is not None else LLMGateway()
     mt05_spec = get_task("MT-05")
 
@@ -652,6 +658,76 @@ def _invoke_mt05_batches(
     calls_made = 0
     fallback_used = False
     error_reasons: list[str] = []
+
+    runtime = active_gateway.runtime
+    n_ctx = runtime.n_ctx
+    if n_ctx is not None:
+        try:
+            active_gateway.initialize()
+        except Exception as exc:  # pragma: no cover - let invoke() handle runtime unavailability
+            _LOGGER.warning("MT-05 runtime pre-init failed during budgeting for %s: %s", repo_name, exc)
+
+    def _fits_budget(candidate_chunk: list[RankedExcerpt]) -> bool:
+        prompt = build_prompt(mt05_spec, MT05Input(excerpts=candidate_chunk))
+        if n_ctx is not None:
+            try:
+                tok_count = runtime.count_tokens(prompt)
+            except Exception:  # noqa: BLE001 - fall back to char budget if tokenizer fails
+                tok_count = None
+            if (
+                tok_count is not None
+                and not isinstance(tok_count, bool)
+                and isinstance(tok_count, int)
+                and tok_count >= 0
+            ):
+                return tok_count + mt05_spec.max_tokens <= n_ctx
+        return len(prompt.user_content) <= MAX_MT05_PROMPT_CHARS_FALLBACK
+
+    batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance]]] = []
+    current_chunk: list[RankedExcerpt] = []
+    skipped_oversized_single = False
+    truncated_by_budget = False
+
+    for idx, ex in enumerate(excerpts):
+        if len(current_chunk) < MAX_EXCERPTS_PER_MT05_CALL and _fits_budget([*current_chunk, ex]):
+            current_chunk.append(ex)
+            continue
+
+        if current_chunk:
+            batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
+            batches.append((current_chunk, batch_prov))
+            current_chunk = []
+            if len(batches) >= active_calls:
+                truncated_by_budget = True
+                break
+
+        if _fits_budget([ex]):
+            current_chunk = [ex]
+        else:
+            skipped_oversized_single = True
+            _LOGGER.warning(
+                "Skipping single oversized MT-05 excerpt %s for %s (exceeds context budget)",
+                ex.excerpt_id,
+                repo_name,
+            )
+
+        if idx == len(excerpts) - 1 and current_chunk and len(batches) >= active_calls:
+            truncated_by_budget = True
+            current_chunk = []
+
+    if current_chunk and len(batches) < active_calls:
+        batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
+        batches.append((current_chunk, batch_prov))
+
+    if skipped_oversized_single:
+        error_reasons.append("mt05_single_excerpt_exceeds_budget")
+    if truncated_by_budget:
+        error_reasons.append("mt05_context_budget_truncated")
+        _LOGGER.warning(
+            "MT-05 excerpt list for %s truncated to %d batch(es) under context budget",
+            repo_name,
+            len(batches),
+        )
 
     for chunk, batch_prov in batches:
         if time.monotonic() >= effective_deadline:

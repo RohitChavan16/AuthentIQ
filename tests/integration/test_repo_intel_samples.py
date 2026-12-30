@@ -444,3 +444,178 @@ def test_integration_all_twelve_sample_repositories_via_mock_gateway(
     assert emberkv_checked is True
     # Zero unexpected stdout output across all 12 sample repository profiles
     assert capsys.readouterr().out == ""
+
+
+def test_build_ranked_excerpts_deduplicates_overlapping_file_and_symbol_spans(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path, "overlap-dedup")
+    lines = ["import os", "import sys", ""]
+    lines.extend(["def early_fn():"] + [f"    x_{i} = {i}" for i in range(12)] + ["    return x_0", ""])
+    lines.extend([f"# spacer {i}" for i in range(15)])
+    lines.extend(["def late_fn():"] + [f"    y_{i} = {i}" for i in range(12)] + ["    return y_0"])
+    _commit_files(repo, {"src/app.py": "\n".join(lines) + "\n"})
+
+    git_res = inspect_git_repo(repo.name, repo)
+    scan_res = scan_repository(git_res)
+    parse_res = parse_repository(scan_res)
+    rank_res = rank_repository_graph(parse_res)
+
+    excerpts, prov = profiler_mod._build_ranked_excerpts(  # noqa: SLF001
+        repo_name=repo.name,
+        parse_result=parse_res,
+        scan_result=scan_res,
+        graph_rank=rank_res,
+        max_excerpts=10,
+    )
+    spans = [(p.path, p.start_line, p.end_line) for p in prov]
+    # File head (1..25) covers early_fn, so redundant overlapping early_fn symbol span is omitted,
+    # while non-overlapping late_fn symbol span is preserved with exact provenance.
+    assert ("src/app.py", 1, 25) in spans
+    assert any(p.start_line >= 30 for p in prov)
+    assert len(excerpts) == len(prov) == len(set(p.excerpt_id for p in prov))
+    # No two spans on the same file have >=50% overlap
+    for i, a in enumerate(prov):
+        for b in prov[i + 1 :]:
+            if a.path != b.path:
+                continue
+            overlap = max(0, min(a.end_line, b.end_line) - max(a.start_line, b.start_line) + 1)
+            assert overlap * 2 < (b.end_line - b.start_line + 1)
+
+
+def test_invoke_mt05_batches_greedy_token_budget_determinism_and_provenance() -> None:
+    from ai_interviewer.llm_gateway.prompts import BuiltPrompt
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
+
+    mt05_spec = get_task("MT-05")
+    n_ctx = 600
+    token_budget = n_ctx - mt05_spec.max_tokens  # 216 tokens
+    observed_batches: list[list[str]] = []
+
+    class _BudgetedMockRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return n_ctx
+
+        def count_tokens(self, prompt: BuiltPrompt) -> int:
+            # Deterministic 4-char/token approximation over rendered system + user prompt
+            return (len(prompt.system_instruction) + len(prompt.user_content) + 3) // 4
+
+        def generate(self, prompt: BuiltPrompt, config) -> RawGeneration:
+            ids = [
+                lbl.split(":", 1)[1]
+                for lbl, _ in profiler_mod._parse_prompt_blocks(prompt.user_content)
+                if lbl.startswith("excerpt[")
+            ] if hasattr(profiler_mod, "_parse_prompt_blocks") else []
+            from ai_interviewer.llm_gateway.runtime import _parse_prompt_blocks  # noqa: PLC2701
+
+            ids = [lbl.split(":", 1)[1] for lbl, _ in _parse_prompt_blocks(prompt.user_content) if lbl.startswith("excerpt[")]
+            observed_batches.append(ids)
+            assert self.count_tokens(prompt) + mt05_spec.max_tokens <= n_ctx
+            payload = {
+                "decisions": [
+                    {
+                        "decision_kind": "storage_sqlite",
+                        "excerpt_id": ids[0],
+                        "identifier_desc": f"desc_{ids[0]}",
+                    }
+                ]
+            }
+            return RawGeneration(text=json.dumps(payload), finish_reason="stop")
+
+    excerpts: list[RankedExcerpt] = []
+    provenance: list[profiler_mod.RankedExcerptProvenance] = []
+    for i in range(6):
+        eid = f"ex_{i:02d}"
+        excerpts.append(RankedExcerpt(excerpt_id=eid, source_type="code", content=f"def fn_{i}(): return '{'x' * 80}'"))
+        provenance.append(
+            profiler_mod.RankedExcerptProvenance(
+                excerpt_id=eid,
+                repo_name="repo",
+                path=f"src/m{i}.py",
+                start_line=1,
+                end_line=10,
+                source_type="code",
+                selection_reason="test",
+            )
+        )
+
+    rt = _BudgetedMockRuntime()
+    gw = LLMGateway(runtime=rt)
+    cands1, rej1, calls1, fb1, errs1 = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=provenance,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    batches_run1 = list(observed_batches)
+    observed_batches.clear()
+    gw.clear_cache()
+
+    cands2, rej2, calls2, fb2, errs2 = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=provenance,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    batches_run2 = list(observed_batches)
+
+    assert batches_run1 == batches_run2
+    assert calls1 == calls2 == 2
+    assert fb1 is False and fb2 is False
+    assert rej1 == [] and rej2 == []
+    # High-ranked evidence is packed first; lower-ranked overflow is explicitly reported
+    flat_ids = [eid for b in batches_run1 for eid in b]
+    assert flat_ids == [f"ex_{i:02d}" for i in range(len(flat_ids))]
+    assert len(flat_ids) < len(excerpts)
+    assert "mt05_context_budget_truncated" in errs1
+    assert errs1 == errs2
+    assert [c.excerpt_id for c in cands1] == [b[0] for b in batches_run1]
+    assert [c.code_anchor.path for c in cands1 if c.code_anchor] == [
+        f"src/m{int(b[0].split('_')[1])}.py" for b in batches_run1
+    ]
+
+
+def test_invoke_mt05_batches_char_fallback_and_oversized_single_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+
+    monkeypatch.setattr(profiler_mod, "MAX_MT05_PROMPT_CHARS_FALLBACK", 400)
+
+    ex_big = RankedExcerpt(excerpt_id="ex_big", source_type="code", content="a" * 500)
+    ex_small = RankedExcerpt(excerpt_id="ex_small", source_type="code", content="import sqlite3")
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_big",
+            repo_name="repo",
+            path="src/big.py",
+            start_line=1,
+            end_line=1,
+            source_type="code",
+            selection_reason="test",
+        ),
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_small",
+            repo_name="repo",
+            path="src/small.py",
+            start_line=1,
+            end_line=1,
+            source_type="code",
+            selection_reason="test",
+        ),
+    ]
+    gw = LLMGateway(runtime=MockLLMRuntime())  # n_ctx is None -> char fallback
+    cands, rej, calls, fb, errs = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=[ex_big, ex_small],
+        provenance=prov,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    assert calls == 1
+    assert fb is False
+    assert rej == []
+    assert "mt05_single_excerpt_exceeds_budget" in errs
+    assert [c.excerpt_id for c in cands] == ["ex_small"]

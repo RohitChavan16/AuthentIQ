@@ -595,9 +595,37 @@ class LLMGateway:
         )
 
 
+def prompt_fits_context_budget(
+    gateway: LLMGateway,
+    task_spec: ModelTaskSpec,
+    payload: TaskInput,
+    *,
+    fallback_max_user_chars: int = 8000,
+) -> bool:
+    """Return True when *payload* fits within ``n_ctx - max_tokens`` or char fallback."""
+    prompt = build_prompt(task_spec, payload)
+    runtime = gateway.runtime
+    n_ctx = runtime.n_ctx
+    if n_ctx is not None:
+        try:
+            gateway.initialize()
+            tok_count = runtime.count_tokens(prompt)
+        except Exception:  # noqa: BLE001 - fall back to char budget if tokenizer fails
+            tok_count = None
+        if (
+            tok_count is not None
+            and not isinstance(tok_count, bool)
+            and isinstance(tok_count, int)
+            and tok_count >= 0
+        ):
+            return tok_count + task_spec.max_tokens <= n_ctx
+    return len(prompt.user_content) <= fallback_max_user_chars
+
+
 __all__ = [
     "GatewayResponse",
     "LLMGateway",
     "TaskDiagnostic",
+    "prompt_fits_context_budget",
     "validate_output_against_input",
 ]

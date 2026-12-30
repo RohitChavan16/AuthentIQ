@@ -43,7 +43,8 @@ from ai_interviewer.ingest import (
     scrub_resume,
     strip_prohibited_controls,
 )
-from ai_interviewer.llm_gateway import LLMGateway, MT01Input, MT01Output
+from ai_interviewer.llm_gateway import LLMGateway, MT01Input, MT01Output, get_task
+from ai_interviewer.llm_gateway.gateway import prompt_fits_context_budget
 from ai_interviewer.models import (
     BuildStatus,
     HeuristicRecord,
@@ -1105,18 +1106,82 @@ def extract_resume_projects(
 
     if scrubbed_sections_text.strip():
         active_gw = gateway if gateway is not None else LLMGateway()
-        try:
-            resp = active_gw.invoke("MT-01", MT01Input(scrubbed_resume_sections=scrubbed_sections_text))
-            mt01_fallback_used = resp.fallback_used
-            mt01_error_reason = resp.error_reason
-            if isinstance(resp.output, MT01Output):
-                mt01_output = resp.output
-        except Exception as exc:  # noqa: BLE001 - defensive quarantine guard
-            _LOGGER.warning("MT-01 invocation failed, falling back to deterministic extraction: %s", exc)
-            mt01_fallback_used = True
-            mt01_error_reason = f"mt01_exception:{exc}"
+        mt01_spec = get_task("MT-01")
+        chunks: list[str] = []
+        if prompt_fits_context_budget(
+            active_gw,
+            mt01_spec,
+            MT01Input(scrubbed_resume_sections=scrubbed_sections_text),
+        ):
+            chunks = [scrubbed_sections_text]
+        else:
+            # Split across selected project sections (and lines if a single section exceeds budget)
+            sec_texts = [
+                txt
+                for sec in selected_sections
+                if (txt := _build_scrubbed_sections_input(segmented, [sec])).strip()
+            ]
+            current_parts: list[str] = []
+            for sec_txt in sec_texts:
+                candidate = "\n\n".join([*current_parts, sec_txt]) if current_parts else sec_txt
+                if prompt_fits_context_budget(
+                    active_gw,
+                    mt01_spec,
+                    MT01Input(scrubbed_resume_sections=candidate),
+                ):
+                    current_parts.append(sec_txt)
+                    continue
+                if current_parts:
+                    chunks.append("\n\n".join(current_parts))
+                    current_parts = []
+                if prompt_fits_context_budget(
+                    active_gw,
+                    mt01_spec,
+                    MT01Input(scrubbed_resume_sections=sec_txt),
+                ):
+                    current_parts = [sec_txt]
+                    continue
+                # Line-level packing for an oversized single section
+                line_buf: list[str] = []
+                for ln in sec_txt.splitlines():
+                    if not ln.strip():
+                        continue
+                    ln_cand = "\n".join([*line_buf, ln]) if line_buf else ln
+                    if prompt_fits_context_budget(
+                        active_gw,
+                        mt01_spec,
+                        MT01Input(scrubbed_resume_sections=ln_cand),
+                    ):
+                        line_buf.append(ln)
+                    else:
+                        if line_buf:
+                            chunks.append("\n".join(line_buf))
+                            line_buf = []
+                        if prompt_fits_context_budget(
+                            active_gw,
+                            mt01_spec,
+                            MT01Input(scrubbed_resume_sections=ln),
+                        ):
+                            line_buf = [ln]
+                if line_buf:
+                    chunks.append("\n".join(line_buf))
+            if current_parts:
+                chunks.append("\n\n".join(current_parts))
 
-    _merge_mt01_technologies(blocks, mt01_output)
+        for chunk_text in chunks:
+            try:
+                resp = active_gw.invoke("MT-01", MT01Input(scrubbed_resume_sections=chunk_text))
+                mt01_fallback_used = mt01_fallback_used or resp.fallback_used
+                if resp.error_reason and mt01_error_reason is None:
+                    mt01_error_reason = resp.error_reason
+                if isinstance(resp.output, MT01Output):
+                    mt01_output = resp.output
+                    _merge_mt01_technologies(blocks, resp.output)
+            except Exception as exc:  # noqa: BLE001 - defensive quarantine guard
+                _LOGGER.warning("MT-01 invocation failed, falling back to deterministic extraction: %s", exc)
+                mt01_fallback_used = True
+                if mt01_error_reason is None:
+                    mt01_error_reason = f"mt01_exception:{exc}"
 
     # Disambiguate duplicate project titles deterministically across all extracted projects.
     title_counts = Counter(blk["raw_title"] for blk in blocks)
