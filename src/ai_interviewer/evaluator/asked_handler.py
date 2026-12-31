@@ -427,7 +427,15 @@ def _find_repo_identifiers_in_question(
         if prof is None:
             continue
 
-        if proj.name.lower() in lowered or proj.repo_name.lower() in lowered:
+        repo_low = proj.repo_name.lower()
+        repo_phrase = re.sub(r"[-_]+", " ", repo_low).strip()
+        base_proj_name = re.split(r"\s+(?:\(#\d+\)|[-—:])\s*", proj.name.lower(), maxsplit=1)[0].strip()
+        if (
+            proj.name.lower() in lowered
+            or repo_low in lowered
+            or (len(base_proj_name) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(base_proj_name)}(?![a-z0-9])", lowered))
+            or (len(repo_phrase) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(repo_phrase)}(?![a-z0-9])", lowered))
+        ):
             _note_ident(proj.project_id, proj.repo_name, 5)
 
         for sym in prof.symbols:
@@ -552,7 +560,20 @@ def _retrieve_code_excerpts_for_question(
     filtered_words = [
         tok for tok in _WORD_OR_IDENT_RE.findall(question_text) if tok.lower() not in proj_words
     ]
-    retrieval_query = " ".join(filtered_words) if filtered_words else question_text
+    expanded_words: list[str] = []
+    seen_words: set[str] = set()
+    for tok in filtered_words:
+        low = tok.lower()
+        if low not in seen_words:
+            seen_words.add(low)
+            expanded_words.append(tok)
+        for suffix in ("ing", "ed", "es", "s"):
+            if len(low) > len(suffix) + 3 and low.endswith(suffix):
+                stem = low[: -len(suffix)]
+                if stem not in seen_words:
+                    seen_words.add(stem)
+                    expanded_words.append(stem)
+    retrieval_query = " ".join(expanded_words) if expanded_words else question_text
     raw_excerpts, raw_prov = retrieve_claim_excerpts(
         claim_text=retrieval_query,
         claim_type="feature",

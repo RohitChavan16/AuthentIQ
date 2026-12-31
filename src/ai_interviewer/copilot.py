@@ -739,11 +739,17 @@ class AuthentIQCopilot:
         )
         if question_pool is not None:
             brief_projects = brief_result.brief.get("projects", [])
+            brief_name_by_repo = {
+                bp["repo"]: bp["name"]
+                for bp in brief_projects
+                if isinstance(bp.get("repo"), str) and isinstance(bp.get("name"), str)
+            }
             matched_list = matched.projects if matched is not None else ()
             project_names_by_id: dict[str, str] = {}
-            for idx, rec in enumerate(matched_list):
-                if idx < len(brief_projects) and isinstance(brief_projects[idx].get("name"), str):
-                    project_names_by_id[rec.project.project_id] = brief_projects[idx]["name"]
+            for rec in matched_list:
+                repo_key = rec.project.repo_name
+                if repo_key is not None and repo_key in brief_name_by_repo:
+                    project_names_by_id[rec.project.project_id] = brief_name_by_repo[repo_key]
                 else:
                     project_names_by_id[rec.project.project_id] = rec.project.name
             self._selector_state = AdaptiveSelectorState.from_question_pool(

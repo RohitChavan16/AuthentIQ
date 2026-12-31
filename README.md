@@ -80,10 +80,34 @@ AuthentIQ/
 │   ├── architecture.md        # Concise system architecture & module reference
 │   ├── startup_guide.md       # Judge setup, harness execution, and testing guide
 │   └── archive/               # Historical planning specs and engineering logs
-├── src/ai_interviewer/        # Core 11-module Python package
+├── src/ai_interviewer/        # Core 11-module Python package (detailed below)
 ├── tests/                     # Unit, integration, security, fairness, robustness, benchmark & scenario suites
 ├── scripts/                   # T4 runtime/structured-output/E-05 benchmark & synthetic fixture scripts
 └── starter-kit/               # Unmodified organiser harness, JSON schemas, and 6 sample candidates
+```
+
+### Core Package Layout (`src/ai_interviewer/`)
+
+All core application modules and entry points live inside `src/ai_interviewer/`:
+
+```text
+src/ai_interviewer/
+├── copilot.py                 # Central 7-method orchestrator (AuthentIQCopilot), deadlines & Phase B loop
+├── models.py                  # Core Pydantic domain models (anchors, claims, questions, verdicts, heuristics)
+├── cli.py / __main__.py       # Local status CLI (python -m ai_interviewer)
+├── harness_adapter/           # External harness protocol bridge (adapter.py, stdio_server.py, mapper.py)
+├── ingest/                    # Bounded read-only file loading, resume sectioning, PII & injection scrubbing
+├── repo_intel/                # Static main-branch Git inspection (git cat-file --batch), AST, PageRank, build logs
+├── claims/                    # 1-to-1 bipartite project-to-repo matching (matcher.py) & claim verification (verifier.py)
+├── job/                       # Concrete JD requirement extraction (extractor.py) & equal-weight relevance (relevance.py)
+├── planner/                   # 4x4 CoverageMatrix, QuestionPool, QT-1..QT-10 templates, InterviewMemory & selector
+├── evaluator/                 # Turn classification (asked_handler.py), checklist grading (MT-08/MT-09), MT-10 validator
+├── state_evidence/            # Append-only EvidenceLedger, ValidationContext anchor resolution, EV-01 fact grounding
+├── judgment/                  # JudgmentEngine, repo+answer evidence linking, understanding/design_reasoning levels, [OPEN] gates
+├── report_rank/               # Brief/Notes/Report renderers & model-free Pareto + Tarjan SCC + Kahn rank() (ranker.py)
+├── llm_gateway/               # Quarantined LLM boundary: MT-01..MT-10 & EV-01 schemas, prompts, cache, Mock/LlamaCpp runtimes
+├── registry/                  # Centralized heuristics registry (heuristics.py; exported as unmeasured placeholders)
+└── utils/                     # Non-substantive/manipulation answer guard, canonical hashing, text & wire-contract helpers
 ```
 
 ---
