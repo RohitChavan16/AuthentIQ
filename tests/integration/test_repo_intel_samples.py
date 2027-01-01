@@ -723,3 +723,164 @@ def test_mt05_tokenizer_exception_fails_closed_without_char_fallback() -> None:
     assert fb is True
     assert any("tokenizer_error: tokenizer failure" in e for e in errs)
     assert any(c.discovery_method == "mt05_fallback" for c in cands)
+
+
+def test_mt05_prompt_budget_splits_deterministically_and_preserves_provenance() -> None:
+    """Stage 3: MT-05 caps each batch at max_prompt_tokens even when n_ctx=8192."""
+    import json
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
+
+    observed_batches: list[tuple[int, list[str]]] = []
+
+    class _LargeCtxRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return 8192
+
+        def count_tokens(self, prompt) -> int:
+            # ~1 token per 2 chars so 4 excerpts of ~1000 chars each (~2000+ toks) exceed 1800
+            return max(1, len(prompt.user_content) // 2)
+
+        def generate(self, prompt, config) -> RawGeneration:
+            ids = [
+                line.split(":", 1)[1].split('"', 1)[0]
+                for line in prompt.user_content.splitlines()
+                if line.startswith('[UNTRUSTED_DATA label="excerpt[')
+            ]
+            observed_batches.append((self.count_tokens(prompt), ids))
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "decisions": [
+                            {
+                                "excerpt_id": ids[0],
+                                "decision_kind": "storage_db",
+                                "identifier_desc": f"uses sqlite3 in {ids[0]}",
+                            }
+                        ]
+                    }
+                ),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+
+    excerpts = [
+        RankedExcerpt(
+            excerpt_id=f"ex_{i:02d}",
+            source_type="code",
+            content=f"import sqlite3\n# {'x' * 950}",
+        )
+        for i in range(4)
+    ]
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id=ex.excerpt_id,
+            repo_name="repo",
+            path=f"src/mod_{i}.py",
+            start_line=1,
+            end_line=2,
+            source_type="code",
+            selection_reason="top_ranked_file_head",
+        )
+        for i, ex in enumerate(excerpts)
+    ]
+    gw = LLMGateway(runtime=_LargeCtxRuntime())
+    cands, rej, calls, fb, errs = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=prov,
+        gateway=gw,
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    assert calls == 2
+    assert fb is False
+    assert rej == []
+    assert errs == ()
+    assert all(toks <= profiler_mod.DEFAULT_MT05_MAX_PROMPT_TOKENS for toks, _ in observed_batches)
+    assert len(cands) == 2
+    assert cands[0].excerpt_id == "ex_00"
+    assert cands[0].code_anchor is not None and cands[0].code_anchor.path == "src/mod_0.py"
+    assert cands[1].code_anchor is not None and cands[1].code_anchor.path != "src/mod_0.py"
+
+    # When max_calls=1, deterministic truncation is explicitly recorded
+    cands_t, _rej_t, calls_t, fb_t, errs_t = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=prov,
+        gateway=gw,
+        max_calls=1,
+        effective_deadline=1e12,
+    )
+    assert calls_t == 1
+    assert fb_t is False
+    assert "mt05_context_budget_truncated" in errs_t
+    assert len(cands_t) == 1 and cands_t[0].excerpt_id == "ex_00"
+
+
+def test_mt05_prompt_budget_edge_cases_empty_oversized_and_env_validation() -> None:
+    """Stage 3: empty inputs, oversized single excerpt, and invalid budget overrides."""
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+
+    # Empty input -> 0 calls, no fallback, no errors
+    cands0, rej0, calls0, fb0, errs0 = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=[],
+        provenance=[],
+        gateway=LLMGateway(),
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    assert (cands0, rej0, calls0, fb0, errs0) == ([], [], 0, False, ())
+
+    # Oversized single excerpt skipped safely with explicit reason while valid excerpt still runs
+    class _BudgetRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return 8192
+
+        def count_tokens(self, prompt) -> int:
+            return len(prompt.user_content)
+
+        def generate(self, prompt, config) -> RawGeneration:
+            return RawGeneration(
+                text='{"decisions": [{"excerpt_id": "ex_ok", "decision_kind": "storage_db", "identifier_desc": "sqlite3"}]}',
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+
+    ex_big = RankedExcerpt(excerpt_id="ex_big", source_type="code", content="x" * 2000)
+    ex_ok = RankedExcerpt(excerpt_id="ex_ok", source_type="code", content="import sqlite3")
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_big", repo_name="repo", path="src/big.py",
+            start_line=1, end_line=1, source_type="code", selection_reason="test",
+        ),
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_ok", repo_name="repo", path="src/ok.py",
+            start_line=1, end_line=1, source_type="code", selection_reason="test",
+        ),
+    ]
+    cands1, _, calls1, fb1, errs1 = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=[ex_big, ex_ok],
+        provenance=prov,
+        gateway=LLMGateway(runtime=_BudgetRuntime()),
+        max_calls=2,
+        effective_deadline=1e12,
+        max_prompt_tokens=600,
+    )
+    assert calls1 == 1
+    assert fb1 is False
+    assert "mt05_single_excerpt_exceeds_budget" in errs1
+    assert len(cands1) == 1 and cands1[0].excerpt_id == "ex_ok"
+
+    # Invalid overrides rejected
+    assert profiler_mod.resolve_mt05_max_prompt_tokens(environ={}) == profiler_mod.DEFAULT_MT05_MAX_PROMPT_TOKENS
+    assert profiler_mod.resolve_mt05_max_prompt_tokens(environ={"AUTHENTIQ_MT05_MAX_PROMPT_TOKENS": "1200"}) == 1200
+    for bad in ("", "abc", "128", "1024.5"):
+        try:
+            profiler_mod.resolve_mt05_max_prompt_tokens(environ={"AUTHENTIQ_MT05_MAX_PROMPT_TOKENS": bad})
+            raise AssertionError(f"Expected ValueError for {bad!r}")
+        except ValueError:
+            pass

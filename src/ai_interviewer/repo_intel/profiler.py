@@ -13,6 +13,7 @@ Produces a structured ``ProjectProfile`` per repository by combining:
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sys
 import time
@@ -89,6 +90,8 @@ MAX_MT05_CALLS_PER_REPO = 2
 MAX_EXCERPTS_PER_MT05_CALL = 20
 MAX_EXCERPT_LINES = 30
 MAX_EXCERPT_CHARS = 1200
+DEFAULT_MT05_MAX_PROMPT_TOKENS = 1800
+MIN_MT05_MAX_PROMPT_TOKENS = 256
 MAX_MT05_PROMPT_CHARS_FALLBACK = 8000
 MAX_RULE_HITS_PER_CATEGORY_PER_FILE = 2
 MAX_DETERMINISTIC_CANDIDATES_PER_REPO = 30
@@ -635,6 +638,36 @@ def _map_decision_category(raw_kind: str) -> DecisionCategory:
     return "other"
 
 
+def resolve_mt05_max_prompt_tokens(
+    max_prompt_tokens: int | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    """Resolve and validate the per-call MT-05 prompt-token budget."""
+    if max_prompt_tokens is not None:
+        if isinstance(max_prompt_tokens, bool) or not isinstance(max_prompt_tokens, int):
+            raise ValueError("max_prompt_tokens must be an integer")
+        if max_prompt_tokens < MIN_MT05_MAX_PROMPT_TOKENS:
+            raise ValueError(
+                f"max_prompt_tokens must be at least {MIN_MT05_MAX_PROMPT_TOKENS}, got {max_prompt_tokens}"
+            )
+        return max_prompt_tokens
+
+    values = os.environ if environ is None else environ
+    raw = values.get("AUTHENTIQ_MT05_MAX_PROMPT_TOKENS")
+    if raw is None:
+        return DEFAULT_MT05_MAX_PROMPT_TOKENS
+    stripped = raw.strip()
+    if re.fullmatch(r"[+-]?\d+", stripped) is None:
+        raise ValueError(f"AUTHENTIQ_MT05_MAX_PROMPT_TOKENS must be an integer, got {raw!r}")
+    parsed = int(stripped)
+    if parsed < MIN_MT05_MAX_PROMPT_TOKENS:
+        raise ValueError(
+            f"AUTHENTIQ_MT05_MAX_PROMPT_TOKENS must be at least {MIN_MT05_MAX_PROMPT_TOKENS}, got {parsed}"
+        )
+    return parsed
+
+
 def _invoke_mt05_batches(
     *,
     repo_name: str,
@@ -643,12 +676,14 @@ def _invoke_mt05_batches(
     gateway: LLMGateway | None,
     max_calls: int,
     effective_deadline: float,
+    max_prompt_tokens: int | None = None,
 ) -> tuple[list[DecisionCandidate], list[DecisionCandidate], int, bool, tuple[str, ...]]:
     """Run up to 1--2 bounded MT-05 calls and validate ``excerpt_id`` provenance strictly."""
     if not excerpts or max_calls <= 0:
         return [], [], 0, False, ()
 
     active_calls = min(MAX_MT05_CALLS_PER_REPO, max(1, max_calls))
+    configured_prompt_budget = resolve_mt05_max_prompt_tokens(max_prompt_tokens)
     prov_by_id = {p.excerpt_id: p for p in provenance}
     active_gateway = gateway if gateway is not None else LLMGateway()
     mt05_spec = get_task("MT-05")
@@ -665,6 +700,11 @@ def _invoke_mt05_batches(
     except Exception as exc:  # pragma: no cover - let invoke() handle runtime unavailability
         _LOGGER.warning("MT-05 runtime pre-init failed during budgeting for %s: %s", repo_name, exc)
     n_ctx = runtime.n_ctx
+    effective_prompt_budget = (
+        min(n_ctx - mt05_spec.max_tokens, configured_prompt_budget)
+        if n_ctx is not None
+        else None
+    )
 
     def _fits_budget(candidate_chunk: list[RankedExcerpt]) -> bool:
         prompt = build_prompt(mt05_spec, MT05Input(excerpts=candidate_chunk))
@@ -679,7 +719,8 @@ def _invoke_mt05_batches(
                 raise ValueError(
                     f"Runtime {runtime.runtime_id!r} enforces n_ctx={n_ctx} but returned invalid token count: {tok_count!r}"
                 )
-            return tok_count + mt05_spec.max_tokens <= n_ctx
+            assert effective_prompt_budget is not None
+            return tok_count <= effective_prompt_budget
         return len(prompt.user_content) <= MAX_MT05_PROMPT_CHARS_FALLBACK
 
     batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance]]] = []
