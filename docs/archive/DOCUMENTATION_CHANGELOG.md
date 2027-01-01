@@ -170,3 +170,13 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
 - Reconciled `docs/engineering/CHANGE_REGISTER.md`; implementation remains unauthorized. External schemas, source, prompts, tests, starter-kit, `RESEARCH.md`, and `SOLUTION.md` were not changed.
 - Audit found T-5.1 judgment aggregation absent; per-turn T-4.4 grading and selector coverage exist, but approved attribution state, atomic/cross-turn claim identity, full contradiction validation, QT-10 neutrality, and external ownership-level derivation are not implemented. See supporting records for detailed capability gaps and open decisions.
 - Verification: documentation references and decision statuses reviewed; `git diff --check` run. No implementation tests were run.
+
+## 15. T4 Runtime Optimization Stages 1–3B & Real-Model Benchmark Documentation (2027-01-01)
+
+- Recorded chronological Stages 1 (Telemetry), 2 (Grammar Caching), 3 (`MT-05` 1800-token Prompt Budget), and 3B (`MT-05` Dynamic `stderr` Observability) along with actual Kaggle T4 benchmark results (`Tlawng Raft` & `Selfchat`), engineering conclusions, and pending Stage 4 items across:
+  - [`engineering_log.md`](engineering_log.md) (Entry `L-0035`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
+  - [`../../README.md`](../../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
+  - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
+- Preserved all historical records; clearly separated unit/integration test results from T4 real-model benchmark results; explicitly documented that harness exit code `0` with `Verdict: Inconclusive` (`0` evidence items) does not establish assessment quality.
+- `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified.

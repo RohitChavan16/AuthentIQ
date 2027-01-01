@@ -1376,3 +1376,72 @@ Note: Real GGUF inference quality & latency remain pending T-0.5 / T-7.x; T-4.2 
   - `.\.venv\Scripts\python.exe -B -m pytest tests/ --ignore=tests/unit/test_synthetic_bundles.py -q`: `398 passed in 1409.28s` (`tests/unit/test_synthetic_bundles.py` excluded to respect the zero `held_out/` access boundary).
 - **E-01 status & blockers:** Code/harness status is `READY` for Colab T4 execution (`T-0.3` remains incomplete until an approved local `.gguf` file is evaluated offline on the T4); `D-M1..D-M7` model/quantization selection and Colab ~12.67 GB RAM margin remain open.
 - **Protected scope:** `starter-kit/`, `RESEARCH.md`, and `SOLUTION.md` were not modified; `held_out/` was never accessed.
+
+---
+
+### Entry L-0035 — T4 Real-Model Runtime Optimization & Benchmark History (Stages 1–3B)
+
+- **Date:** 2027-01-01
+- **Type:** Chronological implementation & real-model Kaggle T4 benchmark log (Stages 1, 2, 3, and 3B).
+- **Target Hardware & Configuration:** Single NVIDIA Tesla T4 (~16 GB VRAM), `Qwen2.5-7B-Instruct Q4_K_M`, `llama.cpp` / `llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_batch=128`, `flash_attn=False`, `n_gpu_layers=-1`, `AUTHENTIQ_MT05_MAX_PROMPT_TOKENS=1800`.
+
+#### Chronological Stage History (Implemented & Locally Tested)
+
+1. **Stage 1 — Runtime Telemetry:**
+   - Added inference telemetry to `RawGeneration` ([runtime.py](../../src/ai_interviewer/llm_gateway/runtime.py)) and `TaskDiagnostic` ([gateway.py](../../src/ai_interviewer/llm_gateway/gateway.py)): `prompt_tokens`, `tokens_generated`, `prefill_ms`, `decode_ms`, `total_ms`, `timed_out`, `runtime_busy`, and `runtime_state`.
+   - Added privacy-safe `stderr` diagnostic logging without exposing raw prompts, candidate answers, or model output.
+   - **Local tests:** `99 passed` (`tests/unit/test_llm_gateway.py`, `tests/unit/test_llm_gateway_stage_a.py`, `tests/unit/test_llama_cpp_runtime.py`).
+
+2. **Stage 2 — Compiled Grammar Caching:**
+   - Implemented thread-safe JSON Schema `LlamaGrammar` caching in `LlamaCppRuntime` keyed by canonical schema SHA-256 hash (`_grammar_cache`, `_grammar_cache_lock`), with `grammar_cache_hit`, `grammar_cache_hits`, `grammar_cache_misses` telemetry and safe fallback to `response_format` on compiler unavailability/error.
+   - **Local tests:** `109 passed` (`tests/unit/test_llama_cpp_runtime.py`, `tests/unit/test_llm_gateway.py`, `tests/unit/test_llm_gateway_stage_a.py`, `tests/unit/test_bench_structured_output.py`), including concurrent access and failure-fallback tests.
+   - **T4 benchmark observation:** Grammar cache hits occurred as expected, but no meaningful end-to-end latency improvement was observed.
+
+3. **Stage 3 — MT-05 Prompt Budget Optimization:**
+   - Added deterministic `DEFAULT_MT05_MAX_PROMPT_TOKENS = 1800` and `resolve_mt05_max_prompt_tokens()` in `profiler.py` with token-aware batch packing (`<= min(n_ctx - 256, 1800)`), `MAX_MT05_CALLS_PER_REPO = 2`, preserved `excerpt_id` provenance, and explicit truncation flags (`mt05_context_budget_truncated`, `mt05_single_excerpt_exceeds_budget`).
+   - **Local tests:** `28 passed, 0 failed, 0 skipped` (`tests/integration/test_repo_intel_samples.py`, `tests/unit/test_repo_parser.py`, `tests/unit/test_repo_relationships.py`).
+
+4. **Stage 3B — MT-05 Observability:**
+   - Added `_DynamicStderrHandler` to `profiler.py` (supporting notebook `ClassSystem` stderr capture) with `INFO`-level per-repository `MT-05 batch plan`, per-batch `MT-05 batch start` (`prompt_tokens` before inference), and `MT-05 batch done` (`duration_ms`, `fallback`, `timed_out`, `decisions`, `error_reason`), without logging raw excerpts/prompts/responses.
+   - **Local tests:** `9 passed, 6 deselected` (`tests/integration/test_repo_intel_samples.py -k "test_mt05 or test_invoke_mt05"`) and `4 passed` (`tests/unit/test_repo_relationships.py`).
+
+#### Verified T4 Scripted-Interview Benchmark Results
+
+- **Stage 1 Baseline (T4 scripted interview):**
+  - `MT-05`: 4 timeouts at ~9s (prompt sizes ~3,371–3,783 tokens).
+  - `MT-07`: 2 timeouts out of 3 turns at 8.5s; 1 successful `MT-07` call (`1,028` prompt tokens, `86` generated tokens, `6,063 ms` total).
+  - `MT-01`: `125` generated tokens, `6,861 ms` decode time.
+  - `EV-01` & `MT-09`: repeated timeouts, including `runtime_busy` / `busy_timed_out` contention.
+  - Final report: `Inconclusive` with `0` verified interview evidence items.
+- **Stage 2 Benchmark:**
+  - Grammar cache hits confirmed (`grammar_cache_hit=True`), but `MT-05` timeout count remained unchanged with no measurable performance improvement.
+- **Stage 3 Benchmark (`harness.run()` with `AUTHENTIQ_MT05_MAX_PROMPT_TOKENS=1800`):**
+
+| Metric | `Tlawng Raft` | `Selfchat` |
+|---|---:|---:|
+| Original excerpts | 40 | 40 |
+| Packed excerpts | 11 | 15 |
+| Batches | 2 | 2 |
+| Batch 1 tokens | 1662 | 1657 |
+| Batch 2 tokens | 1764 | 1783 |
+| Skipped oversized | 0 | 0 |
+| Truncated excerpts | 29 | 25 |
+| Successful batches | 0 | 0 |
+| Timed-out batches | 2 | 2 |
+
+- **Stage 3 Final Report Summary:**
+  - All four `MT-05` batches timed out at ~9 seconds (`1800`-token budget enforced deterministically, but runtime latency did not improve).
+  - Verdict: `Inconclusive`; Evidence items: `0`; Interview turns: `3`; Understanding and design reasoning: not assessed.
+  - Harness exit code: `0` (no format or validation problems). **Note:** A successful harness exit code (`0`) validates protocol/schema conformance only and does **not** establish assessment quality.
+
+#### Engineering Conclusions & Evidence Separation
+
+- **Implemented & locally tested:** Runtime telemetry (Stage 1), thread-safe SHA-256 grammar caching (Stage 2), deterministic 1800-token `MT-05` budgeting (Stage 3), and dynamic `stderr` `MT-05` observability (Stage 3B).
+- **Verified on actual T4 hardware:** `AUTHENTIQ_MT05_MAX_PROMPT_TOKENS=1800` is enforced deterministically (`1657–1783` tokens across 2 batches per repo); grammar caching produces cache hits; harness protocol/schema validation passes (`exit_code=0`).
+- **Observed but not yet explained (do not treat hypotheses as root cause):** Why `1,657–1,783`-token `MT-05` batches still exceed ~9s on T4 under `n_batch=128`, `flash_attn=False`, and `LlamaGrammar` decoding, and the exact split between prefill time, generation time, and CPU-side grammar overhead.
+- **Pending validation (Stage 4):**
+  - Investigate prefill versus generation latency.
+  - Benchmark `n_batch=128` against `n_batch=512` independently.
+  - Investigate grammar compilation and CPU-side grammar overhead.
+  - Measure performance under the same interview script and model, preserving reproducibility and comparing against Stages 1–3.
+  - Semantic assessment quality remains unvalidated; the current `Inconclusive` verdict must not be represented as a successful interview assessment.

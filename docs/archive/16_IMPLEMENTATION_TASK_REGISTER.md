@@ -56,3 +56,12 @@ Master execution register for [`15_PHASE_WISE_IMPLEMENTATION_PLAN.md`](15_PHASE_
 - **T-5.1A — Judgment Policy Foundation:** Supporting documentation only; see [`engineering/policies/T-5.1A_JUDGMENT_POLICY.md`](engineering/policies/T-5.1A_JUDGMENT_POLICY.md) and [`engineering/CHANGE_REGISTER.md`](engineering/CHANGE_REGISTER.md). Policy status is consolidated with approved T-5.1B decisions; implementation is not authorized.
 - **T-5.1B — Ownership Policy Consolidation:** Supporting policy only; see [`engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md`](engineering/policies/T-5.1B_OWNERSHIP_POLICY_DECISIONS.md). This supporting label does not replace original T-5.1 or change any Phase 5 task status.
 - The repository-inspection date in the introductory header above is a historical baseline, not the current implementation inventory; current task statuses are recorded in the task table.
+
+### T4 Real-Model Runtime Optimization Tracking (2027-01-01, Related to `T-7.1` / `T-7.2`)
+
+- **Completed & locally tested:**
+  - **Stage 1 (Runtime Telemetry):** `99 passed` (mock/unit).
+  - **Stage 2 (Compiled Grammar Caching):** `109 passed` (mock/unit; T4 benchmark showed cache hits with no meaningful latency improvement).
+  - **Stage 3 (`MT-05` 1800-Token Prompt Budget):** `28 passed, 0 failed, 0 skipped` (`repo_intel` suite; T4 benchmark enforced `1657–1783` tokens/batch across 2 batches per repo, but all 4 `MT-05` batches still timed out at ~9s and produced an `Inconclusive` report with `0` evidence items despite harness exit code `0`).
+  - **Stage 3B (`MT-05` Observability):** `9 passed, 6 deselected` + `4 passed` (dynamic `stderr` batch/token/duration diagnostics).
+- **Pending (`Stage 4`):** Prefill vs. decode latency breakdown, independent `n_batch=128` vs. `n_batch=512` benchmarking, CPU-side grammar overhead investigation, and semantic assessment validation. See [`engineering_log.md`](engineering_log.md) Entry `L-0035`.
