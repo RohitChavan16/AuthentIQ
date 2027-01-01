@@ -11,6 +11,7 @@ Follows:
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -73,12 +74,14 @@ ChecklistMode = Literal[
     "not_applicable_off_topic",
 ]
 
+logger = logging.getLogger(__name__)
+
 # Provisional cutoff used ONLY while H-02 threshold in registry/heuristics.py is "TBD".
 # Must never be marked calibrated until T-6.4 experimental calibration completes.
 PROVISIONAL_H02_SIMILARITY_CUTOFF = 0.25
 DEFAULT_ASKED_MT06_TIMEOUT_SECONDS = 4.0
 DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 8.5
-DEFAULT_MT07_MAX_EXCERPT_CHARS = 900
+DEFAULT_MT07_MAX_EXCERPT_CHARS = 1100
 
 _WORD_OR_IDENT_RE = re.compile(r"[A-Za-z0-9_./+#-]+")
 _STOPWORDS: frozenset[str] = frozenset(
@@ -818,9 +821,23 @@ def resolve_adhoc_checklist(
         mt07_fallback_reason = "gateway_unavailable"
 
     if validated_mt07_facts:
+        logger.info(
+            "Adhoc checklist resolved mode=adhoc_mt07 project_id=%s mt07_calls=%d validated=%d",
+            pending.project_id,
+            mt07_calls_made,
+            len(validated_mt07_facts),
+        )
         if checklist_cache is not None:
             checklist_cache[cache_key] = (list(validated_mt07_facts), "adhoc_mt07", None)
         return validated_mt07_facts, "adhoc_mt07", mt07_calls_made, None
+
+    logger.info(
+        "Adhoc checklist fallback project_id=%s mt07_calls=%d reason=%s excerpts=%d",
+        pending.project_id,
+        mt07_calls_made,
+        mt07_fallback_reason,
+        len(valid_excerpts),
+    )
 
     lexical_facts = _build_lexical_adhoc_checklist(
         question_text=pending.question_text,

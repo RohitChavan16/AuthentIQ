@@ -182,7 +182,7 @@ class ExtractedRequirement(_StrictModel):
     """Concrete job requirement without invented tiers (per D-019)."""
 
     quote: NonEmptyText
-    skills: list[NonEmptyText] = Field(default_factory=list, max_length=3)
+    skills: list[NonEmptyText] = Field(default_factory=list, max_length=10)
     assessable: bool
 
 

@@ -399,3 +399,136 @@ def test_truncated_mt09_output_rejected_and_falls_back() -> None:
     assert diag.task_id == "MT-09"
     assert diag.schema_validated is False
     assert diag.fallback_used is True
+
+
+def test_mt04_fallback_preserves_four_distinct_skills_without_validation_error() -> None:
+    """MT-04 deterministic fallback and extractor preserve ['postgresql', 'sql', 'sqlite', 'storage']."""
+    from ai_interviewer.job.extractor import extract_jd_requirements, extract_requirement_lines_fallback
+    from ai_interviewer.llm_gateway.gateway import LLMGateway
+
+    jd = (
+        "# Requirements\n"
+        "- Experience with PostgreSQL, postgresql, SQLite, SQL queries, and durable storage engines.\n"
+    )
+    fallback_items, has_heading, _ = extract_requirement_lines_fallback(jd)
+    assert has_heading is True
+    assert len(fallback_items) == 1
+    assert len(fallback_items[0].skills) == len(set(fallback_items[0].skills))
+    assert set(["postgresql", "sql", "sqlite", "storage"]).issubset(set(fallback_items[0].skills))
+
+    def _failing_mt04(_prompt: BuiltPrompt, _config: GenerationConfig) -> RawGeneration:
+        return RawGeneration(text="{invalid json", finish_reason="length", evaluation_provenance="runtime_declared")
+
+    gw = LLMGateway(runtime=_RuntimeDeclaredMock(_failing_mt04))
+    res = extract_jd_requirements(jd, gateway=gw)
+    assert res.mt04_fallback_used is True
+    assert len(res.requirements) == 1
+    assert set(["postgresql", "sql", "sqlite", "storage"]).issubset(set(res.requirements[0].skills))
+
+
+def test_empty_mt07_output_is_not_treated_as_assessable_evidence(tmp_path: Path) -> None:
+    """Schema-valid MT-07 output with facts=[] skips EV-01 and never produces verified EvidenceItems."""
+    seen_tasks: list[str] = []
+
+    def _empty_mt07_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        seen_tasks.append(prompt.task_id)
+        if prompt.task_id == "MT-07":
+            return RawGeneration(
+                text='{"facts": []}',
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_empty_mt07_responder))
+    copilot.start(**params)
+
+    copilot.suggest()
+    copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+    fb = copilot.record("find_tags uses TAG_RE to extract, lowercase, and deduplicate hashtags.")
+
+    assert "MT-07" in seen_tasks
+    assert "EV-01" not in seen_tasks
+    assert "insufficient validated checklist evidence" in fb["assessment"].lower()
+    assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001
+    report = copilot.report()
+    assert report["skills"]["understanding"]["evidence"] == []
+    assert report["skills"]["design_reasoning"]["evidence"] == []
+
+
+def test_mt07_invalid_excerpt_id_rejected_and_diagnosable(tmp_path: Path) -> None:
+    """MT-07 facts citing non-existent excerpt_ids are rejected before EV-01 and remain diagnosable."""
+    seen_tasks: list[str] = []
+
+    def _bad_excerpt_mt07_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        seen_tasks.append(prompt.task_id)
+        if prompt.task_id == "MT-07":
+            return RawGeneration(
+                text=json.dumps({
+                    "facts": [
+                        {
+                            "text": "find_tags uses TAG_RE.",
+                            "excerpt_ids": ["ex_invented_999"],
+                            "required": True,
+                            "category": "control_flow",
+                        }
+                    ]
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_bad_excerpt_mt07_responder))
+    copilot.start(**params)
+
+    copilot.suggest()
+    copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+    fb = copilot.record("find_tags uses TAG_RE to extract hashtags.")
+
+    assert "MT-07" in seen_tasks
+    assert "EV-01" not in seen_tasks
+    assert "insufficient validated checklist evidence" in fb["assessment"].lower()
+    asked_rec = copilot.asked_history[-1]
+    assert asked_rec.checklist_mode == "adhoc_lexical_fallback"
+    assert asked_rec.checklist_reason == "mt07_all_facts_rejected_grounding_or_anchors"
+    assert all(f.grounding is not None and not f.grounding.assessable for f in asked_rec.expected_facts)
+
+
+def test_mt07_ev01_grounding_failure_is_diagnosable_and_blocks_evidence(tmp_path: Path) -> None:
+    """When MT-07 cites a valid excerpt_id but EV-01 returns insufficient_evidence, no EvidenceItem is created."""
+    seen_tasks: list[str] = []
+
+    def _ev01_fail_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        seen_tasks.append(prompt.task_id)
+        if prompt.task_id == "EV-01":
+            return RawGeneration(
+                text=json.dumps({
+                    "status": "insufficient_evidence",
+                    "supporting_excerpt_ids": [],
+                    "contradicting_excerpt_ids": [],
+                    "supporting_span": None,
+                    "explanation": "Excerpt does not substantiate claim.",
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_ev01_fail_responder))
+    copilot.start(**params)
+
+    copilot.suggest()
+    copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+    fb = copilot.record("find_tags uses TAG_RE to extract hashtags.")
+
+    assert "MT-07" in seen_tasks
+    assert "EV-01" in seen_tasks
+    assert "insufficient validated checklist evidence" in fb["assessment"].lower()
+    asked_rec = copilot.asked_history[-1]
+    assert asked_rec.checklist_mode == "adhoc_lexical_fallback"
+    assert asked_rec.checklist_reason == "mt07_all_facts_rejected_grounding_or_anchors"
+    assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001

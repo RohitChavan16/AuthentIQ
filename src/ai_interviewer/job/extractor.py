@@ -533,7 +533,7 @@ def extract_requirement_lines_fallback(
         requirements.append(
             ExtractedRequirement(
                 quote=raw_bullet,
-                skills=skills,
+                skills=skills[:10],
                 assessable=True,
             )
         )
@@ -647,7 +647,7 @@ def extract_jd_requirements(
                     validated_mt04.append(
                         ExtractedRequirement(
                             quote=q,
-                            skills=merged_skills[:20],
+                            skills=merged_skills[:10],
                             assessable=True,
                         )
                     )
