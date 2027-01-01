@@ -28,6 +28,8 @@ _SRC_ROOT = _REPO_ROOT / "src"
 if str(_SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(_SRC_ROOT))
 
+from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
+
 from ai_interviewer.llm_gateway.prompts import BuiltPrompt, build_prompt  # noqa: E402
 from ai_interviewer.llm_gateway.runtime import (  # noqa: E402
     CancellationToken,
@@ -37,15 +39,30 @@ from ai_interviewer.llm_gateway.runtime import (  # noqa: E402
     RuntimeConfig,
     probe_llama_cpp_environment,
 )
-from ai_interviewer.llm_gateway.tasks import MT05Input, MT05Output, RankedExcerpt, get_task  # noqa: E402
+from ai_interviewer.llm_gateway.tasks import (  # noqa: E402
+    LabeledDecision,
+    MT05Input,
+    MT05Output,
+    RankedExcerpt,
+    get_task,
+)
 from ai_interviewer.repo_intel.git_inspector import inspect_git_repo  # noqa: E402
 from ai_interviewer.repo_intel.graph_ranker import rank_repository_graph  # noqa: E402
 from ai_interviewer.repo_intel.parser import parse_repository  # noqa: E402
 from ai_interviewer.repo_intel.profiler import (  # noqa: E402
     DEFAULT_MT05_MAX_PROMPT_TOKENS,
     _build_ranked_excerpts,
+    _map_decision_category,
 )
 from ai_interviewer.repo_intel.scanner import DEFAULT_H11_CAPS, scan_repository  # noqa: E402
+from ai_interviewer.utils.hashing import content_hash_id  # noqa: E402
+
+
+class _DiagMT05OutputMax4(BaseModel):
+    """Diagnostic-only MT-05 schema capping decisions at 4."""
+
+    model_config = ConfigDict(extra="forbid")
+    decisions: list[LabeledDecision] = Field(default_factory=list, max_length=4)
 
 
 def _query_nvidia_smi_vram_mb() -> dict[str, Any]:
@@ -287,12 +304,238 @@ def _mock_mt05_raw() -> Any:
     )
 
 
+def _extract_supplied_excerpt_ids(user_content: str) -> list[str]:
+    ids: list[str] = []
+    for line in user_content.splitlines():
+        if line.startswith('[UNTRUSTED_DATA label="excerpt['):
+            ids.append(line.split(":", 1)[1].split('"', 1)[0])
+    return ids
+
+
+def _evaluate_mt05_quality(
+    *,
+    raw_text: str,
+    schema_cls: type[BaseModel],
+    supplied_ids: list[str],
+) -> dict[str, Any]:
+    supplied_set = set(supplied_ids)
+    try:
+        parsed = schema_cls.model_validate_json(raw_text)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "schema_valid": False,
+            "validation_error": f"{type(exc).__name__}: {exc}",
+            "decisions_count": 0,
+            "unique_excerpt_ids": [],
+            "unknown_excerpt_ids": [],
+            "duplicate_excerpt_ids": [],
+            "categories": [],
+            "meaningful_concise_descriptions": False,
+            "decisions_preview": [],
+        }
+
+    decisions = list(getattr(parsed, "decisions", []))
+    seen: set[str] = set()
+    unique_ids: list[str] = []
+    unknown_ids: list[str] = []
+    dup_ids: list[str] = []
+    cats: list[str] = []
+    all_concise = True
+    preview: list[dict[str, str]] = []
+    for d in decisions:
+        eid = d.excerpt_id
+        if eid not in supplied_set:
+            unknown_ids.append(eid)
+        if eid in seen:
+            dup_ids.append(eid)
+        else:
+            seen.add(eid)
+            unique_ids.append(eid)
+        cats.append(_map_decision_category(d.decision_kind))
+        words = d.identifier_desc.split()
+        if not words or len(words) > 15:
+            all_concise = False
+        preview.append(
+            {
+                "decision_kind": d.decision_kind,
+                "excerpt_id": eid,
+                "identifier_desc": d.identifier_desc,
+            }
+        )
+    return {
+        "schema_valid": True,
+        "validation_error": None,
+        "decisions_count": len(decisions),
+        "unique_excerpt_ids": unique_ids,
+        "unknown_excerpt_ids": unknown_ids,
+        "duplicate_excerpt_ids": dup_ids,
+        "categories": cats,
+        "meaningful_concise_descriptions": bool(decisions) and all_concise,
+        "decisions_preview": preview,
+    }
+
+
+def _build_diag_max4_prompt(base_prompt: BuiltPrompt) -> BuiltPrompt:
+    schema = _DiagMT05OutputMax4.model_json_schema()
+    sys_inst = (
+        base_prompt.system_instruction
+        + " Emit at most 4 highest-signal decisions; keep identifier_desc concise (<= 8 words)."
+    )
+    return BuiltPrompt(
+        task_id=base_prompt.task_id,
+        task_name=base_prompt.task_name,
+        system_instruction=sys_inst,
+        user_content=base_prompt.user_content,
+        output_schema=schema,
+        prompt_hash=content_hash_id({"sys": sys_inst, "user": base_prompt.user_content, "schema": schema}),
+    )
+
+
+def _run_sweep_case(
+    *,
+    label: str,
+    experiment_group: str,
+    max_length: int,
+    max_tokens: int,
+    model_path: str | None,
+    repo_path: Path,
+    n_ctx: int,
+    mock_smoke: bool,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "label": label,
+        "experiment": experiment_group,
+        "max_length": max_length,
+        "max_tokens": max_tokens,
+        "n_ctx": n_ctx,
+        "n_batch": 512,
+        "flash_attn": True,
+        "grammar_cache_state": "fresh_runtime_cold_grammar",
+        "init_error": None,
+    }
+    schema_cls: type[BaseModel] = MT05Output if max_length == 15 else _DiagMT05OutputMax4
+    gen_cfg = GenerationConfig(
+        temperature=0.0,
+        top_k=1,
+        n_sequences=1,
+        seed=0,
+        max_tokens=max_tokens,
+        timeout_seconds=9.9,
+    )
+
+    if mock_smoke:
+        base_prompt = _build_production_mt05_prompt(
+            repo_path, counter_fn=lambda p: max(1, len(p.user_content) // 4)
+        )
+        prompt = base_prompt if max_length == 15 else _build_diag_max4_prompt(base_prompt)
+        supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
+        sample_id = supplied_ids[0] if supplied_ids else "ex_0"
+        from ai_interviewer.llm_gateway.runtime import RawGeneration
+
+        raw = RawGeneration(
+            text=json.dumps(
+                {
+                    "decisions": [
+                        {
+                            "decision_kind": "storage_db",
+                            "excerpt_id": sample_id,
+                            "identifier_desc": "sqlite3 WAL LedgerStore",
+                        }
+                    ]
+                }
+            ),
+            finish_reason="stop",
+            tokens_generated=24,
+            evaluation_provenance="mock_derived",
+            prompt_tokens=max(1, len(prompt.user_content) // 4),
+            prefill_ms=1.0,
+            decode_ms=2.0,
+            total_ms=3.0,
+        )
+        q = _evaluate_mt05_quality(raw_text=raw.text, schema_cls=schema_cls, supplied_ids=supplied_ids)
+        row.update(
+            {
+                "prompt_tokens_counted": raw.prompt_tokens,
+                "prompt_tokens_usage": raw.prompt_tokens,
+                "tokens_generated": raw.tokens_generated,
+                "prefill_ms": raw.prefill_ms,
+                "decode_ms": raw.decode_ms,
+                "total_ms": raw.total_ms,
+                "finish_reason": raw.finish_reason,
+                "grammar_cache_hit": None,
+                **q,
+            }
+        )
+        return row
+
+    assert model_path is not None
+    cfg = RuntimeConfig(
+        backend="llama_cpp",
+        model_path=model_path,
+        n_ctx=n_ctx,
+        n_batch=512,
+        flash_attn=True,
+        n_gpu_layers=-1,
+        require_gpu_offload=True,
+        response_format_mode="json_schema",
+    )
+    rt = LlamaCppRuntime(cfg)
+    try:
+        rt.initialize()
+    except Exception as exc:  # noqa: BLE001
+        row["init_error"] = f"{type(exc).__name__}: {exc}"
+        return row
+
+    try:
+        base_prompt = _build_production_mt05_prompt(repo_path, counter_fn=rt.count_tokens)
+        prompt = base_prompt if max_length == 15 else _build_diag_max4_prompt(base_prompt)
+        counted = rt.count_tokens(prompt)
+        supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
+        raw = rt.generate_cancellable(prompt, gen_cfg, cancel_token=CancellationToken())
+        q = _evaluate_mt05_quality(raw_text=raw.text, schema_cls=schema_cls, supplied_ids=supplied_ids)
+        row.update(
+            {
+                "prompt_tokens_counted": counted,
+                "prompt_tokens_usage": raw.prompt_tokens,
+                "tokens_generated": raw.tokens_generated,
+                "prefill_ms": raw.prefill_ms,
+                "decode_ms": raw.decode_ms,
+                "total_ms": raw.total_ms,
+                "finish_reason": raw.finish_reason,
+                "grammar_cache_hit": raw.grammar_cache_hit,
+                **q,
+            }
+        )
+    finally:
+        rt.close()
+    return row
+
+
+def _format_sweep_table(rows: list[dict[str, Any]]) -> str:
+    header = (
+        "| Config | max_len | max_tok | prompt_tok | gen_tok | prefill_ms | decode_ms | total_ms | finish | valid | decisions | unique_ids | unknown_ids |\n"
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|"
+    )
+    lines = [header]
+    for r in rows:
+        lines.append(
+            f"| {r['label']} | {r['max_length']} | {r['max_tokens']} | "
+            f"{r.get('prompt_tokens_counted')} | {r.get('tokens_generated')} | "
+            f"{r.get('prefill_ms')} | {r.get('decode_ms')} | {r.get('total_ms')} | "
+            f"{r.get('finish_reason')} | {r.get('schema_valid')} | "
+            f"{r.get('decisions_count')} | {len(r.get('unique_excerpt_ids', []))} | "
+            f"{len(r.get('unknown_excerpt_ids', []))} |"
+        )
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Stage 4 isolated MT-05 T4 benchmark.")
     parser.add_argument("--model-path", default=os.environ.get("AUTHENTIQ_MODEL_PATH", ""))
     parser.add_argument("--repo-path", default="")
     parser.add_argument("--n-ctx", type=int, default=4096)
     parser.add_argument("--n-gpu-layers", type=int, default=-1)
+    parser.add_argument("--sweep-mt05-budgets", action="store_true")
     parser.add_argument("--mock-smoke", action="store_true")
     parser.add_argument("--out", default="")
     args = parser.parse_args(argv)
@@ -304,6 +547,37 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as td:
         repo_path = Path(args.repo_path) if args.repo_path else _stage_fallback_repo(Path(td))
         probe = probe_llama_cpp_environment() if not args.mock_smoke else {"mock_smoke": True}
+
+        if args.sweep_mt05_budgets:
+            sweep_specs = [
+                ("exp1_maxlen15_tok96", "exp1_existing_schema", 15, 96),
+                ("exp1_maxlen15_tok128", "exp1_existing_schema", 15, 128),
+                ("exp1_maxlen15_tok144", "exp1_existing_schema", 15, 144),
+                ("exp1_maxlen15_tok160", "exp1_existing_schema", 15, 160),
+                ("exp2_maxlen4_tok144", "exp2_reduced_decisions", 4, 144),
+                ("exp2_maxlen4_tok160", "exp2_reduced_decisions", 4, 160),
+            ]
+            sweep_rows = [
+                _run_sweep_case(
+                    label=lbl,
+                    experiment_group=grp,
+                    max_length=ml,
+                    max_tokens=mt,
+                    model_path=args.model_path or None,
+                    repo_path=repo_path,
+                    n_ctx=args.n_ctx,
+                    mock_smoke=args.mock_smoke,
+                )
+                for lbl, grp, ml, mt in sweep_specs
+            ]
+            report = {"probe": probe, "sweep": sweep_rows}
+            text = json.dumps(report, indent=2)
+            print(_format_sweep_table(sweep_rows), file=sys.stderr)
+            print(text)
+            if args.out:
+                Path(args.out).write_text(text + "\n", encoding="utf-8")
+            return 0
+
         experiments = [
             ("baseline_b128_fa0", 128, False),
             ("exp1_b512_fa0", 512, False),
