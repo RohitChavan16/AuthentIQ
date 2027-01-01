@@ -290,7 +290,7 @@ def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> Non
         extract_assertions,
     )
 
-    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 6.5
+    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 8.5
     assert MT08_TIMEOUT_SECONDS == 5.0
     assert MT09_TIMEOUT_SECONDS == 4.0
     assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 18.0

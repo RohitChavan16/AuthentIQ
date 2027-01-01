@@ -83,11 +83,12 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     ),
     "MT-07": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-07 (expected_facts_adhoc): Extract a concise, atomic, code-anchored "
-        "expected-fact checklist with excerpt_ids for the ad-hoc question. "
+        "Task MT-07 (expected_facts_adhoc): Extract 1-3 concise, atomic, code-anchored "
+        "expected facts with exact excerpt_ids for the ad-hoc question. "
         "Rules: "
-        "1) Generate ONLY claims directly supported by the supplied [UNTRUSTED_DATA] excerpts. "
-        "2) Split independent technical claims into separate atomic facts (one claim per fact). "
+        "1) Generate ONLY claims directly supported by the supplied [UNTRUSTED_DATA] excerpts; "
+        "copy exact excerpt_ids from label='excerpt[idx]:<excerpt_id>' (string after ':'). "
+        "2) Split independent technical claims into separate atomic facts (one short sentence <= 20 words each; set limitation=null unless needed). "
         "3) Avoid generic textbook assumptions or inferring architecture from filenames/names. "
         "4) Do not invent error handling, security, performance, or authorship claims. "
         "5) Do not convert hypothetical design questions into historical implementation facts. "

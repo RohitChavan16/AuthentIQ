@@ -2,7 +2,7 @@
 
 An offline, evidence-backed AI technical interviewer that verifies resume project claims against committed `main`-branch code, Git history, and build outputs, conducts structured adaptive interviews (`copilot` and `ai_only`), and produces reproducible reports and Pareto-optimal candidate rankings.
 
-> **Verification Status:** **580 passed, 0 failed, 13 skipped** across the full `pytest` suite (`593` collected on Windows Python 3.13.7 under `MockLLMRuntime` and scripted runtimes; the `13` real-model tests skip when local `.gguf` weights / `llama-cpp-python` are absent). Prior **Kaggle NVIDIA T4 (`E-04`)** structured-output benchmarking with `Qwen2.5-7B-Instruct Q4_K_M` (`llama-cpp-python==0.3.38`) was recorded as **PASS** on `json_schema` reliability (**200/200**, 100%; `356 ms` load, `44.70 tok/s`, `3.29s` total inference, `2391 ms` mean, `5297.82 ms` P95, `7876.97 ms` max, `32/200` per-task timeout overruns; raw E-04 logs are not committed in this repository). **Kaggle NVIDIA T4 (`E-05`)** quality probe **PASSED** after the `MT-03` empty-evidence prompt fix (`E-01`: **PASS**, `E-05`: **PASS**; raw Kaggle logs are not committed in this repository).
+> **Verification Status:** **619 passed, 0 failed, 13 skipped** across the full local `pytest` suite (`632` collected on Windows Python 3.13.7 under `MockLLMRuntime` and scripted runtimes; the `13` real-model tests skip when local `.gguf` weights / `llama-cpp-python` are absent). **Kaggle Real-Model Validation Milestone (`MT-07` + `EV-01`):** **13 passed, 0 failed in 67.49s** (exit code `0`) on Kaggle Linux (`Python 3.12.3`, `pytest 9.2.0`, NVIDIA Tesla T4 `14,911 MiB` visible VRAM, `CUDA_VISIBLE_DEVICES=0`, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python 0.3.38`, `n_ctx=4096`); two `MT-07` scenarios (`multi_step_impl` ~1.26s, `security_middleware` ~1.30s) logged `EV-01` gateway timeout fallbacks and passed via accepted fallback behavior. Prior **Kaggle NVIDIA T4 (`E-04`)** structured-output benchmarking with `Qwen2.5-7B-Instruct Q4_K_M` (`llama-cpp-python==0.3.38`) was recorded as **PASS** on `json_schema` reliability (**200/200**, 100%; `356 ms` load, `44.70 tok/s`, `3.29s` total inference, `2391 ms` mean, `5297.82 ms` P95, `7876.97 ms` max, `32/200` per-task timeout overruns; raw E-04 logs are not committed in this repository). **Kaggle NVIDIA T4 (`E-05`)** quality probe **PASSED** after the `MT-03` empty-evidence prompt fix (`E-01`: **PASS**, `E-05`: **PASS**; raw Kaggle logs are not committed in this repository).
 
 ---
 
@@ -131,8 +131,11 @@ pip install --no-deps --no-build-isolation -e .
 # Targeted adaptive follow-up & LLM gateway suite (87 tests)
 .\.venv\Scripts\python.exe -m pytest tests/unit/test_llm_gateway.py tests/unit/test_llm_gateway_stage_a.py tests/unit/test_adaptive_decision.py tests/unit/test_interview_memory.py tests/unit/test_mt10_followup.py tests/unit/test_copilot_adaptive_followup.py -v
 
-# Complete test suite (580 passed, 13 real-model tests skipped without local GGUF)
+# Complete test suite (619 passed, 13 real-model tests skipped without local GGUF)
 .\.venv\Scripts\python.exe -m pytest -q
+
+# Focused real-model suite (Linux / Kaggle T4 with local GGUF)
+python -m pytest -v -s --tb=short tests/unit/test_atomic_checklists_real_model.py tests/unit/test_fact_grounding_real_model.py
 ```
 
 ### Run Organiser Harness (WSL2 / Linux / macOS / Docker / Kaggle / Colab)
@@ -150,7 +153,8 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 
 | Scope | Environment | Result | Notes |
 |---|---|---|---|
-| **Full `pytest` suite** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **580 passed, 0 failed, 13 skipped** | Skipped tests are real-model `.gguf` tests (`5` in `test_atomic_checklists_real_model.py`, `8` in `test_fact_grounding_real_model.py`). |
+| **Full `pytest` suite (mocked/local)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **619 passed, 0 failed, 13 skipped** | Skipped tests are real-model `.gguf` tests (`5` in `test_atomic_checklists_real_model.py`, `8` in `test_fact_grounding_real_model.py`). |
+| **Kaggle T4 Real-Model Milestone (`MT-07` + `EV-01`)** | Kaggle Linux, Python 3.12.3, pytest 9.2.0, NVIDIA Tesla T4 (`14,911 MiB` visible, `CUDA_VISIBLE_DEVICES=0`), `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python 0.3.38`, `n_ctx=4096` | **13 passed, 0 failed (`67.49s`, exit `0`)** | `MT-07` (`5/5`: simple understanding, multi-step implementation, security middleware, design reasoning, ambiguous evidence) + `EV-01` (`8/8`: direct, partial, unrelated, contradictory, ambiguous, multiple excerpts, truncated, prompt injection). Note: 2 `MT-07` cases (`multi_step_impl` ~1.26s, `security_middleware` ~1.30s) logged `EV-01` gateway timeout fallbacks and passed via accepted fallback behavior. Verified improvements: status-conditioned `EV-01` union JSON schema, deterministic claim-completeness safeguard for ungrounded named technologies, bounded `EV-01` truncated-excerpt payload, concise structured output, and preserved injection/citation safeguards. Does not constitute full end-to-end harness validation. |
 | **Adaptive & Gateway suite** | Windows Python 3.13.7 | **87 passed, 0 failed** | Covers `MT-01`–`MT-10`, Stage A lifecycle, `InterviewMemory`, `validate_mt10_output()`, deadline & timeout fallbacks. |
 | **Kaggle T4 `E-04` (previously reported)** | Kaggle Tesla T4 16 GB, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python==0.3.38` | **PASS (`200/200` schema-valid)** | `356 ms` load, `44.70 tok/s`, `3.29s` total, `2391 ms` mean, `5297.82 ms` P95, `7876.97 ms` max, `32/200` overruns vs. `PRODUCTION_TASK_TIMEOUTS_SECONDS`. Raw E-04 logs are not committed in this repo. |
 | **Kaggle T4 `E-05` & End-to-End Harness** | Target T4 + `.gguf` | **No logs committed** | Tooling (`scripts/bench_e05_probe.py`) and fixtures ready; no `E-05` execution logs or acceptance status committed in this repo. |

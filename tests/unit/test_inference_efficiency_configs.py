@@ -63,7 +63,7 @@ def test_updated_task_max_tokens_and_unchanged_siblings() -> None:
 
 def test_adjusted_deadlines_fit_enclosing_record_turn_deadline() -> None:
     """Verify MT-07, MT-08, MT-09 timeouts fit inside CopilotSession.record()'s 18s budget."""
-    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 6.5
+    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 8.5
     assert MT08_TIMEOUT_SECONDS == 5.0
     assert MT09_TIMEOUT_SECONDS == 4.0
 
@@ -76,7 +76,7 @@ def test_adjusted_deadlines_fit_enclosing_record_turn_deadline() -> None:
     total_record_llm_budget = (
         DEFAULT_RECORD_MT07_TIMEOUT_SECONDS + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS
     )
-    assert total_record_llm_budget == 15.5
+    assert total_record_llm_budget == 17.5
     assert total_record_llm_budget <= 18.0
 
 
@@ -253,7 +253,7 @@ def test_mt07_checklist_coverage_preserved_with_new_budget(tmp_path: Path) -> No
     facts, mode, calls_made, reason = resolve_adhoc_checklist(
         pending, gateway=gw, validation_context=ctx
     )
-    assert seen_mt07 == [(160, 6.5)]
+    assert seen_mt07 == [(160, 8.5)]
     assert mode == "adhoc_mt07"
     assert calls_made == 1
     assert reason is None
@@ -316,3 +316,83 @@ def test_deterministic_fallback_and_busy_timeout_protection_intact() -> None:
     finally:
         gate.set()
         time.sleep(0.05)
+
+
+def test_mt07_bounds_excerpt_chars_and_prompt_requires_concise_facts(tmp_path: Path) -> None:
+    """MT-07 bounds per-excerpt chars to 1500 and instructs 1-3 concise atomic facts."""
+    import subprocess
+    from ai_interviewer.evaluator.asked_handler import (
+        DEFAULT_MT07_MAX_EXCERPT_CHARS,
+        PendingChecklistSpec,
+        resolve_adhoc_checklist,
+    )
+    from ai_interviewer.llm_gateway import RankedExcerpt
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import get_task
+    from ai_interviewer.models import CodeAnchor
+    from ai_interviewer.state_evidence import ValidationContext
+
+    big_code = "def save_user(db, user):\n" + ("    x = 1  # padding\n" * 200)
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Author"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "author@example.com"], cwd=repo_dir, check=True, capture_output=True)
+    (repo_dir / "mod.py").write_text(big_code, encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo_dir, check=True, capture_output=True)
+    ctx = ValidationContext(repo_paths={"repo": repo_dir})
+    built = build_prompt(
+        get_task("MT-07"),
+        MT07Input(
+            question_text="How does save_user work?",
+            excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content=big_code)],
+        ),
+    )
+    assert "1-3 concise, atomic" in built.system_instruction
+    assert "excerpt[idx]:<excerpt_id>" in built.system_instruction
+
+    seen_mt07_user_lens: list[int] = []
+
+    class _RecordingRuntime(MockLLMRuntime):
+        def generate(self, prompt, config) -> RawGeneration:
+            if prompt.task_id == "MT-07":
+                seen_mt07_user_lens.append(len(prompt.user_content))
+                return RawGeneration(
+                    text='{"facts": [{"text": "save_user is defined.", "excerpt_ids": ["ex_1"], "required": true}]}',
+                    finish_reason="stop",
+                    evaluation_provenance="runtime_declared",
+                )
+            if prompt.task_id == "EV-01":
+                return RawGeneration(
+                    text=json.dumps(
+                        {
+                            "status": "supported",
+                            "supporting_excerpt_ids": ["ex_1"],
+                            "contradicting_excerpt_ids": [],
+                            "supporting_span": "def save_user",
+                            "explanation": "Defines save_user.",
+                        }
+                    ),
+                    finish_reason="stop",
+                    evaluation_provenance="runtime_declared",
+                )
+            return super().generate(prompt, config)
+
+    gw = LLMGateway(runtime=_RecordingRuntime())
+    pending = PendingChecklistSpec(
+        question_text="How does save_user work?",
+        project_id="proj_1",
+        repo_name="repo",
+        excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content=big_code)],
+        anchors_by_excerpt_id={
+            "ex_1": CodeAnchor(repo="repo", path="mod.py", start_line=1, end_line=1)
+        },
+        reasons_by_excerpt_id={"ex_1": "symbol_match"},
+    )
+    facts, mode, calls, _ = resolve_adhoc_checklist(pending, gateway=gw, validation_context=ctx)
+    assert calls == 1
+    assert mode == "adhoc_mt07"
+    assert len(facts) == 1
+    assert len(seen_mt07_user_lens) == 1
+    assert seen_mt07_user_lens[0] < DEFAULT_MT07_MAX_EXCERPT_CHARS + 600

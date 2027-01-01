@@ -77,7 +77,8 @@ ChecklistMode = Literal[
 # Must never be marked calibrated until T-6.4 experimental calibration completes.
 PROVISIONAL_H02_SIMILARITY_CUTOFF = 0.25
 DEFAULT_ASKED_MT06_TIMEOUT_SECONDS = 4.0
-DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 6.5
+DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 8.5
+DEFAULT_MT07_MAX_EXCERPT_CHARS = 1500
 
 _WORD_OR_IDENT_RE = re.compile(r"[A-Za-z0-9_./+#-]+")
 _STOPWORDS: frozenset[str] = frozenset(
@@ -703,9 +704,17 @@ def resolve_adhoc_checklist(
     if gateway is not None:
         mt07_calls_made = 1
         try:
+            bounded_excerpts = [
+                RankedExcerpt(
+                    excerpt_id=ex.excerpt_id,
+                    source_type=ex.source_type,
+                    content=ex.content[:DEFAULT_MT07_MAX_EXCERPT_CHARS],
+                )
+                for ex in valid_excerpts
+            ]
             mt07_payload: dict[str, Any] = {
                 "question_text": pending.question_text,
-                "excerpts": valid_excerpts,
+                "excerpts": bounded_excerpts,
             }
             if pending.area is not None:
                 mt07_payload["area"] = pending.area

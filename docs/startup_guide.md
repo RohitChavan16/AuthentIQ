@@ -63,8 +63,11 @@ All unit, integration, security, fairness, robustness, and scripted adaptive tes
 # 1. Targeted adaptive follow-up & LLM gateway tests (87 tests)
 .\.venv\Scripts\python.exe -m pytest tests/unit/test_llm_gateway.py tests/unit/test_llm_gateway_stage_a.py tests/unit/test_adaptive_decision.py tests/unit/test_interview_memory.py tests/unit/test_mt10_followup.py tests/unit/test_copilot_adaptive_followup.py -v
 
-# 2. Full test suite (580 passed, 0 failed, 13 real-model tests skipped without GGUF)
+# 2. Full test suite (619 passed, 0 failed, 13 real-model tests skipped without GGUF)
 .\.venv\Scripts\python.exe -m pytest -q
+
+# 3. Focused real-model tests (Kaggle T4 / Linux with AUTHENTIQ_MODEL_PATH set)
+python -m pytest -v -s --tb=short tests/unit/test_atomic_checklists_real_model.py tests/unit/test_fact_grounding_real_model.py
 ```
 
 ---
@@ -108,6 +111,7 @@ PYTHONPATH=../src python3 -m harness rank \
 
 ## 6. Verification Boundaries
 
-- **Locally verified (`580 passed, 13 skipped`):** Deterministic core, `EvidenceLedger`, `JudgmentEngine`, Pareto `rank()`, `MockLLMRuntime`, scripted `MT-10` adaptive follow-ups, and fake-binding `LlamaCppRuntime` (`12` tests).
+- **Locally verified (`619 passed, 0 failed, 13 skipped`):** Deterministic core, `EvidenceLedger`, `JudgmentEngine`, Pareto `rank()`, `MockLLMRuntime`, scripted `MT-10` adaptive follow-ups, and fake-binding `LlamaCppRuntime`.
+- **Kaggle T4 Real-Model Milestone (`MT-07` + `EV-01`: `13 passed, 0 failed in 67.49s`, exit code `0`):** Verified on Kaggle Linux (`Python 3.12.3`, `pytest 9.2.0`, NVIDIA Tesla T4 `14,911 MiB` visible VRAM, `CUDA_VISIBLE_DEVICES=0`, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python 0.3.38`, `n_ctx=4096`). Covers `5/5` `MT-07` cases and `8/8` `EV-01` cases (`direct_support`, `partial_support`, `unrelated_evidence`, `contradictory_evidence`, `ambiguous_evidence`, `multiple_excerpts`, `truncated_evidence`, `prompt_injection_in_repo`). Two `MT-07` cases (`multi_step_impl` ~1.26s, `security_middleware` ~1.30s) logged `EV-01` gateway timeout fallbacks and passed via accepted fallback behavior. Verified improvements: status-conditioned `EV-01` union JSON schema, deterministic claim-completeness safeguard against unsupported named technologies, bounded `EV-01` truncated-excerpt payload, concise structured output, and preserved prompt-injection and citation-validation safeguards. This milestone covers focused `MT-07`/`EV-01` real-model tests only and is distinct from full end-to-end organiser harness validation.
 - **Previously reported Kaggle T4 (`E-04`):** `Qwen2.5-7B-Instruct Q4_K_M` with `llama-cpp-python==0.3.38` was recorded as **PASS** on `json_schema` reliability (`200/200`, 100%; raw E-04 logs are not committed in this repository).
 - **`E-05` & End-to-End T4 Harness:** Tooling (`scripts/bench_e05_probe.py`) and fixtures exist, but no `E-05` execution logs or acceptance status are committed in this repository.
