@@ -199,3 +199,11 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
   - [`../../README.md`](../../README.md)
   - [`../startup_guide.md`](../startup_guide.md)
 - Preserved all historical Stage 1–4E records; did not invent missing per-call `MT-05` E2E latencies; kept Kaggle E2E rerun marked pending; `RESEARCH.md` and `SOLUTION.md` were not modified.
+
+## 18. Final E2E Run (`runs/final_e2e_20270101_140708`), Explicit Script & MT-04/MT-09 Tightening (2027-01-01)
+
+- Recorded `runs/final_e2e_20270101_140708` real-model Kaggle T4 results (`1` verified answer `EvidenceItem`, `Understanding` Level 1, Turn 1 matched `find_tags`, `2` Q&A mismatches on Turns 2–3, `MT-04` `1` timeout at `9s` with `548` prompt tokens and `runtime_busy=True`, `MT-09` `3` timeouts at `4s` with `218`/`249`/`238` prompt tokens, `Verdict: Inconclusive`, harness exit `0` with no latency violations), plus follow-up fixes (explicit Q&A script in `candidate_01_grounded_script.json`, `test_dynamic_question_generation_remains_supported`, `MT-04` `max_length=6`/`max_tokens=144`, `MT-09` `max_length=4`/`max_tokens=64`, targeted local suite `108 passed` in `93.45s`) across:
+  - [`engineering_log.md`](engineering_log.md) (Entry `L-0038`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md)
+  - [`../../README.md`](../../README.md)
+- Preserved all historical Stage 1–4E records; `RESEARCH.md` and `SOLUTION.md` were not modified.

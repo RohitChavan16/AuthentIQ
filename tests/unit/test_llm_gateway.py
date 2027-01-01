@@ -1615,37 +1615,37 @@ def test_mt04_and_mt09_compact_bounds_and_fallbacks() -> None:
     )
 
     mt04_spec = get_task("MT-04")
-    assert mt04_spec.max_tokens == 192
+    assert mt04_spec.max_tokens == 144
     mt04_schema = MT04Output.model_json_schema()
-    assert mt04_schema["properties"]["requirements"]["maxItems"] == 10
+    assert mt04_schema["properties"]["requirements"]["maxItems"] == 6
     mt04_prompt = build_prompt(mt04_spec, MT04Input(jd_text="- Python and SQL"))
-    assert "at most 10" in mt04_prompt.system_instruction
+    assert "at most 6" in mt04_prompt.system_instruction
 
     with pytest.raises(ValidationError):
         MT04Output(
             requirements=[
                 ExtractedRequirement(quote=f"Requirement {i}", skills=["python"], assessable=True)
-                for i in range(11)
+                for i in range(7)
             ]
         )
 
     many_bullets = "\n".join(f"- Build Python and SQL pipeline step {i}" for i in range(15))
     fb_04 = mt04_spec.fallback_fn(MT04Input(jd_text=many_bullets))
     assert isinstance(fb_04, MT04Output)
-    assert len(fb_04.requirements) == 10
+    assert len(fb_04.requirements) == 6
 
     mt09_spec = get_task("MT-09")
-    assert mt09_spec.max_tokens == 96
+    assert mt09_spec.max_tokens == 64
     mt09_schema = MT09Output.model_json_schema()
-    assert mt09_schema["properties"]["assertions"]["maxItems"] == 6
+    assert mt09_schema["properties"]["assertions"]["maxItems"] == 4
     mt09_prompt = build_prompt(mt09_spec, MT09Input(candidate_answer="find_tags lowercases tags."))
-    assert "at most 6" in mt09_prompt.system_instruction
+    assert "at most 4" in mt09_prompt.system_instruction
 
     with pytest.raises(ValidationError):
         MT09Output(
             assertions=[
                 AssertionItem(text=f"claim {i}", kind="behavior")
-                for i in range(7)
+                for i in range(5)
             ]
         )
 

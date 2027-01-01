@@ -66,7 +66,7 @@ def test_grounded_script_produces_verified_evidence_in_final_report(tmp_path: Pa
     script_data = json.loads(script_path.read_text(encoding="utf-8"))
     turns = script_data["turns"]
     assert len(turns) == 3
-    assert all(t["question"] is None for t in turns)
+    assert all(isinstance(t["question"], str) and t["question"].strip() for t in turns)
 
     def _covering_mt08_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
         if prompt.task_id == "MT-08":
@@ -88,7 +88,7 @@ def test_grounded_script_produces_verified_evidence_in_final_report(tmp_path: Pa
     for turn in turns:
         suggested = copilot.suggest()
         assert suggested["question"]
-        copilot.asked(suggested["question"])
+        copilot.asked(turn["question"])
         copilot.record(turn["answer"])
 
     notes = copilot.notes()
@@ -136,6 +136,37 @@ def test_grounded_script_produces_verified_evidence_in_final_report(tmp_path: Pa
         item.get("type") in {"code", "commit"} and item.get("repo") in profiled_repos
         for item in skill_evidence
     )
+
+
+def test_dynamic_question_generation_remains_supported(tmp_path: Path) -> None:
+    """Dynamic suggest() question generation continues to work and produce EvidenceItems."""
+    def _covering_mt08_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct" if fact_ids else "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_covering_mt08_responder))
+    copilot.start(**params)
+
+    suggested = copilot.suggest()
+    assert isinstance(suggested["question"], str) and suggested["question"].strip()
+    copilot.asked(suggested["question"])
+    copilot.record("In selfchat/message.py, find_tags uses TAG_RE to extract, lowercase, and deduplicate tags.")
+
+    answer_items = [
+        item for item in copilot._adapter._ledger._items  # noqa: SLF001
+        if item.source_type == "answer"
+    ]
+    assert answer_items
 
 
 def test_irrelevant_answers_do_not_produce_verified_evidence(tmp_path: Path) -> None:

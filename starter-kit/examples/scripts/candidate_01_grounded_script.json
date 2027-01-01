@@ -2,15 +2,15 @@
   "notes_after_each_turn": true,
   "turns": [
     {
-      "question": null,
+      "question": "In selfchat/message.py, how does find_tags extract, normalize, and deduplicate hashtags from message text?",
       "answer": "In selfchat/message.py, find_tags(text) matches tags with TAG_RE = re.compile(r\"#(\\w+)\") using TAG_RE.findall(text), converts each matched tag to lowercase with tag.lower(), and appends it to tags only if not already present so duplicates are removed while preserving order of first appearance."
     },
     {
-      "question": null,
+      "question": "In selfchat/store.py, how does Store handle corrupted or truncated JSON lines and incomplete trailing newlines during reads and appends?",
       "answer": "In selfchat/store.py, Store._lines() reads the JSONL log line by line with json.loads(line), catches ValueError on corrupted or truncated lines, logs 'selfchat: skipping broken line' to stderr, and continues reading valid entries. Store._ends_in_the_middle_of_a_line() checks whether the file ends without a newline so _append() prepends a newline before writing a new JSON line, preventing a cut-off line from corrupting the next record."
     },
     {
-      "question": null,
+      "question": "In selfchat commit 54e5c04a, what changes were made to support case-insensitive tags across the codebase and tests?",
       "answer": "In selfchat commit 54e5c04a ('tags ignore upper and lower case (#Lab is #lab)'), I updated find_tags() in selfchat/message.py to lowercase and deduplicate tags in order, updated Store.with_tag() in selfchat/store.py to lowercase the queried tag, updated README.md, and added case-insensitive tag tests in tests/test_message.py and tests/test_store.py."
     }
   ]

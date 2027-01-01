@@ -1536,3 +1536,32 @@ Note: Real GGUF inference quality & latency remain pending T-0.5 / T-7.x; T-4.2 
 
 - **Local targeted mock/unit suite (`2027-01-01`):** `.venv\Scripts\python.exe -m pytest -q --tb=short tests/unit/test_e2e_evidence_pipeline.py tests/unit/test_llm_gateway.py tests/unit/test_inference_efficiency_configs.py tests/unit/test_evaluator.py` -> **`107 passed, 0 failed`** in `61.08s` (`MockLLMRuntime` / scripted runtimes; real-model GGUF tests require Kaggle T4).
 - **Pending:** Re-run full Kaggle T4 E2E interview with `starter-kit/examples/scripts/candidate_01_grounded_script.json` to measure real-model `MT-04`/`MT-09` latency and verify non-empty verified `EvidenceItem`s in `report.json`.
+
+---
+
+### Entry L-0038 — Final E2E Run (`runs/final_e2e_20270101_140708`), Explicit Script Alignment & MT-04/MT-09 Tightening
+
+- **Date:** 2027-01-01
+- **Type:** Real-model Kaggle T4 E2E run analysis (`runs/final_e2e_20270101_140708`) and follow-up corrections.
+
+#### 1. Real-Model Kaggle T4 Observations (`runs/final_e2e_20270101_140708`)
+
+- **Verified evidence & skill progress:** `1` verified answer `EvidenceItem` generated; `Understanding` reached **Level 1**.
+- **Turn alignment:** Turn 1 answer correctly addressed the `find_tags` question; Turn 2 and Turn 3 answers did not match their dynamically generated questions (`2` Q&A mismatches).
+- **Task timeouts:**
+  - `MT-04`: `1` timeout at `9.0s` (`548` prompt tokens, `runtime_busy=True` at timeout).
+  - `MT-09`: `3` timeouts at `4.0s` (`218`, `249`, and `238` prompt tokens; first timeout `runtime_busy=False`, third timeout `runtime_busy=True`).
+- **Harness & Report:** Final report `Verdict: Inconclusive`; harness completed with exit code `0` and **no harness latency violations**.
+
+#### 2. Follow-Up Fixes Implemented
+
+- **Explicit deterministic E2E script (`starter-kit/examples/scripts/candidate_01_grounded_script.json`):** Populated explicit single-line `"question"` prompts for all 3 turns matching each repo-grounded answer (so `ScriptedInterviewer` tests the exact Q&A pairs deterministically), while keeping dynamic `suggest()` generation untouched in production.
+- **Regression tests (`tests/unit/test_e2e_evidence_pipeline.py`):** Verified explicit script Q&A evidence generation (`EvidenceItem`s, `CodeAnchor`/`CommitAnchor`, `AnswerAnchor`, `FactResult(status="covered")`, `report["skills"]`), irrelevant-answer rejection, invalid-grounding/fallback rejection, and added `test_dynamic_question_generation_remains_supported` for `suggest()`.
+- **`MT-04` & `MT-09` tighter bounds (`tasks.py`, `prompts.py`):**
+  - `MT-04`: `MT04Output.requirements` `max_length=6`, `ExtractedRequirement.skills` `max_length=5`, `_fallback_mt04()` cap `6` (`[:5]` skills), `max_tokens=144` (`9.0s` timeout preserved).
+  - `MT-09`: `MT09Output.assertions` `max_length=4`, `max_tokens=64` (`4.0s` timeout preserved).
+
+#### 3. Verification
+
+- **Targeted local mock/unit suite (`2027-01-01`):** `.venv\Scripts\python.exe -m pytest -q --tb=short tests/unit/test_e2e_evidence_pipeline.py tests/unit/test_llm_gateway.py tests/unit/test_inference_efficiency_configs.py tests/unit/test_evaluator.py` -> **`108 passed, 0 failed, 0 skipped`** in `93.45s`.
+- **Pending:** Re-run Kaggle T4 E2E interview with the updated `candidate_01_grounded_script.json` and tighter `MT-04`/`MT-09` budgets.
