@@ -1598,3 +1598,57 @@ def test_mt05_compact_schema_max_length_3_and_priority_prompt() -> None:
     )
     assert isinstance(fb_out, MT05Output)
     assert len(fb_out.decisions) == 3
+
+
+def test_mt04_and_mt09_compact_bounds_and_fallbacks() -> None:
+    """MT-04 and MT-09 enforce bounded output schemas, token limits, and safe fallbacks."""
+    from pydantic import ValidationError
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import (
+        AssertionItem,
+        ExtractedRequirement,
+        MT04Input,
+        MT04Output,
+        MT09Input,
+        MT09Output,
+        get_task,
+    )
+
+    mt04_spec = get_task("MT-04")
+    assert mt04_spec.max_tokens == 192
+    mt04_schema = MT04Output.model_json_schema()
+    assert mt04_schema["properties"]["requirements"]["maxItems"] == 10
+    mt04_prompt = build_prompt(mt04_spec, MT04Input(jd_text="- Python and SQL"))
+    assert "at most 10" in mt04_prompt.system_instruction
+
+    with pytest.raises(ValidationError):
+        MT04Output(
+            requirements=[
+                ExtractedRequirement(quote=f"Requirement {i}", skills=["python"], assessable=True)
+                for i in range(11)
+            ]
+        )
+
+    many_bullets = "\n".join(f"- Build Python and SQL pipeline step {i}" for i in range(15))
+    fb_04 = mt04_spec.fallback_fn(MT04Input(jd_text=many_bullets))
+    assert isinstance(fb_04, MT04Output)
+    assert len(fb_04.requirements) == 10
+
+    mt09_spec = get_task("MT-09")
+    assert mt09_spec.max_tokens == 96
+    mt09_schema = MT09Output.model_json_schema()
+    assert mt09_schema["properties"]["assertions"]["maxItems"] == 6
+    mt09_prompt = build_prompt(mt09_spec, MT09Input(candidate_answer="find_tags lowercases tags."))
+    assert "at most 6" in mt09_prompt.system_instruction
+
+    with pytest.raises(ValidationError):
+        MT09Output(
+            assertions=[
+                AssertionItem(text=f"claim {i}", kind="behavior")
+                for i in range(7)
+            ]
+        )
+
+    fb_09 = mt09_spec.fallback_fn(MT09Input(candidate_answer="any answer"))
+    assert isinstance(fb_09, MT09Output)
+    assert fb_09.assertions == []

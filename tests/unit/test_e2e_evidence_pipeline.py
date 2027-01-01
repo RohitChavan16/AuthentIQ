@@ -1,0 +1,296 @@
+"""End-to-end evidence pipeline regression tests (Phase 2).
+
+Verifies the complete flow:
+MT-05 -> ProjectProfile -> Question Generation -> MT-07 -> EV-01 -> MT-08 -> EvidenceLedger -> Final Report.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from ai_interviewer.copilot import AuthentIQCopilot, _build_turn_evidence
+from ai_interviewer.evaluator.asked_handler import AskedTurnRecord
+from ai_interviewer.llm_gateway.prompts import BuiltPrompt
+from ai_interviewer.llm_gateway.runtime import GenerationConfig, LLMRuntime, MockLLMRuntime, RawGeneration
+from ai_interviewer.llm_gateway.tasks import FactResult
+from ai_interviewer.models import AnswerAnchor, CodeAnchor, CommitAnchor, ExpectedFact, FactGroundingResult
+from ai_interviewer.state_evidence.validators import ValidationContext
+from tests.unit.test_asked_handler import _stage_candidate
+
+
+class _RuntimeDeclaredMock(LLMRuntime):
+    """Wrap MockLLMRuntime so generated answers carry evaluation_provenance='runtime_declared'."""
+
+    def __init__(self, responder=None) -> None:
+        self._delegate = MockLLMRuntime(responder=responder)
+
+    @property
+    def runtime_id(self) -> str:
+        return "runtime-declared-e2e-mock"
+
+    def initialize(self) -> None:
+        self._delegate.initialize()
+
+    def generate(self, prompt: BuiltPrompt, config: GenerationConfig, cancel_token=None) -> RawGeneration:
+        _ = cancel_token
+        raw = self._delegate.generate(prompt, config)
+        return RawGeneration(
+            text=raw.text,
+            finish_reason=raw.finish_reason,
+            evaluation_provenance="runtime_declared",
+        )
+
+    def restart(self) -> None:
+        self._delegate.restart()
+
+    def close(self) -> None:
+        self._delegate.close()
+
+
+def _extract_checklist_fact_ids(user_content: str) -> list[str]:
+    fact_ids: list[str] = []
+    for line in user_content.splitlines():
+        if "checklist[" in line and ":" in line:
+            after = line.split(":", 1)[1].strip()
+            fid = after.split()[0].rstrip("],\"'")
+            if fid and fid not in fact_ids:
+                fact_ids.append(fid)
+    return fact_ids
+
+
+def test_grounded_script_produces_verified_evidence_in_final_report(tmp_path: Path) -> None:
+    """Relevant answers with valid grounding produce EvidenceItems in EvidenceLedger and report()."""
+    script_path = Path(__file__).resolve().parents[2] / "starter-kit" / "examples" / "scripts" / "candidate_01_grounded_script.json"
+    script_data = json.loads(script_path.read_text(encoding="utf-8"))
+    turns = script_data["turns"]
+    assert len(turns) == 3
+    assert all(t["question"] is None for t in turns)
+
+    def _covering_mt08_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct" if fact_ids else "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_covering_mt08_responder))
+    copilot.start(**params)
+
+    for turn in turns:
+        suggested = copilot.suggest()
+        assert suggested["question"]
+        copilot.asked(suggested["question"])
+        copilot.record(turn["answer"])
+
+    notes = copilot.notes()
+    report = copilot.report()
+    assert isinstance(notes, dict)
+
+    # 1. Verify genuine covered FactResults and runtime_declared non-fallback evaluation
+    covered_turns = [
+        t for t in copilot.turn_evaluation_history
+        if t.evaluation is not None
+        and any(fr.status == "covered" for fr in t.evaluation.fact_results)
+    ]
+    assert covered_turns
+    assert all(
+        t.evaluation_provenance == "runtime_declared" and not t.fallback_used
+        for t in covered_turns
+    )
+
+    # 2. Verify Answer EvidenceItems in EvidenceLedger: CodeAnchor/CommitAnchor, project & candidate attribution
+    answer_items = [
+        item for item in copilot._adapter._ledger._items  # noqa: SLF001
+        if item.source_type == "answer"
+    ]
+    assert answer_items
+    profiled_repos = set(copilot._preparation.profiles.keys())  # noqa: SLF001
+    for item in answer_items:
+        assert item.polarity == "supports"
+        assert item.turn_index in {1, 2, 3}
+        repo_anchors = [a for a in item.anchors if isinstance(a, (CodeAnchor, CommitAnchor))]
+        ans_anchors = [a for a in item.anchors if isinstance(a, AnswerAnchor)]
+        assert repo_anchors
+        assert all(a.repo in profiled_repos for a in repo_anchors)
+        assert ans_anchors
+        assert any(a.quote and a.quote in turns[a.turn - 1]["answer"] for a in ans_anchors)
+
+    # 3. Verify final report projects and skill evidence mapping
+    report_repos = {p["repo"] for p in report["projects"]}
+    assert profiled_repos.issubset(report_repos)
+    skill_evidence = (
+        report["skills"]["understanding"]["evidence"]
+        + report["skills"]["design_reasoning"]["evidence"]
+    )
+    assert any(item.get("type") == "answer" and item.get("quote") for item in skill_evidence)
+    assert any(
+        item.get("type") in {"code", "commit"} and item.get("repo") in profiled_repos
+        for item in skill_evidence
+    )
+
+
+def test_irrelevant_answers_do_not_produce_verified_evidence(tmp_path: Path) -> None:
+    """Off-topic answers do not produce verified EvidenceItems even with valid question grounding."""
+    def _absent_mt08_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "absent"} for fid in fact_ids],
+                    "specificity": "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_absent_mt08_responder))
+    copilot.start(**params)
+    suggested = copilot.suggest()
+    assert suggested["question"]
+    copilot.asked(suggested["question"])
+    copilot.record("Tlawng Raft uses leader election and append-only log replication.")
+
+    report = copilot.report()
+    assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001
+    assert report["skills"]["understanding"]["evidence"] == []
+    assert report["skills"]["design_reasoning"]["evidence"] == []
+
+
+def test_invalid_grounding_and_fallback_evaluation_cannot_produce_evidence(tmp_path: Path) -> None:
+    """_build_turn_evidence rejects ungrounded facts, invalid anchors, and fallback evaluations."""
+    repo_dir = tmp_path / "selfchat"
+    (repo_dir / "selfchat").mkdir(parents=True)
+    msg_file = repo_dir / "selfchat" / "message.py"
+    msg_file.write_text("\n".join(f"line_{i} = {i}" for i in range(1, 25)) + "\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "add", "."], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo_dir, check=True, capture_output=True)
+
+    valid_anchor = CodeAnchor(repo="selfchat", path="selfchat/message.py", start_line=10, end_line=18)
+    missing_anchor = CodeAnchor(repo="selfchat", path="nonexistent/file.py", start_line=1, end_line=5)
+    ctx = ValidationContext(repo_paths={"selfchat": repo_dir})
+
+    def _make_record(fact: ExpectedFact) -> AskedTurnRecord:
+        return AskedTurnRecord(
+            turn_index=1,
+            asked_text="How does find_tags work?",
+            source="suggested_verbatim",
+            similarity=1.0,
+            h02_calibrated=True,
+            topic_changed=False,
+            classification_scope="technical_mapped",
+            mapped_area="understanding",
+            mapped_level=2,
+            expected_facts=[fact],
+            checklist_mode="reused_suggested",
+            grounding_mode="repo_grounded",
+            insufficient_evidence=False,
+        )
+
+    # 1. Invalid grounding (full_coverage_allowed=False) -> rejected
+    ungrounded_fact = ExpectedFact(
+        fact_id="f1",
+        text="find_tags lowercases tags.",
+        anchors=[valid_anchor],
+        required=True,
+        grounding=FactGroundingResult(
+            fact_id="f1",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="insufficient_evidence",
+            assessable=False,
+            full_coverage_allowed=False,
+            validation_method="llm_semantic",
+        ),
+    )
+    assert _build_turn_evidence(
+        record=_make_record(ungrounded_fact),
+        candidate_answer="find_tags lowercases and deduplicates tags.",
+        fact_results=[FactResult(fact_id="f1", status="covered")],
+        fallback_used=False,
+        evaluation_provenance="runtime_declared",
+        validation_context=ctx,
+    ) == []
+
+    # 2. Invalid anchor -> rejected
+    bad_anchor_fact = ExpectedFact(
+        fact_id="f2",
+        text="Missing file.",
+        anchors=[missing_anchor],
+        required=True,
+        grounding=FactGroundingResult(
+            fact_id="f2",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
+    )
+    assert _build_turn_evidence(
+        record=_make_record(bad_anchor_fact),
+        candidate_answer="find_tags lowercases and deduplicates tags.",
+        fact_results=[FactResult(fact_id="f2", status="covered")],
+        fallback_used=False,
+        evaluation_provenance="runtime_declared",
+        validation_context=ctx,
+    ) == []
+
+    # 3. Valid grounding + fallback_used=True or non-runtime provenance -> rejected
+    valid_fact = ExpectedFact(
+        fact_id="f3",
+        text="find_tags lowercases tags.",
+        anchors=[valid_anchor],
+        required=True,
+        grounding=FactGroundingResult(
+            fact_id="f3",
+            structural_valid=True,
+            structural_status="valid",
+            semantic_status="supported",
+            assessable=True,
+            full_coverage_allowed=True,
+            validation_method="deterministic_template",
+        ),
+    )
+    assert _build_turn_evidence(
+        record=_make_record(valid_fact),
+        candidate_answer="find_tags lowercases and deduplicates tags.",
+        fact_results=[FactResult(fact_id="f3", status="covered")],
+        fallback_used=True,
+        evaluation_provenance="runtime_declared",
+        validation_context=ctx,
+    ) == []
+    assert _build_turn_evidence(
+        record=_make_record(valid_fact),
+        candidate_answer="find_tags lowercases and deduplicates tags.",
+        fact_results=[FactResult(fact_id="f3", status="covered")],
+        fallback_used=False,
+        evaluation_provenance="unverified",
+        validation_context=ctx,
+    ) == []
+
+    # 4. Valid grounding + runtime_declared + non-fallback -> produces EvidenceItem
+    items = _build_turn_evidence(
+        record=_make_record(valid_fact),
+        candidate_answer="find_tags lowercases and deduplicates tags.",
+        fact_results=[FactResult(fact_id="f3", status="covered")],
+        fallback_used=False,
+        evaluation_provenance="runtime_declared",
+        validation_context=ctx,
+    )
+    assert len(items) == 1
+    assert items[0].evidence_id.startswith("ev_")

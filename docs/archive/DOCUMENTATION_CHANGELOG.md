@@ -190,3 +190,12 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
   - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
 - Explicitly documented qualifications (`2` calls reported/config vs. `--repeats 3` requested; combined `B512 + FA-ON` not yet directly benchmarked; isolated `MT-05` only) and kept full end-to-end real-model validation marked pending.
 - `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified in this documentation update.
+
+## 17. Stage 4E E2E Diagnosis, Grounded Script, Evidence Pipeline Tests & MT-04/MT-09 Optimization (2027-01-01)
+
+- Recorded `runs/stage4e_direct_e2e_20270101_131754` observations (`4/4` `MT-05` calls succeeded, `0` verified evidence items due to 3 scripted Q&A mismatches, `MT-04` `9s` timeout at `526` prompt tokens, `MT-09` `4s` timeout at `198` prompt tokens after 2 earlier passes, `Verdict: Inconclusive`, ownership safeguards disabled), plus the implemented fixes (`starter-kit/examples/scripts/candidate_01_grounded_script.json`, `tests/unit/test_e2e_evidence_pipeline.py`, `MT-04` `max_length=10`/`max_tokens=192`, `MT-09` `max_length=6`/`max_tokens=96`) and local targeted mock/unit verification (`107 passed, 0 failed` in `61.08s`) across:
+  - [`engineering_log.md`](engineering_log.md) (Entry `L-0037`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md)
+  - [`../../README.md`](../../README.md)
+  - [`../startup_guide.md`](../startup_guide.md)
+- Preserved all historical Stage 1–4E records; did not invent missing per-call `MT-05` E2E latencies; kept Kaggle E2E rerun marked pending; `RESEARCH.md` and `SOLUTION.md` were not modified.

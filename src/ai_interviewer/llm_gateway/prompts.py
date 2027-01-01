@@ -66,8 +66,9 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     ),
     "MT-04": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-04 (jd_requirements): Extract concrete job requirements as "
-        "(quote, skills, assessable) without inventing requirement tiers."
+        "Task MT-04 (jd_requirements): Extract at most 10 concrete job requirements as "
+        "(quote, skills, assessable) without inventing requirement tiers. "
+        "Use concise verbatim quote spans and at most 8 short skill keywords per requirement."
     ),
     "MT-05": (
         f"{_SECURITY_PREAMBLE} "
@@ -123,8 +124,8 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     ),
     "MT-09": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-09 (assertion_extract): Extract exact-span factual assertions "
-        "and their kind from the candidate answer."
+        "Task MT-09 (assertion_extract): Extract at most 6 concise exact-span factual "
+        "assertions and their kind, copying each text span verbatim from candidate_answer."
     ),
     "MT-10": (
         f"{_SECURITY_PREAMBLE} "

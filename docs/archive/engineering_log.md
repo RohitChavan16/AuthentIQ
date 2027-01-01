@@ -1500,3 +1500,39 @@ Note: Real GGUF inference quality & latency remain pending T-0.5 / T-7.x; T-4.2 
   - The combined production configuration (`n_batch=512` + `flash_attn=True`) has **not** yet been directly benchmarked on T4.
   - Raw Kaggle JSON/stderr output files from Stage 4A–4E are not committed to the repository.
 - **Pending:** Full end-to-end real-model interview validation (`harness run` / `kaggle_runner.py`) under Stage 4E defaults (`n_batch=512`, `flash_attn=True`) to verify `MT-05`, `MT-07`, `EV-01`, `MT-09`, and `MT-01` together and confirm semantic assessment quality beyond isolated `MT-05` calls.
+
+---
+
+### Entry L-0037 — Stage 4E E2E Run Diagnosis, Question-Answer Alignment, Evidence Pipeline Verification & MT-04/MT-09 Optimization
+
+- **Date:** 2027-01-01
+- **Type:** E2E run diagnosis (`runs/stage4e_direct_e2e_20270101_131754`), deterministic E2E script alignment, evidence pipeline regression tests, and `MT-04`/`MT-09` output-budget optimization.
+
+#### 1. Stage 4E Full E2E Observations (`runs/stage4e_direct_e2e_20270101_131754`)
+
+*(Reported from Kaggle T4 run; raw JSON/stderr artifacts from `runs/stage4e_direct_e2e_20270101_131754` are not committed in the local workspace, so exact per-call `MT-05` T4 latency figures are not recorded here.)*
+
+- **`MT-05`:** All `4` `MT-05` calls succeeded on Tesla T4.
+- **Question-answer mismatches:** The scripted candidate answers did not address the dynamically generated questions:
+  - Turn 1 asked about `find_tags`, while the scripted answer discussed `Tlawng Raft`.
+  - Turn 2 asked about corrupted records and I/O failures, while the scripted answer discussed append-only storage.
+  - Turn 3 asked about commit `54e5c04a`, while the scripted answer discussed generic project technologies.
+- **Evidence & Verdict:** Final report contained `0` verified answer evidence items and `Verdict: Inconclusive`; ownership safeguards (`NotAuthorVerdictGate(allow_not_author=False)` and open `T-5.1` policy boundaries) remained disabled.
+- **`MT-04` & `MT-09` timeouts:**
+  - `MT-04` timed out at `9.0s` (`526` prompt tokens, `runtime_busy=False`, `runtime_state=ready`).
+  - `MT-09` timed out at `4.0s` (`198` prompt tokens, `runtime_busy=False`, `runtime_state=ready`) after succeeding on `2` earlier calls in the same run.
+
+#### 2. Fixes Implemented
+
+- **Phase 1 — Deterministic Grounded E2E Script (`starter-kit/examples/scripts/candidate_01_grounded_script.json`):**
+  - Created a 3-turn script with `"question": null` (preserving dynamic `suggest()` generation) and repo-grounded answers directly addressing `find_tags` (`selfchat/message.py`), `Store._lines()` / `_ends_in_the_middle_of_a_line()` / `_append()` corruption handling (`selfchat/store.py`), and commit `54e5c04a`.
+- **Phase 2 — Evidence Pipeline Regression Suite (`tests/unit/test_e2e_evidence_pipeline.py`):**
+  - Added 3 regression tests verifying `MT-05 -> ProjectProfile -> Question Generation -> MT-07 -> EV-01 -> MT-08 -> EvidenceLedger -> Final Report`: relevant grounded answers produce `EvidenceItem`s in `report["skills"]`, irrelevant answers produce `0` answer evidence items, and invalid grounding (`full_coverage_allowed=False`, invalid `CodeAnchor`) or fallback evaluations (`fallback_used=True`, `evaluation_provenance != "runtime_declared"`) are rejected.
+- **Phase 3 — `MT-04` and `MT-09` Minimal Budget Optimization (`tasks.py`, `prompts.py`):**
+  - `MT-04`: Bounded `MT04Output.requirements` `max_length=10` (was `30`), `ExtractedRequirement.skills` `max_length=8` (was `20`), `_fallback_mt04()` cap `10`, `max_tokens=192` (was `512`), and tightened prompt wording (`9.0s` timeout preserved).
+  - `MT-09`: Bounded `MT09Output.assertions` `max_length=6` (was `15`), `max_tokens=96` (was `128`), and tightened exact-span prompt wording (`4.0s` timeout preserved).
+
+#### 3. Verification & Remaining Limitations
+
+- **Local targeted mock/unit suite (`2027-01-01`):** `.venv\Scripts\python.exe -m pytest -q --tb=short tests/unit/test_e2e_evidence_pipeline.py tests/unit/test_llm_gateway.py tests/unit/test_inference_efficiency_configs.py tests/unit/test_evaluator.py` -> **`107 passed, 0 failed`** in `61.08s` (`MockLLMRuntime` / scripted runtimes; real-model GGUF tests require Kaggle T4).
+- **Pending:** Re-run full Kaggle T4 E2E interview with `starter-kit/examples/scripts/candidate_01_grounded_script.json` to measure real-model `MT-04`/`MT-09` latency and verify non-empty verified `EvidenceItem`s in `report.json`.
