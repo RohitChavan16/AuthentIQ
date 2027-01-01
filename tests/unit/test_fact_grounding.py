@@ -766,3 +766,186 @@ def test_ev01_generic_abstraction_insufficient_evidence_never_promotes(tmp_path:
     assert res.grounding.semantic_status == "insufficient_evidence"
     assert res.grounding.assessable is False
     assert res.grounding.full_coverage_allowed is False
+
+
+@pytest.mark.parametrize(
+    ("code", "fact_text", "expected_missing"),
+    [
+        (
+            "def process_item(store, item):\n    return store.put(item)\n",
+            "process_item writes records to PostgreSQL.",
+            "PostgreSQL",
+        ),
+        (
+            "def save(db, row):\n    return db.execute(row)\n",
+            "save persists rows in MySQL.",
+            "MySQL",
+        ),
+        (
+            "def put_val(cache, k, v):\n    return cache.set(k, v)\n",
+            "put_val stores entries in Redis.",
+            "Redis",
+        ),
+        (
+            "def emit(queue, msg):\n    return queue.publish(msg)\n",
+            "emit publishes events to Kafka.",
+            "Kafka",
+        ),
+        (
+            "def call_svc(client, req):\n    return client.send(req)\n",
+            "call_svc communicates over gRPC.",
+            "gRPC",
+        ),
+    ],
+)
+def test_ev01_claim_completeness_rejects_ungrounded_named_technology_even_if_model_says_supported(
+    tmp_path: Path,
+    code: str,
+    fact_text: str,
+    expected_missing: str,
+) -> None:
+    """Generic abstractions cannot establish unmentioned named technologies as supported."""
+    repo_dir = tmp_path / "repo_generic"
+    _init_git_repo(repo_dir, {"app/mod.py": code})
+    ctx = ValidationContext(repo_paths={"repo": repo_dir})
+    anc = CodeAnchor(repo="repo", path="app/mod.py", start_line=1, end_line=2)
+    fact = ExpectedFact(fact_id="f_gen", text=fact_text, anchors=[anc], required=True)
+
+    res = FactGroundingValidator().validate_fact(
+        fact,
+        validation_context=ctx,
+        expected_repo_name="repo",
+        gateway=_ev01_gateway(
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["anc_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "line 2",
+                "explanation": "Excerpt performs the generic operation.",
+            }
+        ),
+    )
+    assert res.grounding is not None
+    assert res.grounding.semantic_status == "insufficient_evidence"
+    assert res.grounding.failure_reason == "ungrounded_claim_component"
+    assert res.grounding.assessable is False
+    assert res.grounding.full_coverage_allowed is False
+    assert expected_missing in (res.grounding.explanation or "")
+
+
+def test_ev01_claim_completeness_preserves_legitimate_supported_and_partial(tmp_path: Path) -> None:
+    """Named technologies present in cited excerpts remain supported; partial_support is preserved."""
+    ctx = _make_context(tmp_path)
+    validator = FactGroundingValidator()
+    anc = CodeAnchor(repo="alpha", path="alpha/storage.py", start_line=1, end_line=7)
+
+    # SQLite in claim matches import sqlite3 / sqlite3.connect in excerpt -> supported preserved
+    res_sup = validator.validate_fact(
+        ExpectedFact(
+            fact_id="f_sqlite",
+            text="save_record connects to SQLite and inserts payload.",
+            anchors=[anc],
+            required=True,
+        ),
+        validation_context=ctx,
+        expected_repo_name="alpha",
+        gateway=_ev01_gateway(
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["anc_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "sqlite3.connect(db_path)",
+                "explanation": "Connects to sqlite3 and inserts payload.",
+            }
+        ),
+    )
+    assert res_sup.grounding is not None
+    assert res_sup.grounding.semantic_status == "supported"
+    assert res_sup.grounding.full_coverage_allowed is True
+
+    # partially_supported is preserved even when a named detail is absent
+    res_part = validator.validate_fact(
+        ExpectedFact(
+            fact_id="f_part",
+            text="save_record connects to SQLite and logs to Datadog.",
+            anchors=[anc],
+            required=True,
+        ),
+        validation_context=ctx,
+        expected_repo_name="alpha",
+        gateway=_ev01_gateway(
+            {
+                "status": "partially_supported",
+                "supporting_excerpt_ids": ["anc_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "sqlite3.connect(db_path)",
+                "explanation": "Connects to sqlite3, but Datadog logging is absent.",
+            }
+        ),
+    )
+    assert res_part.grounding is not None
+    assert res_part.grounding.semantic_status == "partially_supported"
+    assert res_part.grounding.assessable is True
+    assert res_part.grounding.full_coverage_allowed is False
+
+
+def test_ev01_claim_completeness_handles_imports_and_snake_case_identifiers(tmp_path: Path) -> None:
+    """Technologies in imports and snake_case orchestrator names remain supported."""
+    repo_dir = tmp_path / "repo_imports"
+    _init_git_repo(
+        repo_dir,
+        {
+            "app/cache.py": "import redis\ndef put_item(client, k, v):\n    return client.set(k, v)\n",
+            "app/auth.py": "def verify_token(tok: str) -> bool:\n    return tok.startswith('tok_')\n",
+        },
+    )
+    ctx = ValidationContext(repo_paths={"repo": repo_dir})
+    validator = FactGroundingValidator()
+
+    # Technology named in import statement -> supported preserved
+    res_imp = validator.validate_fact(
+        ExpectedFact(
+            fact_id="f_redis",
+            text="put_item caches entries in Redis.",
+            anchors=[CodeAnchor(repo="repo", path="app/cache.py", start_line=1, end_line=3)],
+            required=True,
+        ),
+        validation_context=ctx,
+        expected_repo_name="repo",
+        gateway=_ev01_gateway(
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["anc_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "import redis",
+                "explanation": "Imports redis.",
+            }
+        ),
+    )
+    assert res_imp.grounding is not None
+    assert res_imp.grounding.semantic_status == "supported"
+    assert res_imp.grounding.full_coverage_allowed is True
+
+    # snake_case orchestrator name (handle_request) absent from leaf excerpt -> not falsely flagged
+    res_snake = validator.validate_fact(
+        ExpectedFact(
+            fact_id="f_snake",
+            text="handle_request validates tokens via verify_token.",
+            anchors=[CodeAnchor(repo="repo", path="app/auth.py", start_line=1, end_line=2)],
+            required=True,
+        ),
+        validation_context=ctx,
+        expected_repo_name="repo",
+        gateway=_ev01_gateway(
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["anc_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "def verify_token",
+                "explanation": "Defines verify_token.",
+            }
+        ),
+    )
+    assert res_snake.grounding is not None
+    assert res_snake.grounding.semantic_status == "supported"
+    assert res_snake.grounding.full_coverage_allowed is True

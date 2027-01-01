@@ -43,6 +43,47 @@ def _anchor_repo_name(anchor: EvidenceAnchor) -> str | None:
     return None
 
 
+_CLAIM_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z0-9]+")
+_TRIVIAL_UPPER_TOKENS = frozenset({"I", "A", "ID", "OK", "True", "False", "None"})
+
+
+def _is_sentence_initial(text: str, start: int) -> bool:
+    """Return True when *start* is at the beginning of *text* or follows sentence punctuation."""
+    prefix = text[:start].rstrip()
+    return not prefix or prefix.endswith((".", "!", "?"))
+
+
+def _find_ungrounded_named_components(
+    fact_text: str,
+    cited_contents: Sequence[str],
+) -> list[str]:
+    """Return named proper/technology components in *fact_text* absent from *cited_contents*."""
+    cited_blob = "\n".join(cited_contents).lower()
+    missing: list[str] = []
+    seen: set[str] = set()
+    for match in _CLAIM_TOKEN_RE.finditer(fact_text):
+        tok = match.group(0)
+        if tok in _TRIVIAL_UPPER_TOKENS or len(tok) < 2:
+            continue
+        upper_count = sum(1 for ch in tok if ch.isupper())
+        if upper_count == 0:
+            continue
+        is_multi_upper_or_camel = (
+            upper_count >= 2
+            or tok[0].islower()
+            or any(ch.isdigit() for ch in tok)
+        )
+        if _is_sentence_initial(fact_text, match.start()) and not is_multi_upper_or_camel:
+            continue
+        tok_low = tok.lower()
+        if tok_low in seen:
+            continue
+        if tok_low not in cited_blob:
+            seen.add(tok_low)
+            missing.append(tok)
+    return missing
+
+
 def _make_non_assessable_result(
     *,
     fact_id: str,
@@ -458,6 +499,31 @@ class FactGroundingValidator:
                     )
                 }
             )
+
+        if out.status == "supported":
+            cited_by_id = {ex.excerpt_id: ex.content for ex in resolved_excerpts}
+            cited_contents = [cited_by_id[eid] for eid in sup_ids if eid in cited_by_id]
+            missing_components = _find_ungrounded_named_components(fact.text, cited_contents)
+            if missing_components:
+                return fact.model_copy(
+                    update={
+                        "grounding": _make_non_assessable_result(
+                            fact_id=fact.fact_id,
+                            structural_valid=True,
+                            structural_status="valid",
+                            semantic_status="insufficient_evidence",
+                            project_id=expected_project_id,
+                            repo_name=expected_repo_name,
+                            validation_method="llm_semantic",
+                            explanation=(
+                                "Cited excerpt(s) do not establish named claim component(s): "
+                                f"{', '.join(missing_components)}."
+                            ),
+                            failure_reason="ungrounded_claim_component",
+                            verified_excerpt_ids=sup_ids,
+                        )
+                    }
+                )
 
         assessable = out.status in ("supported", "partially_supported")
         full_cov = out.status == "supported"
