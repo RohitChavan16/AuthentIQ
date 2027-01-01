@@ -382,13 +382,27 @@ def _evaluate_mt05_quality(
     }
 
 
-def _build_diag_capped_prompt(base_prompt: BuiltPrompt, *, max_decisions: int) -> BuiltPrompt:
+def _build_diag_capped_prompt(
+    base_prompt: BuiltPrompt,
+    *,
+    max_decisions: int,
+    priority_variant: bool = False,
+) -> BuiltPrompt:
     schema_cls: type[BaseModel] = _DiagMT05OutputMax3 if max_decisions == 3 else _DiagMT05OutputMax4
     schema = schema_cls.model_json_schema()
-    sys_inst = (
-        base_prompt.system_instruction
-        + f" Emit at most {max_decisions} highest-signal decisions; keep identifier_desc concise (<= 8 words)."
-    )
+    if priority_variant:
+        sys_inst = (
+            base_prompt.system_instruction
+            + f" Emit at most {max_decisions} highest-signal decisions covering distinct architectural "
+            "mechanisms where supported by the excerpts (prioritize persistence/storage, concurrency, "
+            "API/entry points, and core domain mechanisms without inventing unsupported categories); "
+            "keep identifier_desc concise (<= 8 words)."
+        )
+    else:
+        sys_inst = (
+            base_prompt.system_instruction
+            + f" Emit at most {max_decisions} highest-signal decisions; keep identifier_desc concise (<= 8 words)."
+        )
     return BuiltPrompt(
         task_id=base_prompt.task_id,
         task_name=base_prompt.task_name,
@@ -409,12 +423,14 @@ def _run_sweep_case(
     repo_path: Path,
     n_ctx: int,
     mock_smoke: bool,
+    priority_variant: bool = False,
 ) -> dict[str, Any]:
     row: dict[str, Any] = {
         "label": label,
         "experiment": experiment_group,
         "max_length": max_length,
         "max_tokens": max_tokens,
+        "priority_variant": priority_variant,
         "n_ctx": n_ctx,
         "n_batch": 512,
         "flash_attn": True,
@@ -442,7 +458,9 @@ def _run_sweep_case(
         prompt = (
             base_prompt
             if max_length == 15
-            else _build_diag_capped_prompt(base_prompt, max_decisions=max_length)
+            else _build_diag_capped_prompt(
+                base_prompt, max_decisions=max_length, priority_variant=priority_variant
+            )
         )
         supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
         sample_id = supplied_ids[0] if supplied_ids else "ex_0"
@@ -507,7 +525,9 @@ def _run_sweep_case(
         prompt = (
             base_prompt
             if max_length == 15
-            else _build_diag_capped_prompt(base_prompt, max_decisions=max_length)
+            else _build_diag_capped_prompt(
+                base_prompt, max_decisions=max_length, priority_variant=priority_variant
+            )
         )
         counted = rt.count_tokens(prompt)
         supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
@@ -557,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-gpu-layers", type=int, default=-1)
     parser.add_argument("--sweep-mt05-budgets", action="store_true")
     parser.add_argument("--sweep-mt05-compact", action="store_true")
+    parser.add_argument("--validate-stage4d", action="store_true")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--mock-smoke", action="store_true")
     parser.add_argument("--out", default="")
@@ -569,6 +590,37 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as td:
         repo_path = Path(args.repo_path) if args.repo_path else _stage_fallback_repo(Path(td))
         probe = probe_llama_cpp_environment() if not args.mock_smoke else {"mock_smoke": True}
+
+        if args.validate_stage4d:
+            stage4d_specs = [
+                ("exp1_compact_maxlen3_tok128", "stage4d_exp1_compact", 3, 128, False),
+                ("exp1_control_maxlen4_tok160", "stage4d_exp1_control", 4, 160, False),
+                ("exp2_priority_maxlen3_tok128", "stage4d_exp2_priority", 3, 128, True),
+            ]
+            repeats = max(1, args.repeats)
+            rows4d: list[dict[str, Any]] = []
+            for lbl, grp, ml, mt, pvar in stage4d_specs:
+                for rep in range(1, repeats + 1):
+                    row = _run_sweep_case(
+                        label=f"{lbl}_r{rep}" if repeats > 1 else lbl,
+                        experiment_group=grp,
+                        max_length=ml,
+                        max_tokens=mt,
+                        model_path=args.model_path or None,
+                        repo_path=repo_path,
+                        n_ctx=args.n_ctx,
+                        mock_smoke=args.mock_smoke,
+                        priority_variant=pvar,
+                    )
+                    row["repeat"] = rep
+                    rows4d.append(row)
+            report = {"probe": probe, "repeats": repeats, "stage4d_validation": rows4d}
+            text = json.dumps(report, indent=2)
+            print(_format_sweep_table(rows4d), file=sys.stderr)
+            print(text)
+            if args.out:
+                Path(args.out).write_text(text + "\n", encoding="utf-8")
+            return 0
 
         if args.sweep_mt05_compact:
             compact_specs = [
