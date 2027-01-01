@@ -380,6 +380,19 @@ class LLMGateway:
         try:
             return task_spec.output_model.model_validate(parsed)
         except ValidationError as exc:
+            details = [
+                {
+                    "loc": list(err.get("loc", ())),
+                    "type": err.get("type"),
+                    "msg": err.get("msg"),
+                }
+                for err in exc.errors(include_url=False, include_input=False)
+            ]
+            get_gateway_logger().warning(
+                "Schema validation details for %s: %s",
+                task_spec.task_id,
+                json.dumps(details, sort_keys=True),
+            )
             raise _OutputValidationError(
                 f"Schema validation failed for {task_spec.task_id}: {exc.error_count()} error(s)"
             ) from exc

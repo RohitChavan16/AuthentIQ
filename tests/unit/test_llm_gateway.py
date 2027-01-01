@@ -1043,3 +1043,139 @@ def test_prompt_fits_context_budget_fails_closed_on_tokenizer_error_and_allows_u
     mock_gw = LLMGateway(runtime=MockLLMRuntime())
     assert prompt_fits_context_budget(mock_gw, spec, payload) is True
     assert prompt_fits_context_budget(mock_gw, spec, payload, fallback_max_user_chars=10) is False
+
+
+def test_ev01_schema_validation_logs_error_details_without_raw_input(capsys: pytest.CaptureFixture[str]) -> None:
+    """EV-01 ValidationError logs loc/type/msg to stderr without leaking raw model output."""
+    secret_marker = "SENSITIVE_MODEL_EXPLANATION_SECRET"
+
+    class _BadBindingRuntime:
+        runtime_id = "fake-ev01-binding"
+        requires_exclusive_context = False
+        n_ctx = None
+
+        def initialize(self) -> None:
+            return None
+
+        def count_tokens(self, prompt: Any) -> int:
+            return 10
+
+        def generate(self, prompt: Any, config: Any) -> RawGeneration:
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "status": "supported",
+                        "supporting_excerpt_ids": [],
+                        "contradicting_excerpt_ids": [],
+                        "supporting_span": None,
+                        "explanation": secret_marker,
+                    }
+                ),
+                finish_reason="stop",
+                tokens_generated=12,
+                evaluation_provenance="runtime_declared",
+            )
+
+        def generate_cancellable(
+            self, prompt: Any, config: Any, cancel_token: Any = None
+        ) -> RawGeneration:
+            return self.generate(prompt, config)
+
+        def reset_after_timeout(self) -> None:
+            return None
+
+        def restart(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    gw = LLMGateway(runtime=_BadBindingRuntime(), owns_runtime=True)
+    gw.initialize()
+    try:
+        resp = gw.invoke_fact_grounding(
+            {
+                "fact_text": "save_record writes to SQLite.",
+                "excerpts": [{"excerpt_id": "ex_0", "source_type": "code", "content": "conn.commit()"}],
+            }
+        )
+    finally:
+        gw.close()
+
+    err = capsys.readouterr().err
+    assert resp.fallback_used is True
+    assert resp.output.status == "insufficient_evidence"
+    assert resp.error_reason == "invalid_output: Schema validation failed for EV-01: 1 error(s)"
+    assert "Schema validation details for EV-01:" in err
+    assert '"type": "value_error"' in err
+    assert '"loc": []' in err
+    assert "requires non-empty supporting_excerpt_ids" in err
+    assert secret_marker not in err
+
+
+def test_ev01_field_schema_validation_logs_loc_type_msg_without_input(capsys: pytest.CaptureFixture[str]) -> None:
+    """EV-01 field-level ValidationError logs loc/type/msg without echoing input values."""
+    secret_marker = "SECRET_RAW_OUTPUT_TEXT"
+    bogus_status = "bogus_status_token"
+
+    class _BadFieldRuntime:
+        runtime_id = "fake-ev01-field"
+        requires_exclusive_context = False
+        n_ctx = None
+
+        def initialize(self) -> None:
+            return None
+
+        def count_tokens(self, prompt: Any) -> int:
+            return 10
+
+        def generate(self, prompt: Any, config: Any) -> RawGeneration:
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "status": bogus_status,
+                        "supporting_excerpt_ids": [],
+                        "contradicting_excerpt_ids": [],
+                        "supporting_span": None,
+                        "explanation": secret_marker,
+                    }
+                ),
+                finish_reason="stop",
+                tokens_generated=12,
+                evaluation_provenance="runtime_declared",
+            )
+
+        def generate_cancellable(
+            self, prompt: Any, config: Any, cancel_token: Any = None
+        ) -> RawGeneration:
+            return self.generate(prompt, config)
+
+        def reset_after_timeout(self) -> None:
+            return None
+
+        def restart(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    gw = LLMGateway(runtime=_BadFieldRuntime(), owns_runtime=True)
+    gw.initialize()
+    try:
+        resp = gw.invoke_fact_grounding(
+            {
+                "fact_text": "save_record writes to SQLite.",
+                "excerpts": [{"excerpt_id": "ex_0", "source_type": "code", "content": "conn.commit()"}],
+            }
+        )
+    finally:
+        gw.close()
+
+    err = capsys.readouterr().err
+    assert resp.fallback_used is True
+    assert resp.output.status == "insufficient_evidence"
+    assert "Schema validation details for EV-01:" in err
+    assert '"loc": ["status"]' in err
+    assert '"type": "literal_error"' in err
+    assert secret_marker not in err
+    assert bogus_status not in err
