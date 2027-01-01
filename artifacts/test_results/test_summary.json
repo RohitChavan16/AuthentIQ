@@ -1,0 +1,123 @@
+{
+  "execution_timestamp": "2027-01-01T08:05:23+05:30",
+  "completion_timestamp": "2027-01-01T09:00:26+05:30",
+  "repository_root": "E:\\AIML_Projects\\AuthentIQ",
+  "command": ".venv\\Scripts\\python.exe -m pytest -q --tb=short",
+  "exit_code": 0,
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "python_executable": "E:\\AIML_Projects\\AuthentIQ\\.venv\\Scripts\\python.exe",
+    "python_version": "3.13.7",
+    "pytest_version": "9.2.0",
+    "runtime_backend_default": "mock",
+    "authentiq_model_path": "",
+    "llama_cpp_installed": false
+  },
+  "summary": {
+    "total_collected": 632,
+    "passed": 619,
+    "failed": 0,
+    "skipped": 13,
+    "errors": 0,
+    "duration_seconds": 3302.71,
+    "duration_formatted": "0:55:02"
+  },
+  "real_model_tests": {
+    "executed": 0,
+    "skipped": 13,
+    "skip_reason": "Real local GGUF/llama_cpp runtime unavailable (installed=False, version_matches_pinned=False, supports_gpu_offload=None, AUTHENTIQ_MODEL_PATH='')",
+    "files": {
+      "tests/unit/test_atomic_checklists_real_model.py": {
+        "collected": 5,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 5
+      },
+      "tests/unit/test_fact_grounding_real_model.py": {
+        "collected": 8,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 8
+      }
+    }
+  },
+  "categories": {
+    "unit": {
+      "total": 597,
+      "passed": 584,
+      "failed": 0,
+      "skipped": 13,
+      "notes": "Includes 584 mock/deterministic unit tests passed and 13 real-model unit tests skipped."
+    },
+    "integration": {
+      "total": 18,
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0
+    },
+    "e05_regression": {
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        "tests/unit/test_e05_checklist_and_metadata_regressions.py",
+        "tests/unit/test_bench_e05_probe.py"
+      ]
+    },
+    "repository_intelligence": {
+      "total": 36,
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        "tests/unit/test_repo_git_build.py",
+        "tests/unit/test_repo_parser.py",
+        "tests/unit/test_repo_relationships.py",
+        "tests/integration/test_repo_intel_samples.py"
+      ]
+    },
+    "evidence_and_evaluation": {
+      "total": 135,
+      "passed": 122,
+      "failed": 0,
+      "skipped": 13,
+      "notes": "122 mock/deterministic tests passed; 13 real-model tests skipped."
+    },
+    "security_and_prompt_injection": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        "tests/security/test_injections.py"
+      ],
+      "notes": "Additional prompt-injection isolation coverage is included in tests/integration/test_repo_intel_samples.py."
+    },
+    "fairness": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        "tests/fairness/test_paired.py"
+      ]
+    },
+    "robustness_and_edge_cases": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "files": [
+        "tests/robustness/test_edge_cases.py"
+      ]
+    },
+    "real_model": {
+      "total": 13,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 13
+    }
+  },
+  "failures": []
+}

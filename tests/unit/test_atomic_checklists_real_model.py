@@ -16,14 +16,12 @@ import pytest
 
 from ai_interviewer.evaluator.asked_handler import PendingChecklistSpec, resolve_adhoc_checklist
 from ai_interviewer.llm_gateway import (
-    LLMGateway,
-    LlamaCppRuntime,
     RankedExcerpt,
-    RuntimeConfig,
     probe_llama_cpp_environment,
 )
 from ai_interviewer.models import CodeAnchor
 from ai_interviewer.state_evidence import ValidationContext
+from tests.unit.real_model_helpers import build_real_model_gateway
 
 
 @dataclass(frozen=True)
@@ -96,10 +94,7 @@ def test_real_model_mt07_atomic_checklist_and_ev01(tmp_path: Path, case: Checkli
         anchors_by_excerpt_id={"ex_1": anc},
         reasons_by_excerpt_id={"ex_1": "symbol_match"},
     )
-    gw = LLMGateway(
-        runtime=LlamaCppRuntime(RuntimeConfig(backend="llama_cpp", model_path=model_path)),
-        owns_runtime=True,
-    )
+    gw = build_real_model_gateway(model_path)
     try:
         gw.initialize()
         t0 = time.monotonic()

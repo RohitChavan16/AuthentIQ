@@ -486,7 +486,7 @@ def test_invoke_mt05_batches_greedy_token_budget_determinism_and_provenance() ->
     from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
 
     mt05_spec = get_task("MT-05")
-    n_ctx = 600
+    n_ctx = mt05_spec.max_tokens + 216  # 216-token prompt budget (440 when max_tokens=224)
     token_budget = n_ctx - mt05_spec.max_tokens  # 216 tokens
     observed_batches: list[list[str]] = []
 
@@ -626,6 +626,7 @@ def test_mt05_reads_n_ctx_after_gateway_initialize() -> None:
     from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
 
     mt05_spec = get_task("MT-05")
+    ready_ctx = mt05_spec.max_tokens + 216  # 216-token prompt budget (440 when max_tokens=224)
     observed_tokens: list[int] = []
 
     class _LateNCtxRuntime(MockLLMRuntime):
@@ -638,7 +639,7 @@ def test_mt05_reads_n_ctx_after_gateway_initialize() -> None:
             return self._ready_ctx
 
         def initialize(self) -> None:
-            self._ready_ctx = 600
+            self._ready_ctx = ready_ctx
 
         def count_tokens(self, prompt: BuiltPrompt) -> int:
             return (len(prompt.system_instruction) + len(prompt.user_content) + 3) // 4
@@ -678,7 +679,7 @@ def test_mt05_reads_n_ctx_after_gateway_initialize() -> None:
     assert calls >= 1
     assert fb is False
     assert observed_tokens
-    assert all(t + mt05_spec.max_tokens <= 600 for t in observed_tokens)
+    assert all(t + mt05_spec.max_tokens <= ready_ctx for t in observed_tokens)
     assert "mt05_context_budget_truncated" in errs
 
 

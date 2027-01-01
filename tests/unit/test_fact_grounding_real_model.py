@@ -16,14 +16,12 @@ from pathlib import Path
 import pytest
 
 from ai_interviewer.llm_gateway import (
-    LLMGateway,
-    LlamaCppRuntime,
     RankedExcerpt,
-    RuntimeConfig,
     probe_llama_cpp_environment,
 )
 from ai_interviewer.models import CodeAnchor, ExpectedFact
 from ai_interviewer.state_evidence import FactGroundingValidator, ValidationContext
+from tests.unit.real_model_helpers import build_real_model_gateway
 
 
 @dataclass(frozen=True)
@@ -172,8 +170,7 @@ def test_real_model_fact_grounding_dataset(tmp_path: Path, case: GroundingCase) 
     ]
     anchors_by_id = {f"ex_{i}": anc for i, anc in enumerate(anchors)}
 
-    runtime = LlamaCppRuntime(RuntimeConfig(backend="llama_cpp", model_path=model_path))
-    gw = LLMGateway(runtime=runtime, owns_runtime=True)
+    gw = build_real_model_gateway(model_path)
     try:
         gw.initialize()
         t0 = time.monotonic()
