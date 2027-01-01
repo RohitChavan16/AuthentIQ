@@ -683,3 +683,86 @@ def test_aggregate_grounding_budget_and_cancellation(tmp_path: Path) -> None:
         f.grounding is not None and f.grounding.failure_reason == "grounding_cancelled" and not f.grounding.assessable
         for f in cancelled_res
     )
+
+
+def test_ev01_bounds_truncated_excerpt_payload_while_preserving_contradiction(tmp_path: Path) -> None:
+    """EV-01 receives a bounded prefix on large files without losing truncation or contradiction."""
+    from ai_interviewer.state_evidence.grounding import DEFAULT_EV01_MAX_EXCERPT_BYTES
+
+    ctx = _make_context(tmp_path)
+    validator = FactGroundingValidator()
+    big_anc = CodeAnchor(repo="alpha", path="alpha/big.py", start_line=1, end_line=120)
+
+    seen_lengths: list[int] = []
+
+    def _recording_gateway(status: str, *, sup: list[str] | None = None, con: list[str] | None = None) -> LLMGateway:
+        def _resp(prompt, _cfg):
+            seen_lengths.append(len(prompt.user_content.encode("utf-8")))
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "status": status,
+                        "supporting_excerpt_ids": sup or [],
+                        "contradicting_excerpt_ids": con or [],
+                        "supporting_span": None,
+                        "explanation": "Checked bounded prefix.",
+                    }
+                ),
+                finish_reason="stop",
+            )
+
+        return LLMGateway(runtime=MockLLMRuntime(responder=_resp))
+
+    # Truncated file with model claiming supported -> bounded payload, downgraded to insufficient_evidence
+    res_sup = validator.validate_fact(
+        ExpectedFact(fact_id="f_big_sup", text="Defines 120 variables.", anchors=[big_anc], required=True),
+        validation_context=ctx,
+        expected_repo_name="alpha",
+        gateway=_recording_gateway("supported", sup=["anc_0"]),
+    )
+    assert len(seen_lengths) == 1
+    assert seen_lengths[0] <= DEFAULT_EV01_MAX_EXCERPT_BYTES + 1024
+    assert res_sup.grounding is not None
+    assert res_sup.grounding.semantic_status == "insufficient_evidence"
+    assert res_sup.grounding.failure_reason == "truncated_excerpt"
+
+    # Truncated file where visible prefix contradicts claim -> contradiction is still preserved
+    res_con = validator.validate_fact(
+        ExpectedFact(fact_id="f_big_con", text="Uses MongoDB.", anchors=[big_anc], required=True),
+        validation_context=ctx,
+        expected_repo_name="alpha",
+        gateway=_recording_gateway("contradicted", con=["anc_0"]),
+    )
+    assert res_con.grounding is not None
+    assert res_con.grounding.semantic_status == "contradicted"
+    assert res_con.grounding.contradiction_detected is True
+
+
+def test_ev01_generic_abstraction_insufficient_evidence_never_promotes(tmp_path: Path) -> None:
+    """Generic storage/client abstractions judged insufficient_evidence are never assessable."""
+    ctx = _make_context(tmp_path)
+    validator = FactGroundingValidator()
+    anc = CodeAnchor(repo="alpha", path="alpha/storage.py", start_line=3, end_line=7)
+    res = validator.validate_fact(
+        ExpectedFact(
+            fact_id="f_ambig",
+            text="process_item writes records to PostgreSQL.",
+            anchors=[anc],
+            required=True,
+        ),
+        validation_context=ctx,
+        expected_repo_name="alpha",
+        gateway=_ev01_gateway(
+            {
+                "status": "insufficient_evidence",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Excerpt does not name PostgreSQL.",
+            }
+        ),
+    )
+    assert res.grounding is not None
+    assert res.grounding.semantic_status == "insufficient_evidence"
+    assert res.grounding.assessable is False
+    assert res.grounding.full_coverage_allowed is False

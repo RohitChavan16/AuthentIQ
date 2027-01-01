@@ -1198,6 +1198,9 @@ def test_ev01_prompt_requires_exact_excerpt_id_bindings() -> None:
     assert "'contradicted', contradicting_excerpt_ids MUST contain at least one" in sys_inst
     assert "excerpt[idx]:<excerpt_id>" in sys_inst
     assert "Copy excerpt IDs character-for-character" in sys_inst
+    assert "Never infer unstated technologies" in sys_inst
+    assert "generic abstractions" in sys_inst
+    assert "concise sentence (<= 25 words)" in sys_inst
     assert 'label="excerpt[0]:ex_0"' in built.user_content
 
 

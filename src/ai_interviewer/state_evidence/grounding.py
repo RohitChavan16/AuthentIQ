@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 DEFAULT_GROUNDING_TIMEOUT_SECONDS = 4.0
 DEFAULT_TURN_GROUNDING_BUDGET_SECONDS = 4.5
+DEFAULT_EV01_MAX_EXCERPT_BYTES = 4096
 
 
 def _anchor_repo_name(anchor: EvidenceAnchor) -> str | None:
@@ -82,6 +83,7 @@ def _resolve_structural_and_content(
     expected_repo_name: str | None,
     excerpts: Sequence[RankedExcerpt],
     anchors_by_excerpt_id: Mapping[str, EvidenceAnchor] | None,
+    max_excerpt_bytes: int = 16384,
 ) -> tuple[list[RankedExcerpt], list[str], bool, FactGroundingResult | None]:
     """Validate structural/scope rules and resolve trusted content from *validation_context*.
 
@@ -195,7 +197,9 @@ def _resolve_structural_and_content(
                             failure_reason="scope_mismatch",
                         ),
                     )
-                content, is_trunc, err = validation_context.read_anchor_content(anc)
+                content, is_trunc, err = validation_context.read_anchor_content(
+                    anc, max_bytes=max_excerpt_bytes
+                )
                 if err is not None or content is None:
                     return (
                         [],
@@ -229,7 +233,9 @@ def _resolve_structural_and_content(
                 resolved_ids.append(ex.excerpt_id)
     else:
         for idx, anchor in enumerate(fact.anchors):
-            content, is_trunc, err = validation_context.read_anchor_content(anchor)
+            content, is_trunc, err = validation_context.read_anchor_content(
+                anchor, max_bytes=max_excerpt_bytes
+            )
             if err is not None or content is None:
                 return (
                     [],
@@ -309,6 +315,7 @@ class FactGroundingValidator:
             expected_repo_name=expected_repo_name,
             excerpts=excerpts,
             anchors_by_excerpt_id=anchors_by_excerpt_id,
+            max_excerpt_bytes=DEFAULT_EV01_MAX_EXCERPT_BYTES,
         )
         if failure is not None:
             return fact.model_copy(update={"grounding": failure})

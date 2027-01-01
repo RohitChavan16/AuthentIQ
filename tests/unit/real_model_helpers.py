@@ -10,6 +10,7 @@ from ai_interviewer.llm_gateway import LLMGateway, LlamaCppRuntime, RuntimeConfi
 
 DEFAULT_REAL_MODEL_N_CTX = 4096
 MIN_REAL_MODEL_N_CTX = 256
+DEFAULT_REAL_MODEL_FLASH_ATTN = True
 _INT_RE = re.compile(r"[+-]?\d+")
 
 
@@ -34,6 +35,26 @@ def parse_real_model_n_ctx(
     return parsed
 
 
+def parse_real_model_flash_attn(
+    environ: Mapping[str, str] | None = None,
+    *,
+    default: bool = DEFAULT_REAL_MODEL_FLASH_ATTN,
+) -> bool:
+    """Resolve and validate ``AUTHENTIQ_FLASH_ATTN`` for real-model tests."""
+    values = os.environ if environ is None else environ
+    raw = values.get("AUTHENTIQ_FLASH_ATTN")
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(
+        "AUTHENTIQ_FLASH_ATTN must be one of true/false, yes/no, on/off, or 1/0"
+    )
+
+
 def build_real_model_runtime_config(
     model_path: str,
     environ: Mapping[str, str] | None = None,
@@ -46,6 +67,7 @@ def build_real_model_runtime_config(
         backend="llama_cpp",
         model_path=cleaned_path,
         n_ctx=parse_real_model_n_ctx(environ),
+        flash_attn=parse_real_model_flash_attn(environ),
     )
 
 
