@@ -1424,3 +1424,124 @@ def test_ev01_gateway_status_and_citation_combinations(
     else:
         assert resp.fallback_used is True
         assert resp.output.status == "insufficient_evidence"
+
+
+def test_stage1_telemetry_records_tokens_timings_and_timeout_busy_without_secrets(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """TaskDiagnostic records token/timing/timeout/busy telemetry without leaking prompts or outputs."""
+    import threading
+    import time as _time
+    from ai_interviewer.llm_gateway.runtime import LLMRuntime
+
+    secret_answer = "SECRET_CANDIDATE_ANSWER_TEXT"
+    secret_output = "SECRET_MODEL_REASONING_TEXT"
+    gate = threading.Event()
+
+    class _TelemetryRuntime(LLMRuntime):
+        @property
+        def runtime_id(self) -> str:
+            return "fake-telemetry"
+
+        @property
+        def requires_exclusive_context(self) -> bool:
+            return True
+
+        @property
+        def n_ctx(self) -> int:
+            return 4096
+
+        def initialize(self) -> None:
+            return None
+
+        def count_tokens(self, prompt: Any) -> int:
+            return 42
+
+        def generate(self, prompt: Any, config: Any) -> RawGeneration:
+            return self.generate_cancellable(prompt, config)
+
+        def generate_cancellable(
+            self, prompt: Any, config: Any, cancel_token: Any = None
+        ) -> RawGeneration:
+            if prompt.task_id == "MT-09":
+                gate.wait(timeout=1.0)
+                return RawGeneration(
+                    text='{"assertions": []}',
+                    finish_reason="stop",
+                    tokens_generated=4,
+                    evaluation_provenance="runtime_declared",
+                )
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "status": "unsupported",
+                        "supporting_excerpt_ids": [],
+                        "contradicting_excerpt_ids": [],
+                        "supporting_span": None,
+                        "explanation": secret_output,
+                    }
+                ),
+                finish_reason="stop",
+                tokens_generated=15,
+                evaluation_provenance="runtime_declared",
+                prompt_tokens=42,
+                prefill_ms=12.5,
+                decode_ms=30.0,
+                total_ms=42.5,
+            )
+
+        def reset_after_timeout(self) -> None:
+            return None
+
+        def restart(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    gw = LLMGateway(runtime=_TelemetryRuntime(), owns_runtime=True, default_timeout_seconds=0.05)
+    gw.initialize()
+    try:
+        r_ok = gw.invoke_fact_grounding(
+            {
+                "fact_text": secret_answer,
+                "excerpts": [{"excerpt_id": "ex_0", "source_type": "code", "content": "x = 1"}],
+            }
+        )
+        assert r_ok.fallback_used is False
+        diag_ok = gw.task_diagnostics[-1]
+        assert diag_ok.prompt_tokens == 42
+        assert diag_ok.tokens_generated == 15
+        assert diag_ok.prefill_ms == 12.5
+        assert diag_ok.decode_ms == 30.0
+        assert diag_ok.total_ms == 42.5
+        assert diag_ok.timed_out is False
+        assert diag_ok.runtime_busy is False
+        assert diag_ok.runtime_state == "ready"
+
+        r_to = gw.invoke("MT-09", {"candidate_answer": secret_answer})
+        assert r_to.fallback_used is True
+        diag_to = gw.task_diagnostics[-1]
+        assert diag_to.timed_out is True
+        assert diag_to.runtime_busy is True
+        assert diag_to.runtime_state == "busy_timed_out"
+        assert diag_to.prompt_tokens == 42
+        assert diag_to.total_ms is not None and diag_to.total_ms >= 0.0
+
+        r_busy = gw.invoke("MT-09", {"candidate_answer": secret_answer})
+        assert r_busy.fallback_used is True
+        diag_busy = gw.task_diagnostics[-1]
+        assert diag_busy.runtime_busy is True
+        assert diag_busy.timed_out is False
+        assert diag_busy.runtime_state == "busy_timed_out"
+    finally:
+        gate.set()
+        _time.sleep(0.05)
+        gw.close()
+
+    err = capsys.readouterr().err
+    assert "prompt_tokens=42" in err
+    assert "timed_out=True" in err
+    assert "runtime_busy=True" in err
+    assert secret_answer not in err
+    assert secret_output not in err

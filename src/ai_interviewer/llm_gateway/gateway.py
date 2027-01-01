@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import time
 from collections import Counter, deque
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -150,6 +151,14 @@ class TaskDiagnostic(_StrictModel):
     schema_validated: bool
     fallback_used: bool
     cached: bool = False
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    tokens_generated: int | None = Field(default=None, ge=0)
+    total_ms: float | None = Field(default=None, ge=0.0)
+    prefill_ms: float | None = Field(default=None, ge=0.0)
+    decode_ms: float | None = Field(default=None, ge=0.0)
+    timed_out: bool = False
+    runtime_busy: bool = False
+    runtime_state: str | None = None
 
 
 class LLMGateway:
@@ -233,20 +242,63 @@ class LLMGateway:
         return tuple(self._diagnostics)
 
     def _record_diagnostic(
-        self, task_id: TaskId, *, initialized: bool, submitted: bool,
-        inferred: bool, validated: bool, fallback: bool, cached: bool = False,
+        self,
+        task_id: TaskId,
+        *,
+        initialized: bool,
+        submitted: bool,
+        inferred: bool,
+        validated: bool,
+        fallback: bool,
+        cached: bool = False,
+        prompt_tokens: int | None = None,
+        tokens_generated: int | None = None,
+        total_ms: float | None = None,
+        prefill_ms: float | None = None,
+        decode_ms: float | None = None,
+        timed_out: bool = False,
+        runtime_busy: bool = False,
+        runtime_state: str | None = None,
     ) -> None:
         item = TaskDiagnostic(
-            task_id=task_id, runtime_selected=self.runtime_identity,
-            runtime_initialized=initialized, submitted_to_model=submitted,
-            inference_completed=inferred, schema_validated=validated,
-            fallback_used=fallback, cached=cached,
+            task_id=task_id,
+            runtime_selected=self.runtime_identity,
+            runtime_initialized=initialized,
+            submitted_to_model=submitted,
+            inference_completed=inferred,
+            schema_validated=validated,
+            fallback_used=fallback,
+            cached=cached,
+            prompt_tokens=prompt_tokens,
+            tokens_generated=tokens_generated,
+            total_ms=total_ms,
+            prefill_ms=prefill_ms,
+            decode_ms=decode_ms,
+            timed_out=timed_out,
+            runtime_busy=runtime_busy,
+            runtime_state=runtime_state,
         )
         self._diagnostics.append(item)
         self._logger.info(
-            "Task %s runtime=%s initialized=%s submitted=%s inferred=%s schema_valid=%s fallback=%s cached=%s",
-            task_id, item.runtime_selected, initialized, submitted, inferred,
-            validated, fallback, cached,
+            "Task %s runtime=%s initialized=%s submitted=%s inferred=%s schema_valid=%s "
+            "fallback=%s cached=%s prompt_tokens=%s tokens_generated=%s total_ms=%s "
+            "prefill_ms=%s decode_ms=%s timed_out=%s runtime_busy=%s runtime_state=%s",
+            task_id,
+            item.runtime_selected,
+            initialized,
+            submitted,
+            inferred,
+            validated,
+            fallback,
+            cached,
+            prompt_tokens,
+            tokens_generated,
+            total_ms,
+            prefill_ms,
+            decode_ms,
+            timed_out,
+            runtime_busy,
+            runtime_state,
         )
 
     def clear_cache(self) -> None:
@@ -468,15 +520,33 @@ class LLMGateway:
         initialized = False
         submitted = False
         inferred = False
+        prompt_tokens: int | None = None
+        tokens_generated: int | None = None
+        prefill_ms: float | None = None
+        decode_ms: float | None = None
+        raw_total_ms: float | None = None
+        call_t0 = time.monotonic()
+
+        def _elapsed_ms() -> float:
+            return round(max(0.0, (time.monotonic() - call_t0) * 1000.0), 2)
+
         for retry_idx in range(_MAX_CRASH_RETRIES + 1):
             attempts += 1
             try:
                 self._ensure_initialized()
                 initialized = True
-                self._lifecycle.preflight_context(prompt, gen_config)
+                preflight_toks = self._lifecycle.preflight_context(prompt, gen_config)
+                if preflight_toks is not None:
+                    prompt_tokens = preflight_toks
                 submitted = True
                 raw = self._generate_with_timeout(prompt, gen_config)
                 inferred = True
+                if prompt_tokens is None and raw.prompt_tokens is not None:
+                    prompt_tokens = raw.prompt_tokens
+                tokens_generated = raw.tokens_generated
+                prefill_ms = raw.prefill_ms
+                decode_ms = raw.decode_ms
+                raw_total_ms = raw.total_ms
                 validated_output = self._parse_and_validate_output(task_spec, raw)
                 validate_output_against_input(task_spec, validated_input, validated_output)
             except ContextOverflowError as exc:
@@ -488,7 +558,17 @@ class LLMGateway:
                     cache_key,
                     f"context_overflow: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=exc.prompt_tokens,
+                    total_ms=_elapsed_ms(),
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except TokenizerError as exc:
                 self._logger.warning("Tokenizer error on %s: %s", task_id, exc)
@@ -499,7 +579,16 @@ class LLMGateway:
                     cache_key,
                     f"tokenizer_error: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    total_ms=_elapsed_ms(),
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except RuntimeBusyError as exc:
                 self._logger.warning("Runtime context busy on %s: %s", task_id, exc)
@@ -510,7 +599,18 @@ class LLMGateway:
                     cache_key,
                     f"runtime_busy: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=prompt_tokens,
+                    total_ms=_elapsed_ms(),
+                    runtime_busy=True,
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except RuntimeUnavailableError as exc:
                 self._logger.warning("Runtime unavailable on %s: %s", task_id, exc)
@@ -521,7 +621,17 @@ class LLMGateway:
                     cache_key,
                     f"runtime_unavailable: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=prompt_tokens,
+                    total_ms=_elapsed_ms(),
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except RuntimeCrashError as exc:
                 self._logger.warning(
@@ -549,7 +659,17 @@ class LLMGateway:
                             cache_key,
                             f"runtime_crash_restart_failed: {restart_exc}",
                         )
-                        self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                        self._record_diagnostic(
+                            task_spec.task_id,
+                            initialized=initialized,
+                            submitted=submitted,
+                            inferred=inferred,
+                            validated=False,
+                            fallback=True,
+                            prompt_tokens=prompt_tokens,
+                            total_ms=_elapsed_ms(),
+                            runtime_state=self.runtime_state,
+                        )
                         return response
                     continue
                 response = self._run_fallback(
@@ -559,7 +679,17 @@ class LLMGateway:
                     cache_key,
                     f"runtime_crash_exhausted: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=prompt_tokens,
+                    total_ms=_elapsed_ms(),
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except RuntimeTimeoutError as exc:
                 self._logger.warning("Gateway timeout on %s: %s", task_id, exc)
@@ -570,7 +700,19 @@ class LLMGateway:
                     cache_key,
                     f"timeout: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=prompt_tokens,
+                    total_ms=_elapsed_ms(),
+                    timed_out=True,
+                    runtime_busy=self.runtime_state == "busy_timed_out",
+                    runtime_state=self.runtime_state,
+                )
                 return response
             except _OutputValidationError as exc:
                 self._logger.warning("Output validation failed on %s: %s", task_id, exc)
@@ -581,7 +723,20 @@ class LLMGateway:
                     cache_key,
                     f"invalid_output: {exc}",
                 )
-                self._record_diagnostic(task_spec.task_id, initialized=initialized, submitted=submitted, inferred=inferred, validated=False, fallback=True)
+                self._record_diagnostic(
+                    task_spec.task_id,
+                    initialized=initialized,
+                    submitted=submitted,
+                    inferred=inferred,
+                    validated=False,
+                    fallback=True,
+                    prompt_tokens=prompt_tokens,
+                    tokens_generated=tokens_generated,
+                    total_ms=raw_total_ms if raw_total_ms is not None else _elapsed_ms(),
+                    prefill_ms=prefill_ms,
+                    decode_ms=decode_ms,
+                    runtime_state=self.runtime_state,
+                )
                 return response
 
             response = GatewayResponse(
@@ -595,7 +750,20 @@ class LLMGateway:
                 evaluation_provenance=raw.evaluation_provenance,
             )
             self._cache[cache_key] = response
-            self._record_diagnostic(task_spec.task_id, initialized=True, submitted=True, inferred=True, validated=True, fallback=False)
+            self._record_diagnostic(
+                task_spec.task_id,
+                initialized=True,
+                submitted=True,
+                inferred=True,
+                validated=True,
+                fallback=False,
+                prompt_tokens=prompt_tokens,
+                tokens_generated=tokens_generated,
+                total_ms=raw_total_ms if raw_total_ms is not None else _elapsed_ms(),
+                prefill_ms=prefill_ms,
+                decode_ms=decode_ms,
+                runtime_state=self.runtime_state,
+            )
             return response
 
         # Defensive unreachable fallback guard

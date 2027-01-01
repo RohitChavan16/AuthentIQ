@@ -619,6 +619,43 @@ def test_llama_cpp_runtime_resets_kv_cache_before_every_inference_and_handles_mi
         gw.close()
 
 
+def test_llama_cpp_runtime_consumes_streaming_and_non_streaming_telemetry(tmp_path: Path) -> None:
+    """LlamaCppRuntime._consume_completion captures prompt_tokens and timing breakdowns."""
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, _ = _make_fake_llama_module()
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    non_stream = runtime._consume_completion(
+        {
+            "choices": [{"message": {"content": '{"assertions": []}'}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 55, "completion_tokens": 6},
+        },
+        cancel_token=None,
+    )
+    assert non_stream.prompt_tokens == 55
+    assert non_stream.tokens_generated == 6
+    assert non_stream.total_ms is not None and non_stream.total_ms >= 0.0
+    assert non_stream.prefill_ms is None
+    assert non_stream.decode_ms is None
+
+    stream = runtime._consume_completion(
+        iter(
+            [
+                {"choices": [{"delta": {"content": '{"assertions":'}}]},
+                {"choices": [{"delta": {"content": " []}"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 60}},
+            ]
+        ),
+        cancel_token=None,
+    )
+    assert stream.prompt_tokens == 60
+    assert stream.tokens_generated == 2
+    assert stream.prefill_ms is not None and stream.prefill_ms >= 0.0
+    assert stream.decode_ms is not None and stream.decode_ms >= 0.0
+    assert stream.total_ms is not None and stream.total_ms >= 0.0
+
+
 def test_count_tokens_uses_registered_chat_formatter_and_special_tokens(tmp_path: Path) -> None:
     """count_tokens() formats via registered chat_handler closure and passes add_bos/special=True."""
     from types import SimpleNamespace

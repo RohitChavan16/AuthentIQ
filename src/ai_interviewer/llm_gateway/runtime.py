@@ -328,6 +328,10 @@ class RawGeneration(_StrictModel):
     evaluation_provenance: Literal[
         "mock_derived", "runtime_declared", "unverified"
     ] = "unverified"
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    prefill_ms: float | None = Field(default=None, ge=0.0)
+    decode_ms: float | None = Field(default=None, ge=0.0)
+    total_ms: float | None = Field(default=None, ge=0.0)
 
 
 PINNED_LLAMA_CPP_VERSION = "0.3.38"
@@ -1388,7 +1392,10 @@ class LlamaCppRuntime(LLMRuntime):
         self,
         result: Any,
         cancel_token: CancellationToken | None,
+        *,
+        started_monotonic: float | None = None,
     ) -> RawGeneration:
+        t0 = started_monotonic if started_monotonic is not None else time.monotonic()
         if isinstance(result, Mapping):
             choices = result.get("choices") or ()
             first = choices[0] if choices else {}
@@ -1397,23 +1404,35 @@ class LlamaCppRuntime(LLMRuntime):
             raw_finish = first.get("finish_reason") if isinstance(first, Mapping) else None
             usage = result.get("usage") if isinstance(result.get("usage"), Mapping) else {}
             tokens_gen = int(usage.get("completion_tokens") or 0)
+            raw_prompt_toks = usage.get("prompt_tokens")
+            prompt_toks = int(raw_prompt_toks) if isinstance(raw_prompt_toks, (int, float)) and raw_prompt_toks >= 0 else None
             finish_reason = self._normalize_finish_reason(raw_finish, bool(text.strip()))
+            total_ms = round(max(0.0, (time.monotonic() - t0) * 1000.0), 2)
             return RawGeneration(
                 text=text,
                 finish_reason=finish_reason,
                 tokens_generated=max(0, tokens_gen),
                 evaluation_provenance="runtime_declared",
+                prompt_tokens=prompt_toks,
+                total_ms=total_ms,
             )
 
         text_chunks: list[str] = []
         raw_finish: object = None
         tokens_gen = 0
+        prompt_toks: int | None = None
+        first_token_t: float | None = None
         try:
             for chunk in result:
                 if cancel_token is not None and cancel_token.is_cancelled:
                     raise RuntimeTimeoutError("Generation cancelled while streaming")
                 if not isinstance(chunk, Mapping):
                     continue
+                usage = chunk.get("usage")
+                if isinstance(usage, Mapping):
+                    raw_pt = usage.get("prompt_tokens")
+                    if isinstance(raw_pt, (int, float)) and raw_pt >= 0:
+                        prompt_toks = int(raw_pt)
                 choices = chunk.get("choices") or ()
                 if not choices or not isinstance(choices[0], Mapping):
                     continue
@@ -1422,6 +1441,8 @@ class LlamaCppRuntime(LLMRuntime):
                 if isinstance(delta, Mapping):
                     piece = delta.get("content")
                     if isinstance(piece, str) and piece:
+                        if first_token_t is None:
+                            first_token_t = time.monotonic()
                         text_chunks.append(piece)
                         tokens_gen += 1
                 if choice0.get("finish_reason") is not None:
@@ -1434,6 +1455,18 @@ class LlamaCppRuntime(LLMRuntime):
                 except Exception:  # noqa: BLE001
                     pass
 
+        t_end = time.monotonic()
+        total_ms = round(max(0.0, (t_end - t0) * 1000.0), 2)
+        prefill_ms = (
+            round(max(0.0, (first_token_t - t0) * 1000.0), 2)
+            if first_token_t is not None
+            else None
+        )
+        decode_ms = (
+            round(max(0.0, (t_end - first_token_t) * 1000.0), 2)
+            if first_token_t is not None
+            else None
+        )
         full_text = "".join(text_chunks)
         finish_reason = self._normalize_finish_reason(raw_finish, bool(full_text.strip()))
         return RawGeneration(
@@ -1441,6 +1474,10 @@ class LlamaCppRuntime(LLMRuntime):
             finish_reason=finish_reason,
             tokens_generated=max(0, tokens_gen),
             evaluation_provenance="runtime_declared",
+            prompt_tokens=prompt_toks,
+            prefill_ms=prefill_ms,
+            decode_ms=decode_ms,
+            total_ms=total_ms,
         )
 
     def generate(self, prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
@@ -1479,11 +1516,14 @@ class LlamaCppRuntime(LLMRuntime):
                 call_kwargs["response_format"] = {"type": "json_object"}
 
             try:
+                started_t = time.monotonic()
                 reset_fn = getattr(self._llama, "reset", None)
                 if callable(reset_fn):
                     reset_fn()
                 raw_result = self._llama.create_chat_completion(**call_kwargs)
-                return self._consume_completion(raw_result, cancel_token)
+                return self._consume_completion(
+                    raw_result, cancel_token, started_monotonic=started_t
+                )
             except (RuntimeTimeoutError, RuntimeUnavailableError, RuntimeCrashError):
                 raise
             except Exception as exc:  # noqa: BLE001 - wrap native completion crash cleanly
