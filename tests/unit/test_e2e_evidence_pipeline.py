@@ -673,3 +673,97 @@ def test_ev01_timeout_and_busy_recovery_allows_subsequent_mt08() -> None:
     )
     assert mt08_resp.fallback_used is False
     assert gw.runtime_state == "ready"
+
+
+def test_ev01_partially_supported_blocks_evidence_item_and_logs_safe_diag(
+    tmp_path: Path, caplog
+) -> None:
+    """EV-01 partially_supported allows grading but blocks full-coverage EvidenceItem creation; logs stay safe."""
+    import logging
+
+    def _partial_ev01_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "EV-01":
+            return RawGeneration(
+                text=json.dumps({
+                    "status": "partially_supported",
+                    "supporting_excerpt_ids": [
+                        prompt.user_content.split('label="excerpt[0]:', 1)[1].split('"', 1)[0]
+                    ],
+                    "contradicting_excerpt_ids": [],
+                    "supporting_span": "def find_tags",
+                    "explanation": "Supports extraction only.",
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_partial_ev01_responder))
+    copilot.start(**params)
+
+    secret_answer_phrase = "UNIQUE_CANDIDATE_PHRASE_XYZ_987"
+    with caplog.at_level(logging.INFO, logger="ai_interviewer.llm_gateway"):
+        copilot.suggest()
+        copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+        copilot.record(f"find_tags uses TAG_RE and {secret_answer_phrase}.")
+
+    assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001
+    diag_records = [r.getMessage() for r in caplog.records if "Turn evidence diag" in r.getMessage()]
+    assert len(diag_records) == 1
+    assert "full_coverage=0" in diag_records[0]
+    assert "evidence_built=0" in diag_records[0]
+    assert secret_answer_phrase not in diag_records[0]
+    assert "TAG_RE" not in diag_records[0]
+
+
+def test_mt08_fact_id_mismatch_and_non_covered_statuses_block_evidence(tmp_path: Path) -> None:
+    """MT-08 fact_id mismatch (incomplete=True) and partial/contradicted statuses never produce EvidenceItems."""
+    mode = {"case": "mismatch"}
+
+    def _mt08_gate_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            if mode["case"] == "mismatch":
+                return RawGeneration(
+                    text=json.dumps({
+                        "fact_results": [{"fact_id": "wrong_id_123", "status": "covered"}],
+                        "specificity": "specific_correct",
+                        "manipulation_flags": [],
+                    }),
+                    finish_reason="stop",
+                    evaluation_provenance="runtime_declared",
+                )
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [
+                        {"fact_id": fid, "status": mode["case"]} for fid in fact_ids
+                    ],
+                    "specificity": "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    for case in ("mismatch", "partial", "absent", "contradicted"):
+        mode["case"] = case
+        params = _stage_candidate("candidate_01", tmp_path / case, mode="copilot")
+        copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_mt08_gate_responder))
+        copilot.start(**params)
+        copilot.suggest()
+        copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+        copilot.record("find_tags uses TAG_RE to extract, lowercase, and deduplicate hashtags.")
+        assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001

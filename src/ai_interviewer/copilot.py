@@ -1181,12 +1181,14 @@ class AuthentIQCopilot:
                 mapped_level=rec.mapped_level,
                 repo_names=repo_names,
             )
+            ledger_before = len(self._adapter._ledger._items) if self._adapter._ledger is not None else 0  # noqa: SLF001
             feedback = self._adapter.record(
                 candidate_answer=candidate_answer,
                 feedback_payload=feedback_payload,
                 evidence_items=evidence_items,
             )
-            self._persist_turn_evaluation(
+            ledger_after = len(self._adapter._ledger._items) if self._adapter._ledger is not None else 0  # noqa: SLF001
+            judgment_links_created = self._persist_turn_evaluation(
                 asked_record=rec,
                 candidate_answer=candidate_answer,
                 evaluation=evaluation,
@@ -1196,6 +1198,56 @@ class AuthentIQCopilot:
                 evaluation_provenance=grading.evaluation_provenance,
             )
             persisted_turn = True
+            full_cov_count = sum(
+                1
+                for f in rec.expected_facts
+                if f.grounding is not None
+                and f.grounding.structural_valid
+                and f.grounding.assessable
+                and f.grounding.full_coverage_allowed
+            )
+            valid_repo_anchors = sum(
+                1
+                for f in rec.expected_facts
+                for a in f.anchors
+                if isinstance(a, (CodeAnchor, CommitAnchor))
+                and validate_anchor(a, validation_context).valid
+            )
+            expected_fact_ids = {f.fact_id for f in rec.expected_facts}
+            actual_fact_ids = {r.fact_id for r in fact_results}
+            fact_id_match = bool(expected_fact_ids) and actual_fact_ids == expected_fact_ids
+            get_gateway_logger().info(
+                "Turn evidence diag turn=%d checklist_mode=%s checklist_available=%s "
+                "expected_facts=%d assessable=%d full_coverage=%d grounding_statuses=%s "
+                "grounding_reasons=%s mt08_incomplete=%s mt08_statuses=%s fact_id_match=%s "
+                "provenance=%s fallback_used=%s has_answer_quote=%s has_area=%s has_level=%s "
+                "valid_repo_anchors=%d evidence_built=%d ledger_before=%d ledger_after=%d "
+                "judgment_links=%d",
+                rec.turn_index,
+                rec.checklist_mode,
+                checklist_available,
+                len(rec.expected_facts),
+                len(assessable_facts),
+                full_cov_count,
+                [f.grounding.semantic_status if f.grounding is not None else "none" for f in rec.expected_facts],
+                [
+                    (f.grounding.failure_reason or "none") if f.grounding is not None else "no_grounding"
+                    for f in rec.expected_facts
+                ],
+                bool(expected_fact_ids) and not fact_id_match,
+                [r.status for r in fact_results],
+                fact_id_match,
+                grading.evaluation_provenance,
+                grading.fallback_used,
+                answer_evidence_quote(candidate_answer) is not None,
+                (rec.mapped_area or rec.mt06_area) is not None,
+                (rec.mapped_level or rec.mt06_level) is not None,
+                valid_repo_anchors,
+                len(evidence_items),
+                ledger_before,
+                ledger_after,
+                judgment_links_created,
+            )
 
             # Only update adaptive coverage after grading and evidence validation.
             eligible_suggested = (
@@ -1363,7 +1415,7 @@ class AuthentIQCopilot:
                 return
 
         remaining = turn_deadline - self._clock()
-        if remaining < 2.5:
+        if remaining < 4.0:
             return
 
         root_facts = list(rec.expected_facts)
@@ -1421,7 +1473,7 @@ class AuthentIQCopilot:
         resp = gateway.invoke(
             "MT-10",
             mt10_input,
-            timeout_seconds=min(2.0, max(0.5, remaining - 0.5)),
+            timeout_seconds=min(3.5, max(0.5, remaining - 0.5)),
         )
         if resp.fallback_used or not isinstance(resp.output, MT10Output):
             return
@@ -1513,7 +1565,7 @@ class AuthentIQCopilot:
         evidence_items: Sequence[EvidenceItem],
         fallback_used: bool,
         evaluation_provenance: str = "unverified",
-    ) -> None:
+    ) -> int:
         """Retain in-memory session ``TurnEvaluationRecord`` history & update judgment state."""
         try:
             non_evidentiary = bool(
@@ -1584,14 +1636,16 @@ class AuthentIQCopilot:
                 self._turn_evaluation_history[existing_idx] = turn_rec
 
             if self._judgment_state is not None and self._adapter._ledger is not None:  # noqa: SLF001
-                self._judgment_engine.record_turn_evaluation(
+                links = self._judgment_engine.record_turn_evaluation(
                     self._judgment_state,
                     turn_rec,
                     ledger=self._adapter._ledger,  # noqa: SLF001
                     validation_context=self._adapter._validation_context,  # noqa: SLF001
                 )
+                return len(links)
         except Exception:  # noqa: BLE001 - judgment persistence never breaks record() wire output
             traceback.print_exc(file=sys.stderr)
+        return 0
 
     def notes(self) -> dict[str, Any]:
         """Return live ``Notes`` (``verified``, ``contradicted``, ``unclear``)."""
