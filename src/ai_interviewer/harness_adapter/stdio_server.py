@@ -19,7 +19,11 @@ from typing import Any, BinaryIO, TextIO
 
 from ai_interviewer.copilot import AuthentIQCopilot
 from ai_interviewer.harness_adapter.mapper import ensure_json_safe
-from ai_interviewer.llm_gateway.runtime import RuntimeConfig, redirect_stdout_to_stderr
+from ai_interviewer.llm_gateway.runtime import (
+    RuntimeConfig,
+    redirect_stdout_to_stderr,
+    runtime_config_from_environment,
+)
 
 METHODS: tuple[str, ...] = (
     "start",
@@ -52,67 +56,6 @@ def _format_error_message(
     if len(msg) > 2000:
         return msg[:2000] + "... (truncated)"
     return msg
-
-
-def runtime_config_from_environment(
-    environ: Mapping[str, str] | None = None,
-) -> RuntimeConfig:
-    """Build the runtime configuration for the normal JSON-lines entry point.
-
-    Missing backend keeps the library's mock development default. Explicit
-    values are passed to ``RuntimeConfig`` so its closed backend validation is
-    authoritative. Model-path validation remains in ``LlamaCppRuntime`` during
-    ``start()``, where startup errors use the existing JSON-lines error envelope.
-    """
-    values = os.environ if environ is None else environ
-    backend = values.get("AUTHENTIQ_RUNTIME_BACKEND")
-    model_path = values.get("AUTHENTIQ_MODEL_PATH")
-    if backend is not None and backend not in {"mock", "llama_cpp"}:
-        raise ValueError(
-            "AUTHENTIQ_RUNTIME_BACKEND must be 'mock' or 'llama_cpp'"
-        )
-
-    def parse_int(name: str, *, minimum: int | None = None) -> int | None:
-        raw = values.get(name)
-        if raw is None:
-            return None
-        try:
-            # Reject decimal, exponent, and other non-integer spellings explicitly.
-            if re.fullmatch(r"[+-]?\d+", raw.strip()) is None:
-                raise ValueError
-            parsed = int(raw.strip())
-        except (TypeError, ValueError):
-            raise ValueError(f"{name} must be an integer") from None
-        if minimum is not None and parsed < minimum:
-            raise ValueError(f"{name} must be at least {minimum}")
-        return parsed
-
-    raw_flash_attn = values.get("AUTHENTIQ_FLASH_ATTN")
-    flash_attn: bool | None = None
-    if raw_flash_attn is not None:
-        normalized = raw_flash_attn.strip().lower()
-        truthy = {"1", "true", "yes", "on"}
-        falsy = {"0", "false", "no", "off"}
-        if normalized in truthy:
-            flash_attn = True
-        elif normalized in falsy:
-            flash_attn = False
-        else:
-            raise ValueError(
-                "AUTHENTIQ_FLASH_ATTN must be one of true/false, yes/no, on/off, or 1/0"
-            )
-
-    return RuntimeConfig(
-        backend=backend or "mock",
-        model_path=model_path,
-        n_ctx=parse_int("AUTHENTIQ_N_CTX", minimum=256),
-        n_gpu_layers=parse_int("AUTHENTIQ_N_GPU_LAYERS", minimum=-1)
-        if values.get("AUTHENTIQ_N_GPU_LAYERS") is not None
-        else -1,
-        n_threads=parse_int("AUTHENTIQ_N_THREADS", minimum=1),
-        n_batch=parse_int("AUTHENTIQ_N_BATCH", minimum=1),
-        flash_attn=flash_attn,
-    )
 
 
 def _dispatch_request(

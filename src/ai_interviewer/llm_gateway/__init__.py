@@ -31,6 +31,7 @@ from ai_interviewer.llm_gateway.runtime import (
     get_runtime_lifecycle,
     probe_llama_cpp_environment,
     redirect_stdout_to_stderr,
+    runtime_config_from_environment,
 )
 from ai_interviewer.llm_gateway.tasks import (
     TASK_REGISTRY,
@@ -124,4 +125,5 @@ __all__ = [
     "list_task_ids",
     "probe_llama_cpp_environment",
     "redirect_stdout_to_stderr",
+    "runtime_config_from_environment",
 ]

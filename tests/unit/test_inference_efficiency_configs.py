@@ -48,7 +48,7 @@ from ai_interviewer.state_evidence.validators import ValidationContext
 def test_updated_task_max_tokens_and_unchanged_siblings() -> None:
     """Verify updated max_tokens for MT-01/05/07/09 and unchanged sibling specs."""
     assert get_task("MT-01").max_tokens == 256
-    assert get_task("MT-05").max_tokens == 224
+    assert get_task("MT-05").max_tokens == 128
     assert get_task("MT-07").max_tokens == 160
     assert get_task("MT-09").max_tokens == 128
 
@@ -153,15 +153,15 @@ def test_mt05_retains_required_decisions_across_batches() -> None:
     class _TwoBatchRuntime(MockLLMRuntime):
         @property
         def n_ctx(self) -> int:
-            return 350
+            return 254
 
         def count_tokens(self, prompt: BuiltPrompt) -> int:
-            # Force 2 excerpts per batch (350 - 224 = 126 prompt token budget)
+            # Force 2 excerpts per batch (254 - 128 = 126 prompt token budget)
             ex_count = prompt.user_content.count("[UNTRUSTED_DATA")
             return 60 + ex_count * 30
 
         def generate(self, prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
-            assert config.max_tokens == 224
+            assert config.max_tokens == 128
             if "ex_1" in prompt.user_content:
                 decisions = [
                     {"decision_kind": "api_route", "excerpt_id": "ex_1", "identifier_desc": "fn_1"},

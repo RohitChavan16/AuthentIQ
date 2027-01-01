@@ -73,6 +73,7 @@ from ai_interviewer.llm_gateway import (
     RuntimeConfig,
     create_runtime,
     get_gateway_logger,
+    runtime_config_from_environment,
 )
 from ai_interviewer.models import (
     AnswerAnchor,
@@ -442,10 +443,15 @@ class AuthentIQCopilot:
             jd_text=parsed_input.jd_text,
             build_texts=build_texts,
         )
+        effective_config = (
+            self._runtime_config
+            if self._runtime_config is not None
+            else runtime_config_from_environment()
+        )
         runtime_instance = (
             self._runtime
             if self._runtime is not None
-            else create_runtime(self._runtime_config or RuntimeConfig())
+            else create_runtime(effective_config)
         )
         gateway = LLMGateway(
             runtime=runtime_instance,

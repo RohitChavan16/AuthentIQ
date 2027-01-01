@@ -364,7 +364,69 @@ class RuntimeConfig(_StrictModel):
     def _validate_runtime_config(self) -> RuntimeConfig:
         if self.model_sha256 is not None and _MODEL_SHA256_RE.fullmatch(self.model_sha256.strip()) is None:
             raise ValueError("model_sha256 must be a 64-character hex SHA-256 digest")
+        if self.backend == "llama_cpp":
+            if self.n_batch is None:
+                self.n_batch = 512
+            if self.flash_attn is None:
+                self.flash_attn = True
         return self
+
+
+def runtime_config_from_environment(
+    environ: Mapping[str, str] | None = None,
+) -> RuntimeConfig:
+    """Build ``RuntimeConfig`` from ``AUTHENTIQ_*`` environment variables.
+
+    Missing backend keeps the library's mock development default (``n_batch=None``,
+    ``flash_attn=None``). When ``backend='llama_cpp'``, ``RuntimeConfig`` defaults
+    ``n_batch=512`` and ``flash_attn=True`` unless explicitly overridden.
+    """
+    values = os.environ if environ is None else environ
+    backend = values.get("AUTHENTIQ_RUNTIME_BACKEND")
+    model_path = values.get("AUTHENTIQ_MODEL_PATH")
+    if backend is not None and backend not in {"mock", "llama_cpp"}:
+        raise ValueError("AUTHENTIQ_RUNTIME_BACKEND must be 'mock' or 'llama_cpp'")
+
+    def parse_int(name: str, *, minimum: int | None = None) -> int | None:
+        raw = values.get(name)
+        if raw is None:
+            return None
+        try:
+            if re.fullmatch(r"[+-]?\d+", raw.strip()) is None:
+                raise ValueError
+            parsed = int(raw.strip())
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be an integer") from None
+        if minimum is not None and parsed < minimum:
+            raise ValueError(f"{name} must be at least {minimum}")
+        return parsed
+
+    raw_flash_attn = values.get("AUTHENTIQ_FLASH_ATTN")
+    flash_attn: bool | None = None
+    if raw_flash_attn is not None:
+        normalized = raw_flash_attn.strip().lower()
+        truthy = {"1", "true", "yes", "on"}
+        falsy = {"0", "false", "no", "off"}
+        if normalized in truthy:
+            flash_attn = True
+        elif normalized in falsy:
+            flash_attn = False
+        else:
+            raise ValueError(
+                "AUTHENTIQ_FLASH_ATTN must be one of true/false, yes/no, on/off, or 1/0"
+            )
+
+    return RuntimeConfig(
+        backend=backend or "mock",
+        model_path=model_path,
+        n_ctx=parse_int("AUTHENTIQ_N_CTX", minimum=256),
+        n_gpu_layers=parse_int("AUTHENTIQ_N_GPU_LAYERS", minimum=-1)
+        if values.get("AUTHENTIQ_N_GPU_LAYERS") is not None
+        else -1,
+        n_threads=parse_int("AUTHENTIQ_N_THREADS", minimum=1),
+        n_batch=parse_int("AUTHENTIQ_N_BATCH", minimum=1),
+        flash_attn=flash_attn,
+    )
 
 
 class LLMRuntime(ABC):
@@ -1637,4 +1699,5 @@ __all__ = [
     "get_runtime_lifecycle",
     "probe_llama_cpp_environment",
     "redirect_stdout_to_stderr",
+    "runtime_config_from_environment",
 ]

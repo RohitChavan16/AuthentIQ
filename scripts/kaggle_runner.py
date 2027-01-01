@@ -236,8 +236,8 @@ def build_runtime_env(
     n_ctx: int,
     n_gpu_layers: int,
     n_threads: int | None = None,
-    n_batch: int | None = None,
-    flash_attn: str = "auto",
+    n_batch: int | None = 512,
+    flash_attn: str = "true",
 ) -> dict[str, str]:
     """Build the exact AUTHENTIQ_* and offline environment variables supported by the codebase."""
     env = {
@@ -1472,8 +1472,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--n-ctx", type=int, default=DEFAULT_N_CTX)
     parser.add_argument("--n-gpu-layers", type=int, default=DEFAULT_N_GPU_LAYERS)
     parser.add_argument("--n-threads", type=int, default=None)
-    parser.add_argument("--n-batch", type=int, default=None)
-    parser.add_argument("--flash-attn", choices=("auto", "true", "false"), default="auto")
+    parser.add_argument("--n-batch", type=int, default=512)
+    parser.add_argument("--flash-attn", choices=("auto", "true", "false"), default="true")
     parser.add_argument("--timeout-seconds", type=float, default=DEFAULT_TIMEOUT_SECONDS)
     parser.add_argument("--expected-version", default=PINNED_LLAMA_CPP_VERSION)
     parser.add_argument("--allow-unpinned-version", action="store_true")

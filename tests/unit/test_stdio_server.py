@@ -549,3 +549,60 @@ def test_stdio_subprocess_redirects_os_fd1_writes_to_stderr(tmp_path: Path) -> N
     lines = proc.stdout.splitlines()
     assert len(lines) == 1
     assert "result" in json.loads(lines[0].decode("utf-8"))
+
+
+def test_llama_cpp_defaults_n_batch_512_and_flash_attn_true_with_precedence(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Stage 4E: llama_cpp defaults n_batch=512, flash_attn=True; mock & overrides preserved."""
+    import pytest
+    from ai_interviewer.copilot import AuthentIQCopilot
+    from ai_interviewer.llm_gateway.runtime import RuntimeConfig
+
+    # Mock backend keeps n_batch=None and flash_attn=None
+    mock_cfg = runtime_config_from_environment({})
+    assert mock_cfg.backend == "mock"
+    assert mock_cfg.n_batch is None and mock_cfg.flash_attn is None
+
+    # llama_cpp backend defaults n_batch=512 and flash_attn=True when unset
+    llama_env_cfg = runtime_config_from_environment(
+        {"AUTHENTIQ_RUNTIME_BACKEND": "llama_cpp", "AUTHENTIQ_MODEL_PATH": "/tmp/m.gguf"}
+    )
+    assert llama_env_cfg.n_batch == 512
+    assert llama_env_cfg.flash_attn is True
+
+    direct_cfg = RuntimeConfig(backend="llama_cpp", model_path="/tmp/m.gguf")
+    assert direct_cfg.n_batch == 512 and direct_cfg.flash_attn is True
+
+    # Explicit overrides take precedence over llama_cpp defaults
+    override_cfg = runtime_config_from_environment(
+        {
+            "AUTHENTIQ_RUNTIME_BACKEND": "llama_cpp",
+            "AUTHENTIQ_MODEL_PATH": "/tmp/m.gguf",
+            "AUTHENTIQ_N_BATCH": "256",
+            "AUTHENTIQ_FLASH_ATTN": "false",
+        }
+    )
+    assert override_cfg.n_batch == 256
+    assert override_cfg.flash_attn is False
+
+    # ClassSystem / AuthentIQCopilot() reads AUTHENTIQ_* env vars when runtime_config=None
+    captured: list[RuntimeConfig] = []
+
+    def _fake_create_runtime(cfg: RuntimeConfig):
+        captured.append(cfg)
+        raise RuntimeError("stop_after_capture")
+
+    monkeypatch.setenv("AUTHENTIQ_RUNTIME_BACKEND", "llama_cpp")
+    monkeypatch.setenv("AUTHENTIQ_MODEL_PATH", "/tmp/m.gguf")
+    monkeypatch.delenv("AUTHENTIQ_N_BATCH", raising=False)
+    monkeypatch.delenv("AUTHENTIQ_FLASH_ATTN", raising=False)
+    monkeypatch.setattr("ai_interviewer.copilot.create_runtime", _fake_create_runtime)
+
+    copilot = AuthentIQCopilot()
+    with pytest.raises(RuntimeError, match="stop_after_capture"):
+        copilot.start(**_sample_start_params(tmp_path, mode="ai_only"))
+    assert len(captured) == 1
+    assert captured[0].backend == "llama_cpp"
+    assert captured[0].n_batch == 512
+    assert captured[0].flash_attn is True

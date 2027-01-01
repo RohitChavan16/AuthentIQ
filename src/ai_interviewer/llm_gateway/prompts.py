@@ -71,10 +71,12 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     ),
     "MT-05": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-05 (decision_label): Label architectural or implementation "
-        "decisions present in the ranked main-branch excerpts using concise "
-        "decision_kind labels, exact excerpt_id values, and brief identifier_desc "
-        "symbol/mechanism phrases (no verbose prose)."
+        "Task MT-05 (decision_label): Label at most 3 highest-signal architectural or "
+        "implementation decisions covering distinct mechanisms where supported by the supplied "
+        "main-branch excerpts (prioritize persistence/storage, concurrency, API/entry points, "
+        "and core domain mechanisms without inventing unsupported categories). "
+        "Use concise decision_kind labels, exact excerpt_id values, and brief identifier_desc "
+        "phrases (<= 8 words, no verbose prose)."
     ),
     "MT-06": (
         f"{_SECURITY_PREAMBLE} "

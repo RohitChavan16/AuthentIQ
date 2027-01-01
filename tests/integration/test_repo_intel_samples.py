@@ -486,8 +486,8 @@ def test_invoke_mt05_batches_greedy_token_budget_determinism_and_provenance() ->
     from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
 
     mt05_spec = get_task("MT-05")
-    n_ctx = mt05_spec.max_tokens + 216  # 216-token prompt budget (440 when max_tokens=224)
-    token_budget = n_ctx - mt05_spec.max_tokens  # 216 tokens
+    n_ctx = mt05_spec.max_tokens + 260  # ~260-token prompt budget
+    token_budget = n_ctx - mt05_spec.max_tokens  # 260 tokens
     observed_batches: list[list[str]] = []
 
     class _BudgetedMockRuntime(MockLLMRuntime):
@@ -626,7 +626,7 @@ def test_mt05_reads_n_ctx_after_gateway_initialize() -> None:
     from ai_interviewer.llm_gateway.tasks import RankedExcerpt, get_task
 
     mt05_spec = get_task("MT-05")
-    ready_ctx = mt05_spec.max_tokens + 216  # 216-token prompt budget (440 when max_tokens=224)
+    ready_ctx = mt05_spec.max_tokens + 260  # ~260-token prompt budget
     observed_tokens: list[int] = []
 
     class _LateNCtxRuntime(MockLLMRuntime):
@@ -939,3 +939,56 @@ def test_mt05_observability_logs_to_dynamic_stderr_without_secrets(capsys) -> No
     assert "MT-05 batch done: repo=obs_repo batch=1/1" in err
     assert "timed_out=False" in err
     assert secret_code not in err
+
+
+def test_mt05_three_decision_output_and_duplicate_excerpt_provenance() -> None:
+    """Stage 4E: 3-decision MT-05 output validates provenance and handles duplicate excerpt_ids."""
+    import json
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+
+    class _ThreeDecisionRuntime(MockLLMRuntime):
+        def generate(self, prompt, config) -> RawGeneration:
+            assert config.max_tokens == 128
+            return RawGeneration(
+                text=json.dumps(
+                    {
+                        "decisions": [
+                            {"decision_kind": "entry_point", "excerpt_id": "ex_0", "identifier_desc": "CLI main"},
+                            {"decision_kind": "storage_db", "excerpt_id": "ex_1", "identifier_desc": "sqlite3 WAL"},
+                            {"decision_kind": "storage_db", "excerpt_id": "ex_1", "identifier_desc": "sqlite3 commit"},
+                        ]
+                    }
+                ),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+
+    excerpts = [
+        RankedExcerpt(excerpt_id="ex_0", source_type="code", content="def main(): pass"),
+        RankedExcerpt(excerpt_id="ex_1", source_type="code", content="import sqlite3"),
+    ]
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_0", repo_name="repo", path="src/main.py",
+            start_line=1, end_line=1, source_type="code", selection_reason="test",
+        ),
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_1", repo_name="repo", path="src/db.py",
+            start_line=1, end_line=1, source_type="code", selection_reason="test",
+        ),
+    ]
+    cands, rej, calls, fb, _ = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="repo",
+        excerpts=excerpts,
+        provenance=prov,
+        gateway=LLMGateway(runtime=_ThreeDecisionRuntime()),
+        max_calls=1,
+        effective_deadline=1e12,
+    )
+    assert calls == 1
+    assert fb is False
+    assert rej == []
+    assert len(cands) == 3
+    assert cands[0].category == "entry_point" and cands[0].code_anchor.path == "src/main.py"
+    assert cands[1].category == "storage_db" and cands[1].code_anchor.path == "src/db.py"
+    assert cands[2].category == "storage_db" and cands[2].code_anchor.path == "src/db.py"

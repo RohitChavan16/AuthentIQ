@@ -1545,3 +1545,56 @@ def test_stage1_telemetry_records_tokens_timings_and_timeout_busy_without_secret
     assert "runtime_busy=True" in err
     assert secret_answer not in err
     assert secret_output not in err
+
+
+def test_mt05_compact_schema_max_length_3_and_priority_prompt() -> None:
+    """Stage 4E: MT-05 enforces max_length=3, max_tokens=128, and priority prompt wording."""
+    from pydantic import ValidationError
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import MT05Input, MT05Output, RankedExcerpt, get_task
+
+    spec = get_task("MT-05")
+    assert spec.max_tokens == 128
+    schema = MT05Output.model_json_schema()
+    assert schema["properties"]["decisions"]["maxItems"] == 3
+
+    built = build_prompt(
+        spec,
+        MT05Input(
+            excerpts=[RankedExcerpt(excerpt_id="ex_0", source_type="code", content="import sqlite3")]
+        ),
+    )
+    assert "at most 3 highest-signal" in built.system_instruction
+    assert "distinct mechanisms" in built.system_instruction
+    assert "persistence/storage, concurrency, API/entry points" in built.system_instruction
+    assert "<= 8 words" in built.system_instruction
+
+    valid_3 = MT05Output.model_validate(
+        {
+            "decisions": [
+                {"decision_kind": "entry_point", "excerpt_id": "ex_0", "identifier_desc": "CLI main"},
+                {"decision_kind": "storage_db", "excerpt_id": "ex_1", "identifier_desc": "sqlite3 WAL"},
+                {"decision_kind": "concurrency_async", "excerpt_id": "ex_2", "identifier_desc": "asyncio loop"},
+            ]
+        }
+    )
+    assert len(valid_3.decisions) == 3
+
+    with pytest.raises(ValidationError):
+        MT05Output.model_validate(
+            {
+                "decisions": [
+                    {"decision_kind": "entry_point", "excerpt_id": f"ex_{i}", "identifier_desc": "desc"}
+                    for i in range(4)
+                ]
+            }
+        )
+
+    many_imports = "\n".join(f"import mod_{i}" for i in range(10))
+    fb_out = spec.fallback_fn(
+        MT05Input(
+            excerpts=[RankedExcerpt(excerpt_id="ex_0", source_type="code", content=many_imports)]
+        )
+    )
+    assert isinstance(fb_out, MT05Output)
+    assert len(fb_out.decisions) == 3

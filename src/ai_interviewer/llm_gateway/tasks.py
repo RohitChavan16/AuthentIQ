@@ -214,7 +214,7 @@ class LabeledDecision(_StrictModel):
 class MT05Output(_StrictModel):
     """Bounded decision labelling result for MT-05."""
 
-    decisions: list[LabeledDecision] = Field(default_factory=list, max_length=15)
+    decisions: list[LabeledDecision] = Field(default_factory=list, max_length=3)
 
 
 # ---------------------------------------------------------------------------
@@ -588,7 +588,7 @@ def _fallback_mt05(inp: MT05Input) -> MT05Output:
                 or match.group("mod3")
                 or match.group("mod4")
             )
-            if mod and len(decisions) < 15:
+            if mod and len(decisions) < 3:
                 decisions.append(
                     LabeledDecision(
                         decision_kind="dependency_import",
@@ -767,7 +767,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="repo_intel",
         input_model=MT05Input,
         output_model=MT05Output,
-        max_tokens=224,
+        max_tokens=128,
         fallback_fn=_fallback_mt05,
     ),
     ModelTaskSpec(
