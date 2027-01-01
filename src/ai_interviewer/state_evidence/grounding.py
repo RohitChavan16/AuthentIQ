@@ -32,8 +32,8 @@ if TYPE_CHECKING:
     from ai_interviewer.llm_gateway.runtime import CancellationToken
     from ai_interviewer.llm_gateway.tasks import RankedExcerpt
 
-DEFAULT_GROUNDING_TIMEOUT_SECONDS = 4.0
-DEFAULT_TURN_GROUNDING_BUDGET_SECONDS = 4.5
+DEFAULT_GROUNDING_TIMEOUT_SECONDS = 5.5
+DEFAULT_TURN_GROUNDING_BUDGET_SECONDS = 6.5
 DEFAULT_EV01_MAX_EXCERPT_BYTES = 4096
 
 

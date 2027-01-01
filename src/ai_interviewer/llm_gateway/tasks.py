@@ -182,14 +182,14 @@ class ExtractedRequirement(_StrictModel):
     """Concrete job requirement without invented tiers (per D-019)."""
 
     quote: NonEmptyText
-    skills: list[NonEmptyText] = Field(default_factory=list, max_length=5)
+    skills: list[NonEmptyText] = Field(default_factory=list, max_length=3)
     assessable: bool
 
 
 class MT04Output(_StrictModel):
     """Bounded job requirements extraction result for MT-04."""
 
-    requirements: list[ExtractedRequirement] = Field(default_factory=list, max_length=6)
+    requirements: list[ExtractedRequirement] = Field(default_factory=list, max_length=4)
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ class AdhocExpectedFact(_StrictModel):
     """Expected fact item extracted for an ad-hoc question."""
 
     text: NonEmptyText
-    excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=3)
     required: bool = True
     category: FactCategory | None = None
     limitation: str | None = None
@@ -264,7 +264,7 @@ class AdhocExpectedFact(_StrictModel):
 class MT07Output(_StrictModel):
     """Bounded ad-hoc fact checklist for MT-07."""
 
-    facts: list[AdhocExpectedFact] = Field(default_factory=list, max_length=10)
+    facts: list[AdhocExpectedFact] = Field(default_factory=list, max_length=2)
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +311,7 @@ class MT09Input(_StrictModel):
 class MT09Output(_StrictModel):
     """Bounded exact-span assertion extraction output for MT-09."""
 
-    assertions: list[AssertionItem] = Field(default_factory=list, max_length=4)
+    assertions: list[AssertionItem] = Field(default_factory=list, max_length=2)
 
 
 # ---------------------------------------------------------------------------
@@ -561,8 +561,8 @@ def _fallback_mt04(inp: MT04Input) -> MT04Output:
         bullet_match = _BULLET_PREFIX_RE.match(line)
         if bullet_match and (in_requirements or not has_requirements_heading):
             body = bullet_match.group("body").strip()
-            if body and len(requirements) < 6:
-                skills = _extract_tech_tokens(body)[:5]
+            if body and len(requirements) < 4:
+                skills = _extract_tech_tokens(body)[:3]
                 requirements.append(
                     ExtractedRequirement(
                         quote=body,
@@ -757,7 +757,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="job",
         input_model=MT04Input,
         output_model=MT04Output,
-        max_tokens=144,
+        max_tokens=160,
         fallback_fn=_fallback_mt04,
     ),
     ModelTaskSpec(
@@ -807,7 +807,7 @@ _TASK_SPECS: tuple[ModelTaskSpec, ...] = (
         used_by="evaluator",
         input_model=MT09Input,
         output_model=MT09Output,
-        max_tokens=64,
+        max_tokens=96,
         fallback_fn=_fallback_mt09,
     ),
     ModelTaskSpec(
@@ -831,7 +831,7 @@ FACT_GROUNDING_TASK_SPEC = ModelTaskSpec(
     used_by="state_evidence",
     input_model=FactGroundingInput,
     output_model=FactGroundingOutput,
-    max_tokens=192,
+    max_tokens=112,
     fallback_fn=_fallback_ev01,
 )
 

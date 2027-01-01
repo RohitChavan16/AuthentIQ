@@ -78,7 +78,7 @@ ChecklistMode = Literal[
 PROVISIONAL_H02_SIMILARITY_CUTOFF = 0.25
 DEFAULT_ASKED_MT06_TIMEOUT_SECONDS = 4.0
 DEFAULT_RECORD_MT07_TIMEOUT_SECONDS = 8.5
-DEFAULT_MT07_MAX_EXCERPT_CHARS = 1500
+DEFAULT_MT07_MAX_EXCERPT_CHARS = 900
 
 _WORD_OR_IDENT_RE = re.compile(r"[A-Za-z0-9_./+#-]+")
 _STOPWORDS: frozenset[str] = frozenset(
@@ -542,7 +542,7 @@ def _retrieve_code_excerpts_for_question(
     matched_record: MatchedProjectRecord,
     profile: ProjectProfile,
     validation_context: ValidationContext,
-    max_excerpts: int = 4,
+    max_excerpts: int = 3,
 ) -> tuple[list[RankedExcerpt], dict[str, ClaimExcerptProvenance]]:
     """Retrieve strictly validated non-prose code/commit excerpts for an ad-hoc question."""
     repo_name = profile.repo_name
@@ -977,8 +977,15 @@ def handle_asked_question(
             record=record, external_reply={}, mt06_calls_made=0, mt07_calls_made=0
         )
 
-    # Clear unasked suggestion marker on selector_state without marking unasked suggestion as asked
+    # Clear unasked suggestion marker on selector_state without marking unasked suggestion as asked.
+    # If the interviewer overrode a suggested question, record it as overridden so suggest()
+    # progresses to uncovered questions instead of repeating the same suggestion.
     if selector_state is not None:
+        if suggested_pq is not None and (
+            suggested_pq.pq_id not in selector_state.used_pq_ids
+            and suggested_pq.pq_id not in selector_state.overridden_pq_ids
+        ):
+            selector_state.overridden_pq_ids.append(suggested_pq.pq_id)
         selector_state.outstanding_pq_id = None
 
     # 2. P21 off-topic/personal detection -> neutral zero-LLM, zero-coverage handling

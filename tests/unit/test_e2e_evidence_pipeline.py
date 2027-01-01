@@ -325,3 +325,77 @@ def test_invalid_grounding_and_fallback_evaluation_cannot_produce_evidence(tmp_p
     )
     assert len(items) == 1
     assert items[0].evidence_id.startswith("ev_")
+
+
+def test_three_relevant_answers_produce_three_verified_evidence_items_and_progress_suggestions(
+    tmp_path: Path,
+) -> None:
+    """Three overridden turns produce >=3 verified EvidenceItems and suggest() progresses without repeating."""
+    script_path = Path(__file__).resolve().parents[2] / "starter-kit" / "examples" / "scripts" / "candidate_01_grounded_script.json"
+    turns = json.loads(script_path.read_text(encoding="utf-8"))["turns"]
+    assert len(turns) == 3
+
+    def _covering_mt08_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct" if fact_ids else "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_covering_mt08_responder))
+    copilot.start(**params)
+
+    suggested_questions: list[str] = []
+    for turn in turns:
+        suggested = copilot.suggest()
+        assert isinstance(suggested["question"], str) and suggested["question"].strip()
+        suggested_questions.append(suggested["question"])
+        copilot.asked(turn["question"])
+        fb = copilot.record(turn["answer"])
+        assert "insufficient validated checklist evidence" not in fb["assessment"].lower()
+
+    # suggest() must progress instead of repeating the first overridden question on all 3 turns
+    assert len(set(suggested_questions)) == 3
+
+    answer_items = [
+        item for item in copilot._adapter._ledger._items  # noqa: SLF001
+        if item.source_type == "answer"
+    ]
+    assert len(answer_items) >= 3
+    assert {item.turn_index for item in answer_items} == {1, 2, 3}
+    for item in answer_items:
+        assert item.target[0] == "turn"
+        assert item.target[1].startswith(f"t{item.turn_index}:")
+        ans_anchors = [a for a in item.anchors if isinstance(a, AnswerAnchor)]
+        repo_anchors = [a for a in item.anchors if isinstance(a, (CodeAnchor, CommitAnchor))]
+        assert len(ans_anchors) == 1 and ans_anchors[0].turn == item.turn_index
+        assert repo_anchors and all(a.repo in copilot._preparation.profiles for a in repo_anchors)  # noqa: SLF001
+
+
+def test_truncated_mt09_output_rejected_and_falls_back() -> None:
+    """Truncated MT-09 JSON (finish_reason='length') is never accepted as valid assertions."""
+    from ai_interviewer.evaluator.grader import extract_assertions
+    from ai_interviewer.llm_gateway.gateway import LLMGateway
+
+    def _truncated_mt09(_prompt: BuiltPrompt, _config: GenerationConfig) -> RawGeneration:
+        return RawGeneration(
+            text='{"assertions": [{"text": "find_tags lowercases", "kind": "behav',
+            finish_reason="length",
+            evaluation_provenance="runtime_declared",
+        )
+
+    gw = LLMGateway(runtime=_RuntimeDeclaredMock(_truncated_mt09))
+    res = extract_assertions("find_tags lowercases and deduplicates tags.", gateway=gw)
+    assert res.fallback_used is True
+    assert res.assertions == ()
+    diag = gw.task_diagnostics[-1]
+    assert diag.task_id == "MT-09"
+    assert diag.schema_validated is False
+    assert diag.fallback_used is True

@@ -220,6 +220,7 @@ class AdaptiveSelectorState(_StrictModel):
     coverage_matrix: CoverageMatrix
     project_names_by_id: dict[NonEmptyText, NonEmptyText] = field(default_factory=dict)
     used_pq_ids: list[NonEmptyText] = field(default_factory=list)
+    overridden_pq_ids: list[NonEmptyText] = field(default_factory=list)
     used_probe_parent_ids: list[NonEmptyText] = field(default_factory=list)
     clarified_turns: list[int] = field(default_factory=list)
     fallback_attempt_count: int = 0
@@ -760,15 +761,29 @@ def _select_by_need_order(
 
     project_order = list(state.coverage_matrix.project_order)
     top_project = project_order[0] if project_order else None
+    asked_norms = {normalize(q) for q in state.memory.asked_questions if normalize(q)}
+    overridden_set = set(state.overridden_pq_ids)
 
-    def _pick(predicate) -> PlannedQuestion | None:
+    def _pick(predicate, *, allow_overridden: bool = False) -> PlannedQuestion | None:
         # Prefer budgeted primary pool questions before overflow candidates in pool.all_candidates
         primary_ids = {q.pq_id for q in pool.questions}
         for pq in candidates:
-            if pq.pq_id in primary_ids and predicate(pq) and _is_question_eligible(pq, pool=pool, state=state):
+            if (
+                pq.pq_id in primary_ids
+                and predicate(pq)
+                and _is_question_eligible(pq, pool=pool, state=state)
+                and normalize(pq.text) not in asked_norms
+                and (allow_overridden or pq.pq_id not in overridden_set)
+            ):
                 return pq
         for pq in candidates:
-            if pq.pq_id not in primary_ids and predicate(pq) and _is_question_eligible(pq, pool=pool, state=state):
+            if (
+                pq.pq_id not in primary_ids
+                and predicate(pq)
+                and _is_question_eligible(pq, pool=pool, state=state)
+                and normalize(pq.text) not in asked_norms
+                and (allow_overridden or pq.pq_id not in overridden_set)
+            ):
                 return pq
         return None
 
@@ -841,7 +856,10 @@ def _select_by_need_order(
         if hit is not None:
             return hit
 
-    return _pick(lambda _q: True)
+    fallback_pick = _pick(lambda _q: True)
+    if fallback_pick is not None:
+        return fallback_pick
+    return _pick(lambda _q: True, allow_overridden=True)
 
 
 def select_next_question(
@@ -908,12 +926,16 @@ def select_next_question(
             )
             if _is_cell_selectable(target_cell, state.coverage_matrix):
                 repo_candidates = _ordered_repo_candidates(pool)
+                asked_norms = {normalize(q) for q in state.memory.asked_questions if normalize(q)}
+                overridden_set = set(state.overridden_pq_ids)
                 for pq in repo_candidates:
                     if (
                         pq.project_id == last_outcome.project_id
                         and pq.area == last_outcome.area
                         and pq.level == next_level
                         and _is_question_eligible(pq, pool=pool, state=state)
+                        and pq.pq_id not in overridden_set
+                        and normalize(pq.text) not in asked_norms
                     ):
                         tid = pool.template_ids_by_pq_id.get(pq.pq_id)
                         return SelectedSuggestion(

@@ -50,12 +50,12 @@ def test_updated_task_max_tokens_and_unchanged_siblings() -> None:
     assert get_task("MT-01").max_tokens == 256
     assert get_task("MT-05").max_tokens == 128
     assert get_task("MT-07").max_tokens == 160
-    assert get_task("MT-09").max_tokens == 64
+    assert get_task("MT-09").max_tokens == 96
 
     # Unrelated tasks remain untouched
     assert get_task("MT-02").max_tokens == 256
     assert get_task("MT-03").max_tokens == 128
-    assert get_task("MT-04").max_tokens == 144
+    assert get_task("MT-04").max_tokens == 160
     assert get_task("MT-06").max_tokens == 128
     assert get_task("MT-08").max_tokens == 384
     assert get_task("MT-10").max_tokens == 64
@@ -262,7 +262,7 @@ def test_mt07_checklist_coverage_preserved_with_new_budget(tmp_path: Path) -> No
 
 
 def test_mt09_assertions_preserved_without_truncation() -> None:
-    """MT-09 extracts exact-span assertions within max_tokens=64 and timeout=4.0."""
+    """MT-09 extracts exact-span assertions within max_tokens=96 and timeout=4.0."""
     answer = "evict_lru removes the oldest key using popitem(last=False)."
     observed: list[tuple[int, float]] = []
 
@@ -282,7 +282,7 @@ def test_mt09_assertions_preserved_without_truncation() -> None:
 
     gw = LLMGateway(runtime=MockLLMRuntime(responder=_responder))
     res = extract_assertions(answer, gateway=gw)
-    assert observed == [(64, 4.0)]
+    assert observed == [(96, 4.0)]
     assert res.fallback_used is False
     assert len(res.assertions) == 2
 
@@ -349,7 +349,7 @@ def test_mt07_bounds_excerpt_chars_and_prompt_requires_concise_facts(tmp_path: P
             excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content=big_code)],
         ),
     )
-    assert "1-3 concise, atomic" in built.system_instruction
+    assert "1-2 concise, atomic" in built.system_instruction
     assert "excerpt[idx]:<excerpt_id>" in built.system_instruction
 
     seen_mt07_user_lens: list[int] = []
