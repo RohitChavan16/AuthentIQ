@@ -656,6 +656,133 @@ def test_llama_cpp_runtime_consumes_streaming_and_non_streaming_telemetry(tmp_pa
     assert stream.total_ms is not None and stream.total_ms >= 0.0
 
 
+def test_llama_cpp_runtime_caches_compiled_grammar_by_schema_and_tracks_hits(tmp_path: Path) -> None:
+    """Identical schemas compile once; different schemas compile separately; telemetry tracks hits/misses."""
+    from ai_interviewer.llm_gateway.tasks import MT03Input, MT06Input, RankedExcerpt
+
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module(
+        controller={"response_json": {"label": "supports", "excerpt_id": "ex_1"}}
+    )
+    compile_calls: list[str] = []
+
+    class _FakeGrammar:
+        def __init__(self, schema_json: str) -> None:
+            self.schema_json = schema_json
+            self.reset_calls = 0
+
+        def reset(self) -> None:
+            self.reset_calls += 1
+
+        @classmethod
+        def from_json_schema(cls, schema_json: str, verbose: bool = False) -> _FakeGrammar:
+            compile_calls.append(schema_json)
+            return cls(schema_json)
+
+    fake_mod.LlamaGrammar = _FakeGrammar
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    gw = LLMGateway(runtime=runtime, owns_runtime=True)
+    ex = [RankedExcerpt(excerpt_id="ex_1", source_type="code", content="x = 1")]
+    try:
+        r1 = gw.invoke("MT-03", MT03Input(claim_text="Claim 1", excerpts=ex))
+        r2 = gw.invoke("MT-03", MT03Input(claim_text="Claim 2", excerpts=ex))
+        assert r1.fallback_used is False and r2.fallback_used is False
+        assert len(compile_calls) == 1
+        assert runtime.grammar_cache_misses == 1
+        assert runtime.grammar_cache_hits == 1
+        assert gw.task_diagnostics[0].grammar_cache_hit is False
+        assert gw.task_diagnostics[1].grammar_cache_hit is True
+
+        instance = controller["instances"][0]
+        assert "grammar" in instance.chat_calls[0]
+        assert "response_format" not in instance.chat_calls[0]
+        assert instance.chat_calls[0]["grammar"] is instance.chat_calls[1]["grammar"]
+        assert instance.chat_calls[0]["grammar"].reset_calls == 1
+
+        # Different schema (MT-06) compiles separately
+        controller["response_json"] = {"area": "design_reasoning", "level": 2, "identifiers": []}
+        r3 = gw.invoke("MT-06", MT06Input(question_text="How does it work?"))
+        assert r3.fallback_used is False
+        assert len(compile_calls) == 2
+        assert runtime.grammar_cache_misses == 2
+        assert runtime.grammar_cache_hits == 1
+    finally:
+        gw.close()
+    assert runtime.grammar_cache_hits == 1
+
+
+def test_llama_cpp_runtime_grammar_cache_thread_safe_and_failure_falls_back(tmp_path: Path) -> None:
+    """Concurrent schema lookups compile once; compiler errors fall back cleanly to response_format."""
+    import concurrent.futures
+    import threading
+    import time
+    from ai_interviewer.llm_gateway.tasks import MT03Input, RankedExcerpt
+
+    model_file, _ = _make_dummy_gguf(tmp_path)
+    fake_mod, controller = _make_fake_llama_module(
+        controller={"response_json": {"label": "supports", "excerpt_id": "ex_1"}}
+    )
+    compile_count = 0
+    compile_lock = threading.Lock()
+
+    class _ConcurrentFakeGrammar:
+        @classmethod
+        def from_json_schema(cls, schema_json: str, verbose: bool = False) -> _ConcurrentFakeGrammar:
+            nonlocal compile_count
+            time.sleep(0.02)
+            with compile_lock:
+                compile_count += 1
+            return cls()
+
+    fake_mod.LlamaGrammar = _ConcurrentFakeGrammar
+    runtime = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    runtime.initialize()
+    try:
+        schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda _: runtime._get_or_compile_grammar(schema), range(6)))
+        assert compile_count == 1
+        assert len({id(g) for g, _ in results}) == 1
+        assert runtime.grammar_cache_misses == 1
+        assert runtime.grammar_cache_hits == 5
+    finally:
+        runtime.close()
+
+    # Compiler error falls back to response_format without caching failure
+    class _BrokenGrammar:
+        @classmethod
+        def from_json_schema(cls, schema_json: str, verbose: bool = False) -> Any:
+            raise RuntimeError("GBNF unsupported")
+
+    fake_mod.LlamaGrammar = _BrokenGrammar
+    runtime2 = LlamaCppRuntime(
+        RuntimeConfig(backend="llama_cpp", model_path=str(model_file), require_gpu_offload=False),
+        llama_module_loader=lambda: fake_mod,
+    )
+    gw2 = LLMGateway(runtime=runtime2, owns_runtime=True)
+    try:
+        res = gw2.invoke(
+            "MT-03",
+            MT03Input(
+                claim_text="Claim",
+                excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content="x = 1")],
+            ),
+        )
+        assert res.fallback_used is False
+        assert gw2.task_diagnostics[-1].grammar_cache_hit is None
+        instance2 = controller["instances"][-1]
+        assert "response_format" in instance2.chat_calls[-1]
+        assert runtime2.grammar_cache_misses == 0
+    finally:
+        gw2.close()
+
+
 def test_count_tokens_uses_registered_chat_formatter_and_special_tokens(tmp_path: Path) -> None:
     """count_tokens() formats via registered chat_handler closure and passes add_bos/special=True."""
     from types import SimpleNamespace

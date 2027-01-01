@@ -31,6 +31,7 @@ from pydantic import Field, model_validator
 from ai_interviewer.llm_gateway.prompts import BuiltPrompt
 from ai_interviewer.models import _StrictModel
 from ai_interviewer.utils.answer_guard import classify_non_substantive_answer
+from ai_interviewer.utils.hashing import canonical_json
 
 _BLOCK_HEADER_RE = re.compile(
     r'^\[UNTRUSTED_DATA label="(?P<label>[^"]+)" source="(?P<source>[^"]+)" '
@@ -332,6 +333,7 @@ class RawGeneration(_StrictModel):
     prefill_ms: float | None = Field(default=None, ge=0.0)
     decode_ms: float | None = Field(default=None, ge=0.0)
     total_ms: float | None = Field(default=None, ge=0.0)
+    grammar_cache_hit: bool | None = None
 
 
 PINNED_LLAMA_CPP_VERSION = "0.3.38"
@@ -1166,8 +1168,25 @@ class LlamaCppRuntime(LLMRuntime):
         self._config = config
         self._loader = llama_module_loader or _default_llama_cpp_loader
         self._llama: Any | None = None
+        self._llama_module: Any | None = None
         self._effective_n_ctx: int | None = config.n_ctx
         self._model_sha256_actual: str | None = None
+        self._grammar_cache: dict[str, Any] = {}
+        self._grammar_cache_lock = threading.Lock()
+        self._grammar_cache_hits = 0
+        self._grammar_cache_misses = 0
+
+    @property
+    def grammar_cache_hits(self) -> int:
+        """Return total number of compiled grammar cache hits."""
+        with self._grammar_cache_lock:
+            return self._grammar_cache_hits
+
+    @property
+    def grammar_cache_misses(self) -> int:
+        """Return total number of compiled grammar cache misses."""
+        with self._grammar_cache_lock:
+            return self._grammar_cache_misses
 
     @property
     def runtime_id(self) -> str:
@@ -1269,6 +1288,7 @@ class LlamaCppRuntime(LLMRuntime):
                 ) from exc
 
             self._llama = instance
+            self._llama_module = llama_mod
             if self._effective_n_ctx is None and callable(getattr(instance, "n_ctx", None)):
                 try:
                     reported_ctx = int(instance.n_ctx())
@@ -1366,6 +1386,9 @@ class LlamaCppRuntime(LLMRuntime):
         with redirect_stdout_to_stderr():
             instance = self._llama
             self._llama = None
+            self._llama_module = None
+            with self._grammar_cache_lock:
+                self._grammar_cache.clear()
             if instance is not None:
                 close_fn = getattr(instance, "close", None)
                 if callable(close_fn):
@@ -1394,6 +1417,7 @@ class LlamaCppRuntime(LLMRuntime):
         cancel_token: CancellationToken | None,
         *,
         started_monotonic: float | None = None,
+        grammar_cache_hit: bool | None = None,
     ) -> RawGeneration:
         t0 = started_monotonic if started_monotonic is not None else time.monotonic()
         if isinstance(result, Mapping):
@@ -1415,6 +1439,7 @@ class LlamaCppRuntime(LLMRuntime):
                 evaluation_provenance="runtime_declared",
                 prompt_tokens=prompt_toks,
                 total_ms=total_ms,
+                grammar_cache_hit=grammar_cache_hit,
             )
 
         text_chunks: list[str] = []
@@ -1478,7 +1503,42 @@ class LlamaCppRuntime(LLMRuntime):
             prefill_ms=prefill_ms,
             decode_ms=decode_ms,
             total_ms=total_ms,
+            grammar_cache_hit=grammar_cache_hit,
         )
+
+    def _get_or_compile_grammar(
+        self, output_schema: Mapping[str, Any]
+    ) -> tuple[Any | None, bool | None]:
+        """Compile and cache a ``LlamaGrammar`` keyed by canonical schema SHA-256."""
+        grammar_cls = getattr(self._llama_module, "LlamaGrammar", None)
+        from_json_schema = getattr(grammar_cls, "from_json_schema", None) if grammar_cls is not None else None
+        if not callable(from_json_schema):
+            return None, None
+
+        schema_json = canonical_json(dict(output_schema))
+        schema_hash = hashlib.sha256(schema_json.encode("utf-8")).hexdigest()
+        with self._grammar_cache_lock:
+            if schema_hash in self._grammar_cache:
+                self._grammar_cache_hits += 1
+                grammar = self._grammar_cache[schema_hash]
+                reset_fn = getattr(grammar, "reset", None)
+                if callable(reset_fn):
+                    reset_fn()
+                return grammar, True
+            try:
+                try:
+                    grammar = from_json_schema(schema_json, verbose=self._config.verbose)
+                except TypeError:
+                    grammar = from_json_schema(schema_json)
+            except Exception as exc:  # noqa: BLE001 - fall back to response_format cleanly
+                get_gateway_logger().warning(
+                    "LlamaGrammar compilation failed; falling back to response_format: %s",
+                    type(exc).__name__,
+                )
+                return None, None
+            self._grammar_cache[schema_hash] = grammar
+            self._grammar_cache_misses += 1
+            return grammar, False
 
     def generate(self, prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
         return self.generate_cancellable(prompt, config, cancel_token=None)
@@ -1507,11 +1567,18 @@ class LlamaCppRuntime(LLMRuntime):
                 "max_tokens": config.max_tokens,
                 "stream": cancel_token is not None,
             }
+            grammar_cache_hit: bool | None = None
             if self._config.response_format_mode == "json_schema":
-                call_kwargs["response_format"] = {
-                    "type": "json_object",
-                    "schema": prompt.output_schema,
-                }
+                compiled_grammar, grammar_cache_hit = self._get_or_compile_grammar(
+                    prompt.output_schema
+                )
+                if compiled_grammar is not None:
+                    call_kwargs["grammar"] = compiled_grammar
+                else:
+                    call_kwargs["response_format"] = {
+                        "type": "json_object",
+                        "schema": prompt.output_schema,
+                    }
             elif self._config.response_format_mode == "json_object":
                 call_kwargs["response_format"] = {"type": "json_object"}
 
@@ -1522,7 +1589,10 @@ class LlamaCppRuntime(LLMRuntime):
                     reset_fn()
                 raw_result = self._llama.create_chat_completion(**call_kwargs)
                 return self._consume_completion(
-                    raw_result, cancel_token, started_monotonic=started_t
+                    raw_result,
+                    cancel_token,
+                    started_monotonic=started_t,
+                    grammar_cache_hit=grammar_cache_hit,
                 )
             except (RuntimeTimeoutError, RuntimeUnavailableError, RuntimeCrashError):
                 raise

@@ -159,6 +159,7 @@ class TaskDiagnostic(_StrictModel):
     timed_out: bool = False
     runtime_busy: bool = False
     runtime_state: str | None = None
+    grammar_cache_hit: bool | None = None
 
 
 class LLMGateway:
@@ -259,6 +260,7 @@ class LLMGateway:
         timed_out: bool = False,
         runtime_busy: bool = False,
         runtime_state: str | None = None,
+        grammar_cache_hit: bool | None = None,
     ) -> None:
         item = TaskDiagnostic(
             task_id=task_id,
@@ -277,12 +279,13 @@ class LLMGateway:
             timed_out=timed_out,
             runtime_busy=runtime_busy,
             runtime_state=runtime_state,
+            grammar_cache_hit=grammar_cache_hit,
         )
         self._diagnostics.append(item)
         self._logger.info(
             "Task %s runtime=%s initialized=%s submitted=%s inferred=%s schema_valid=%s "
             "fallback=%s cached=%s prompt_tokens=%s tokens_generated=%s total_ms=%s "
-            "prefill_ms=%s decode_ms=%s timed_out=%s runtime_busy=%s runtime_state=%s",
+            "prefill_ms=%s decode_ms=%s timed_out=%s runtime_busy=%s runtime_state=%s grammar_cache_hit=%s",
             task_id,
             item.runtime_selected,
             initialized,
@@ -299,6 +302,7 @@ class LLMGateway:
             timed_out,
             runtime_busy,
             runtime_state,
+            grammar_cache_hit,
         )
 
     def clear_cache(self) -> None:
@@ -525,6 +529,7 @@ class LLMGateway:
         prefill_ms: float | None = None
         decode_ms: float | None = None
         raw_total_ms: float | None = None
+        grammar_cache_hit: bool | None = None
         call_t0 = time.monotonic()
 
         def _elapsed_ms() -> float:
@@ -547,6 +552,7 @@ class LLMGateway:
                 prefill_ms = raw.prefill_ms
                 decode_ms = raw.decode_ms
                 raw_total_ms = raw.total_ms
+                grammar_cache_hit = raw.grammar_cache_hit
                 validated_output = self._parse_and_validate_output(task_spec, raw)
                 validate_output_against_input(task_spec, validated_input, validated_output)
             except ContextOverflowError as exc:
@@ -736,6 +742,7 @@ class LLMGateway:
                     prefill_ms=prefill_ms,
                     decode_ms=decode_ms,
                     runtime_state=self.runtime_state,
+                    grammar_cache_hit=grammar_cache_hit,
                 )
                 return response
 
@@ -763,6 +770,7 @@ class LLMGateway:
                 prefill_ms=prefill_ms,
                 decode_ms=decode_ms,
                 runtime_state=self.runtime_state,
+                grammar_cache_hit=grammar_cache_hit,
             )
             return response
 
