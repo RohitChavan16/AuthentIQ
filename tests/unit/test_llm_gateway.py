@@ -1179,3 +1179,23 @@ def test_ev01_field_schema_validation_logs_loc_type_msg_without_input(capsys: py
     assert '"type": "literal_error"' in err
     assert secret_marker not in err
     assert bogus_status not in err
+
+
+def test_ev01_prompt_requires_exact_excerpt_id_bindings() -> None:
+    """EV-01 prompt must explicitly require non-empty exact excerpt_id citations."""
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import FACT_GROUNDING_TASK_SPEC, FactGroundingInput, RankedExcerpt
+
+    built = build_prompt(
+        FACT_GROUNDING_TASK_SPEC,
+        FactGroundingInput(
+            fact_text="save_record writes to SQLite.",
+            excerpts=[RankedExcerpt(excerpt_id="ex_0", source_type="code", content="conn.commit()")],
+        ),
+    )
+    sys_inst = built.system_instruction
+    assert "'supported' or 'partially_supported', supporting_excerpt_ids MUST contain at least one" in sys_inst
+    assert "'contradicted', contradicting_excerpt_ids MUST contain at least one" in sys_inst
+    assert "excerpt[idx]:<excerpt_id>" in sys_inst
+    assert "Copy excerpt IDs character-for-character" in sys_inst
+    assert 'label="excerpt[0]:ex_0"' in built.user_content

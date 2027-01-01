@@ -146,7 +146,14 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
         "'unsupported' (excerpts are unrelated or do not substantiate the fact, without proving it false); "
         "'insufficient_evidence' (excerpts are empty, truncated, ambiguous, or inadequate to decide); "
         "'contradicted' (excerpts directly conflict with the fact, or excerpts conflict with each other). "
-        "3) Cite only exact supplied excerpt_ids in supporting_excerpt_ids / contradicting_excerpt_ids. "
+        "3) Copy excerpt IDs character-for-character from the supplied evidence blocks "
+        "(blocks use label='excerpt[idx]:<excerpt_id>'; copy the exact string after ':', e.g. 'ex_0', "
+        "and never invent, rename, or omit IDs). "
+        "Whenever status is 'supported' or 'partially_supported', supporting_excerpt_ids MUST contain "
+        "at least one exact supplied excerpt_id (never []). "
+        "Whenever status is 'contradicted', contradicting_excerpt_ids MUST contain "
+        "at least one exact supplied excerpt_id (never []). "
+        "When excerpts are empty, output status='insufficient_evidence' with empty ID lists. "
         "4) Provide a concise explanation and supporting_span (line range or short code quote) when supported."
     ),
 }
