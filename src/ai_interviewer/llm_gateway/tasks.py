@@ -11,7 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Union
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
+from pydantic.json_schema import DEFAULT_REF_TEMPLATE, GenerateJsonSchema, JsonSchemaMode
 
 from ai_interviewer.models import (
     AreaName,
@@ -352,6 +353,43 @@ class FactGroundingInput(_StrictModel):
     excerpts: list[RankedExcerpt] = Field(default_factory=list, max_length=20)
 
 
+class _EV01SupportedOrPartialOutput(_StrictModel):
+    """Schema branch for supported/partially_supported requiring supporting_excerpt_ids."""
+
+    status: Literal["supported", "partially_supported"]
+    supporting_excerpt_ids: list[NonEmptyText] = Field(min_length=1, max_length=10)
+    contradicting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    supporting_span: str | None = None
+    explanation: NonEmptyText
+
+
+class _EV01ContradictedOutput(_StrictModel):
+    """Schema branch for contradicted requiring contradicting_excerpt_ids."""
+
+    status: Literal["contradicted"]
+    supporting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    contradicting_excerpt_ids: list[NonEmptyText] = Field(min_length=1, max_length=10)
+    supporting_span: str | None = None
+    explanation: NonEmptyText
+
+
+class _EV01UnprovenOutput(_StrictModel):
+    """Schema branch for unsupported/insufficient_evidence allowing empty ID lists."""
+
+    status: Literal["unsupported", "insufficient_evidence"]
+    supporting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    contradicting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
+    supporting_span: str | None = None
+    explanation: NonEmptyText
+
+
+_EV01_JSON_SCHEMA_ADAPTER: TypeAdapter[
+    Union[_EV01SupportedOrPartialOutput, _EV01ContradictedOutput, _EV01UnprovenOutput]
+] = TypeAdapter(
+    Union[_EV01SupportedOrPartialOutput, _EV01ContradictedOutput, _EV01UnprovenOutput]
+)
+
+
 class FactGroundingOutput(_StrictModel):
     """Strict structured output for semantic fact-grounding validation."""
 
@@ -366,6 +404,25 @@ class FactGroundingOutput(_StrictModel):
     contradicting_excerpt_ids: list[NonEmptyText] = Field(default_factory=list, max_length=10)
     supporting_span: str | None = None
     explanation: NonEmptyText
+
+    @classmethod
+    def model_json_schema(
+        cls,
+        by_alias: bool | None = None,
+        ref_template: str = DEFAULT_REF_TEMPLATE,
+        schema_generator: type[GenerateJsonSchema] = GenerateJsonSchema,
+        mode: JsonSchemaMode = "validation",
+        *,
+        union_format: Literal["any_of", "primitive_type_array"] = "any_of",
+    ) -> dict[str, Any]:
+        """Return a status-conditioned union JSON schema compatible with GBNF."""
+        return _EV01_JSON_SCHEMA_ADAPTER.json_schema(
+            by_alias=by_alias,
+            ref_template=ref_template,
+            union_format=union_format,
+            schema_generator=schema_generator,
+            mode=mode,
+        )
 
     @model_validator(mode="after")
     def _validate_status_bindings(self) -> FactGroundingOutput:

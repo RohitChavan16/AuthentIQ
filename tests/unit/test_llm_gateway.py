@@ -1199,3 +1199,225 @@ def test_ev01_prompt_requires_exact_excerpt_id_bindings() -> None:
     assert "excerpt[idx]:<excerpt_id>" in sys_inst
     assert "Copy excerpt IDs character-for-character" in sys_inst
     assert 'label="excerpt[0]:ex_0"' in built.user_content
+
+
+def test_ev01_union_json_schema_structure_and_kwargs() -> None:
+    """FactGroundingOutput.model_json_schema() emits a GBNF-compatible 3-branch union."""
+    from ai_interviewer.llm_gateway.tasks import FactGroundingOutput
+
+    schema = FactGroundingOutput.model_json_schema()
+    assert "anyOf" in schema
+    assert "$defs" in schema
+    assert "if" not in schema and "then" not in schema and "dependentRequired" not in schema
+    refs = [entry["$ref"] for entry in schema["anyOf"]]
+    assert len(refs) == 3
+
+    defs = schema["$defs"]
+    sup = defs["_EV01SupportedOrPartialOutput"]
+    assert sup["additionalProperties"] is False
+    assert sup["properties"]["status"]["enum"] == ["supported", "partially_supported"]
+    assert "supporting_excerpt_ids" in sup["required"]
+    assert sup["properties"]["supporting_excerpt_ids"]["minItems"] == 1
+    assert sup["properties"]["supporting_excerpt_ids"]["maxItems"] == 10
+
+    con = defs["_EV01ContradictedOutput"]
+    assert con["additionalProperties"] is False
+    assert con["properties"]["status"]["const"] == "contradicted"
+    assert "contradicting_excerpt_ids" in con["required"]
+    assert con["properties"]["contradicting_excerpt_ids"]["minItems"] == 1
+
+    unp = defs["_EV01UnprovenOutput"]
+    assert unp["additionalProperties"] is False
+    assert unp["properties"]["status"]["enum"] == ["unsupported", "insufficient_evidence"]
+    assert "minItems" not in unp["properties"]["supporting_excerpt_ids"]
+    assert "minItems" not in unp["properties"]["contradicting_excerpt_ids"]
+
+    custom = FactGroundingOutput.model_json_schema(by_alias=False, ref_template="#/components/schemas/{model}")
+    assert all(entry["$ref"].startswith("#/components/schemas/") for entry in custom["anyOf"])
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_valid"),
+    [
+        (
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["ex_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": "line 1",
+                "explanation": "Supported by ex_0.",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "partially_supported",
+                "supporting_excerpt_ids": ["ex_0"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Partially supported by ex_0.",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "contradicted",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": ["ex_0"],
+                "supporting_span": None,
+                "explanation": "Contradicted by ex_0.",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "unsupported",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Unrelated.",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "insufficient_evidence",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Insufficient.",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Missing supporting ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "partially_supported",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Missing supporting ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "contradicted",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Missing contradicting ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["ex_999"],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Unknown excerpt ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "contradicted",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": ["ex_999"],
+                "supporting_span": None,
+                "explanation": "Unknown contradicting excerpt ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "supported",
+                "supporting_excerpt_ids": ["   "],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Whitespace-only ID.",
+            },
+            False,
+        ),
+        (
+            {
+                "status": "unsupported",
+                "supporting_excerpt_ids": [],
+                "contradicting_excerpt_ids": [],
+                "supporting_span": None,
+                "explanation": "Extra field rejected.",
+                "extra_field": "unexpected",
+            },
+            False,
+        ),
+    ],
+)
+def test_ev01_gateway_status_and_citation_combinations(
+    payload: dict[str, Any],
+    expected_valid: bool,
+) -> None:
+    """Gateway validates all EV-01 status/citation combinations and fails closed on invalid ones."""
+    from ai_interviewer.llm_gateway.tasks import FactGroundingOutput
+
+    class _StaticRuntime:
+        runtime_id = "fake-ev01-combo"
+        requires_exclusive_context = False
+        n_ctx = None
+
+        def initialize(self) -> None:
+            return None
+
+        def count_tokens(self, prompt: Any) -> int:
+            return 10
+
+        def generate(self, prompt: Any, config: Any) -> RawGeneration:
+            return RawGeneration(
+                text=json.dumps(payload),
+                finish_reason="stop",
+                tokens_generated=12,
+                evaluation_provenance="runtime_declared",
+            )
+
+        def generate_cancellable(
+            self, prompt: Any, config: Any, cancel_token: Any = None
+        ) -> RawGeneration:
+            return self.generate(prompt, config)
+
+        def reset_after_timeout(self) -> None:
+            return None
+
+        def restart(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    gw = LLMGateway(runtime=_StaticRuntime(), owns_runtime=True)
+    gw.initialize()
+    try:
+        resp = gw.invoke_fact_grounding(
+            {
+                "fact_text": "save_record writes to SQLite.",
+                "excerpts": [{"excerpt_id": "ex_0", "source_type": "code", "content": "conn.commit()"}],
+            }
+        )
+    finally:
+        gw.close()
+
+    assert isinstance(resp.output, FactGroundingOutput)
+    if expected_valid:
+        assert resp.fallback_used is False
+        assert resp.output.status == payload["status"]
+    else:
+        assert resp.fallback_used is True
+        assert resp.output.status == "insufficient_evidence"
