@@ -180,3 +180,13 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
   - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
 - Preserved all historical records; clearly separated unit/integration test results from T4 real-model benchmark results; explicitly documented that harness exit code `0` with `Verdict: Inconclusive` (`0` evidence items) does not establish assessment quality.
 - `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified.
+
+## 16. T4 Runtime Optimization Stages 4A–4E & Isolated MT-05 Benchmark Documentation (2027-01-01)
+
+- Recorded chronological Stage 4A–4D diagnostic experiments (`scripts/bench_stage4_mt05.py`), Stage 4E production implementation (`MT05Output.decisions` `max_length=3`, `MT-05` `max_tokens=128`, priority prompt, `n_batch=512`/`flash_attn=True` defaults for `backend="llama_cpp"`), latest local full-suite results (`675 passed, 0 failed, 13 skipped` in `2955.34s`, preserving the `619 passed` historical baseline), and Stage 4E isolated Kaggle T4 `MT-05` benchmark results (`Selfchat` and `Tlawng Raft`: `12/12` schema-valid, `7.20s–7.89s`) across:
+  - [`engineering_log.md`](engineering_log.md) (Entry `L-0036`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
+  - [`../../README.md`](../../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
+  - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
+- Explicitly documented qualifications (`2` calls reported/config vs. `--repeats 3` requested; combined `B512 + FA-ON` not yet directly benchmarked; isolated `MT-05` only) and kept full end-to-end real-model validation marked pending.
+- `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified in this documentation update.

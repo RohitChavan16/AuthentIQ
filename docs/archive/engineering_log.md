@@ -1445,3 +1445,58 @@ Note: Real GGUF inference quality & latency remain pending T-0.5 / T-7.x; T-4.2 
   - Investigate grammar compilation and CPU-side grammar overhead.
   - Measure performance under the same interview script and model, preserving reproducibility and comparing against Stages 1–3.
   - Semantic assessment quality remains unvalidated; the current `Inconclusive` verdict must not be represented as a successful interview assessment.
+
+---
+
+### Entry L-0036 — T4 Real-Model MT-05 Optimization & Benchmarking (Stages 4A–4E)
+
+- **Date:** 2027-01-01
+- **Type:** Chronological Stage 4A–4D diagnostic investigation, Stage 4E production implementation, local regression verification, and isolated Kaggle T4 `MT-05` validation.
+- **Target Hardware & Model:** Single NVIDIA Tesla T4 (~16 GB VRAM), `Qwen2.5-7B-Instruct Q4_K_M`, `llama.cpp` / `llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_gpu_layers=-1`, `temperature=0.0`, `seed=0`.
+
+#### Chronological Stage 4 History
+
+1. **Stage 4A — Prefill vs. Decode & Runtime Parameter Isolation (`scripts/bench_stage4_mt05.py`):**
+   - **Configuration:** Isolated production `MT-05` prompt construction & `MT05Output` (`max_tokens=224`, `max_length=15`), no 9s gateway timeout (`6` measured calls, `2` per config).
+   - **Measurements:**
+     - `n_batch=128, flash_attn=False` (baseline): `1,717 ms` prefill, `12,583 ms` decode, `14,300 ms` total.
+     - `n_batch=512, flash_attn=False`: `1,530 ms` prefill, `12,211 ms` decode, `13,741 ms` total.
+     - `n_batch=128, flash_attn=True`: `1,574 ms` prefill, `12,088 ms` decode, `13,662 ms` total.
+   - **Observation & Decision:** Decode (`12.1–12.6s`) dominated total latency; all `6/6` calls reached `224` generated tokens (`finish_reason="length"`, `schema_valid=False`, `decisions_count=0`). Prompt prefill was ~1.5–1.7s, proving that output length (`max_tokens=224`, `max_length=15`) was the primary cause of >9s timeouts.
+
+2. **Stage 4B — Output Budget & Decision-Count Sweep (`--sweep-mt05-budgets`):**
+   - **Configuration:** `n_ctx=4096`, `n_batch=512`, `flash_attn=True`, testing `max_length=15` (`max_tokens=96, 128, 144, 160`) vs. diagnostic `_DiagMT05OutputMax4` (`max_length=4`, `max_tokens=144, 160`).
+   - **Observation:** `max_length=15` truncated at all tested token budgets (`0` schema-valid). `_DiagMT05OutputMax4` with `max_tokens=160` produced valid JSON (`151` generated tokens, `7,780.83 ms` decode, `9.13s` total, `4` unique valid `excerpt_id` values, `0` unknown/duplicate IDs), still slightly above the 9s production deadline.
+
+3. **Stage 4C — Compact Output Sweep (`--sweep-mt05-compact` on `Tlawng Raft`):**
+   - **Configuration:** `n_ctx=4096`, `n_batch=512`, `flash_attn=True`, `3` repeats per config comparing `max_length=3` (`max_tokens=128, 144, 160`) against `max_length=4, max_tokens=160` control.
+   - **Observation:** `max_length=3, max_tokens=128` achieved `3/3` schema-valid responses, `~7.44s` average latency, `117` generated tokens consistently, `3` unique `excerpt_id` values (`0` unknown/duplicate IDs), compared to `~9.32s` average for `max_length=4, max_tokens=160` (which additionally surfaced `BEST_SCORE_STORAGE`).
+
+4. **Stage 4D — Cross-Repository & Priority Prompt Validation (`--validate-stage4d` on `Selfchat`):**
+   - **Configuration:** `n_ctx=4096`, `n_batch=512`, `flash_attn=True`, `3` repeats each (`9` measured calls) comparing original compact (`max_length=3, max_tokens=128`), 4-decision control (`max_length=4, max_tokens=160`), and a priority prompt variant requesting distinct mechanisms (persistence/storage, concurrency, API/entry points, core mechanisms, `<= 8 words` descriptions).
+   - **Observation:** Original compact averaged `~6.77s` (`3/3` valid, but contained duplicate excerpt references); 4-decision control averaged `~8.45s` (`3/3` valid); priority compact averaged `~7.10s` (`3/3` valid, `3` unique `excerpt_id` values across `entry_point`, `storage_db`, and `concurrency_async`, `0` unknown/duplicate IDs).
+
+5. **Stage 4E — Production Implementation & Verification:**
+   - **Production changes:**
+     - `src/ai_interviewer/llm_gateway/tasks.py`: Set `MT05Output.decisions` `max_length=3`, `MT-05` `max_tokens=128`, and `_fallback_mt05()` cap to `3`.
+     - `src/ai_interviewer/llm_gateway/prompts.py`: Adopted Stage 4D priority prompt wording for `MT-05`.
+     - `src/ai_interviewer/llm_gateway/runtime.py`, `src/ai_interviewer/llm_gateway/__init__.py`, `src/ai_interviewer/copilot.py`, `src/ai_interviewer/harness_adapter/stdio_server.py`, `scripts/kaggle_runner.py`: Defaulted `n_batch=512` and `flash_attn=True` for `backend="llama_cpp"` across `ClassSystem`, `ProcessSystem`/stdio, and `kaggle_runner.py` (preserving `mock` defaults and explicit overrides).
+   - **Local Mock/Unit Regression Suite (Windows Python 3.13.7, `MockLLMRuntime` + scripted runtimes):**
+     - `.venv\Scripts\python.exe -m pytest -q --tb=short`: **`675 passed, 0 failed, 13 skipped`** in `2955.34s` (`0:49:15`), exit code `0`. (The 13 skipped tests are the real-model `.gguf` tests; `llama_cpp` is not installed locally.)
+   - **Isolated Stage 4E Real-Model `MT-05` Benchmarks (Kaggle Tesla T4, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python==0.3.38`, `n_ctx=4096`):**
+
+| Repository | `B128 / Flash Attn OFF` | `B512 / Flash Attn OFF` | `B128 / Flash Attn ON` |
+|---|---:|---:|---:|
+| **`Selfchat`** | `7.59s` avg | `7.24s` avg | `7.20s` avg |
+| **`Tlawng Raft`** | `7.89s` avg | `7.47s` avg | `7.50s` avg |
+
+   - **Aggregate Stage 4E isolated `MT-05` observations:** `12/12` reported calls schema-valid (`3` decisions/call), grammar cache hits observed on subsequent calls, and Tesla T4 GPU initialization succeeded.
+
+#### Evidence Separation & Remaining Limitations
+
+- **Completed:** Stage 4E production implementation, local full-suite regression verification (`675 passed, 13 skipped`), and isolated Stage 4E `MT-05` T4 benchmarking (`12/12` schema-valid, `7.20s–7.89s` across tested configs).
+- **Important qualifications & missing evidence:**
+  - Only `2` calls per configuration (`12` total across 2 repos × 3 configs) were reported in the Stage 4E isolated run although `--repeats 3` was requested.
+  - The combined production configuration (`n_batch=512` + `flash_attn=True`) has **not** yet been directly benchmarked on T4.
+  - Raw Kaggle JSON/stderr output files from Stage 4A–4E are not committed to the repository.
+- **Pending:** Full end-to-end real-model interview validation (`harness run` / `kaggle_runner.py`) under Stage 4E defaults (`n_batch=512`, `flash_attn=True`) to verify `MT-05`, `MT-07`, `EV-01`, `MT-09`, and `MT-01` together and confirm semantic assessment quality beyond isolated `MT-05` calls.
