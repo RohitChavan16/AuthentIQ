@@ -79,12 +79,28 @@ from ai_interviewer.repo_intel.scanner import (
 from ai_interviewer.state_evidence.validators import ValidationContext, validate_anchor
 from ai_interviewer.utils.hashing import content_hash_id
 
+class _DynamicStderrHandler(logging.StreamHandler):
+    """StreamHandler that always writes to the current ``sys.stderr``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+
+    @property
+    def stream(self):  # type: ignore[override]
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value: object) -> None:
+        return
+
+
 _LOGGER = logging.getLogger("ai_interviewer.repo_intel.profiler")
-if not _LOGGER.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
+if not any(isinstance(h, _DynamicStderrHandler) for h in _LOGGER.handlers):
+    _handler = _DynamicStderrHandler()
     _handler.setFormatter(logging.Formatter("[%(name)s] %(levelname)s: %(message)s"))
     _LOGGER.addHandler(_handler)
-    _LOGGER.propagate = False
+_LOGGER.setLevel(logging.INFO)
+_LOGGER.propagate = False
 
 MAX_MT05_CALLS_PER_REPO = 2
 MAX_EXCERPTS_PER_MT05_CALL = 20
@@ -706,7 +722,7 @@ def _invoke_mt05_batches(
         else None
     )
 
-    def _fits_budget(candidate_chunk: list[RankedExcerpt]) -> bool:
+    def _measure_budget(candidate_chunk: list[RankedExcerpt]) -> tuple[bool, int | None]:
         prompt = build_prompt(mt05_spec, MT05Input(excerpts=candidate_chunk))
         if n_ctx is not None:
             tok_count = runtime.count_tokens(prompt)
@@ -720,33 +736,40 @@ def _invoke_mt05_batches(
                     f"Runtime {runtime.runtime_id!r} enforces n_ctx={n_ctx} but returned invalid token count: {tok_count!r}"
                 )
             assert effective_prompt_budget is not None
-            return tok_count <= effective_prompt_budget
-        return len(prompt.user_content) <= MAX_MT05_PROMPT_CHARS_FALLBACK
+            return tok_count <= effective_prompt_budget, tok_count
+        return len(prompt.user_content) <= MAX_MT05_PROMPT_CHARS_FALLBACK, None
 
-    batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance]]] = []
+    batches: list[tuple[list[RankedExcerpt], dict[str, RankedExcerptProvenance], int | None]] = []
     current_chunk: list[RankedExcerpt] = []
-    skipped_oversized_single = False
+    current_chunk_tokens: int | None = None
+    skipped_oversized_single = 0
     truncated_by_budget = False
     packing_failed_reason: str | None = None
 
     try:
         for idx, ex in enumerate(excerpts):
-            if len(current_chunk) < MAX_EXCERPTS_PER_MT05_CALL and _fits_budget([*current_chunk, ex]):
-                current_chunk.append(ex)
-                continue
+            if len(current_chunk) < MAX_EXCERPTS_PER_MT05_CALL:
+                fits_next, next_toks = _measure_budget([*current_chunk, ex])
+                if fits_next:
+                    current_chunk.append(ex)
+                    current_chunk_tokens = next_toks
+                    continue
 
             if current_chunk:
                 batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
-                batches.append((current_chunk, batch_prov))
+                batches.append((current_chunk, batch_prov, current_chunk_tokens))
                 current_chunk = []
+                current_chunk_tokens = None
                 if len(batches) >= active_calls:
                     truncated_by_budget = True
                     break
 
-            if _fits_budget([ex]):
+            fits_single, single_toks = _measure_budget([ex])
+            if fits_single:
                 current_chunk = [ex]
+                current_chunk_tokens = single_toks
             else:
-                skipped_oversized_single = True
+                skipped_oversized_single += 1
                 _LOGGER.warning(
                     "Skipping single oversized MT-05 excerpt %s for %s (exceeds context budget)",
                     ex.excerpt_id,
@@ -756,10 +779,11 @@ def _invoke_mt05_batches(
             if idx == len(excerpts) - 1 and current_chunk and len(batches) >= active_calls:
                 truncated_by_budget = True
                 current_chunk = []
+                current_chunk_tokens = None
 
         if current_chunk and len(batches) < active_calls:
             batch_prov = {item.excerpt_id: prov_by_id[item.excerpt_id] for item in current_chunk}
-            batches.append((current_chunk, batch_prov))
+            batches.append((current_chunk, batch_prov, current_chunk_tokens))
     except Exception as exc:  # noqa: BLE001 - fail closed to deterministic fallback without char bypass
         _LOGGER.warning("MT-05 tokenizer/budget failure for %s: %s", repo_name, exc)
         fallback_used = True
@@ -803,7 +827,7 @@ def _invoke_mt05_batches(
                     )
                 )
 
-    if skipped_oversized_single:
+    if skipped_oversized_single > 0:
         error_reasons.append("mt05_single_excerpt_exceeds_budget")
     if truncated_by_budget:
         error_reasons.append("mt05_context_budget_truncated")
@@ -813,27 +837,78 @@ def _invoke_mt05_batches(
             len(batches),
         )
 
-    for chunk, batch_prov in batches:
+    packed_excerpts_count = sum(len(chunk) for chunk, _, _ in batches)
+    truncated_excerpts_count = max(0, len(excerpts) - packed_excerpts_count - skipped_oversized_single)
+    _LOGGER.info(
+        "MT-05 batch plan: repo=%s configured_budget=%d effective_budget=%s n_ctx=%s "
+        "excerpts=%d packed_excerpts=%d batches=%d skipped_oversized=%d truncated_excerpts=%d reasons=%s",
+        repo_name,
+        configured_prompt_budget,
+        effective_prompt_budget,
+        n_ctx,
+        len(excerpts),
+        packed_excerpts_count,
+        len(batches),
+        skipped_oversized_single,
+        truncated_excerpts_count,
+        error_reasons or ["none"],
+    )
+
+    total_batches = len(batches)
+    for batch_idx, (chunk, batch_prov, batch_prompt_tokens) in enumerate(batches, start=1):
         if time.monotonic() >= effective_deadline:
             error_reasons.append("repo_timeout_before_mt05")
+            _LOGGER.warning(
+                "MT-05 batch skipped: repo=%s batch=%d/%d prompt_tokens=%s timed_out=True reason=repo_timeout_before_mt05",
+                repo_name,
+                batch_idx,
+                total_batches,
+                batch_prompt_tokens,
+            )
             break
         calls_made += 1
+        _LOGGER.info(
+            "MT-05 batch start: repo=%s batch=%d/%d excerpts=%d prompt_tokens=%s",
+            repo_name,
+            batch_idx,
+            total_batches,
+            len(chunk),
+            batch_prompt_tokens,
+        )
         mt05_input = MT05Input(excerpts=chunk)
+        batch_t0 = time.monotonic()
+        batch_timed_out = False
+        batch_err: str | None = None
         try:
             response: GatewayResponse = active_gateway.invoke("MT-05", mt05_input)
             fallback_used = fallback_used or response.fallback_used
             if response.error_reason:
                 error_reasons.append(response.error_reason)
+                batch_err = response.error_reason
+                batch_timed_out = "timeout" in response.error_reason.lower()
             output = response.output
             if not isinstance(output, MT05Output):
                 raise TypeError(f"Unexpected output type from MT-05: {type(output).__name__}")
         except Exception as exc:  # pragma: no cover - defensive boundary
             _LOGGER.warning("MT-05 gateway invocation error for %s: %s", repo_name, exc)
             fallback_used = True
-            error_reasons.append(f"gateway_exception:{exc}")
+            batch_err = f"gateway_exception:{exc}"
+            error_reasons.append(batch_err)
             output = mt05_spec.fallback_fn(mt05_input)
             if not isinstance(output, MT05Output):  # pragma: no cover
                 output = MT05Output(decisions=[])
+        batch_duration_ms = round(max(0.0, (time.monotonic() - batch_t0) * 1000.0), 2)
+        _LOGGER.info(
+            "MT-05 batch done: repo=%s batch=%d/%d duration_ms=%.2f fallback=%s timed_out=%s decisions=%d error_reason=%s",
+            repo_name,
+            batch_idx,
+            total_batches,
+            batch_duration_ms,
+            fallback_used,
+            batch_timed_out,
+            len(output.decisions),
+            batch_err or "none",
+        )
 
         method: Literal["mt05_model", "mt05_fallback"] = (
             "mt05_fallback" if fallback_used else "mt05_model"

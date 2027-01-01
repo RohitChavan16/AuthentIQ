@@ -884,3 +884,58 @@ def test_mt05_prompt_budget_edge_cases_empty_oversized_and_env_validation() -> N
             raise AssertionError(f"Expected ValueError for {bad!r}")
         except ValueError:
             pass
+
+
+def test_mt05_observability_logs_to_dynamic_stderr_without_secrets(capsys) -> None:
+    """MT-05 emits structured plan/batch/timeout logs to dynamic sys.stderr without raw excerpts."""
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+
+    secret_code = "SECRET_REPO_TOKEN_VALUE_XYZ"
+
+    class _ObsRuntime(MockLLMRuntime):
+        @property
+        def n_ctx(self) -> int:
+            return 8192
+
+        def count_tokens(self, prompt) -> int:
+            return max(1, len(prompt.user_content) // 2)
+
+        def generate(self, prompt, config) -> RawGeneration:
+            return RawGeneration(
+                text='{"decisions": [{"excerpt_id": "ex_1", "decision_kind": "storage_db", "identifier_desc": "sqlite3"}]}',
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+
+    ex1 = RankedExcerpt(excerpt_id="ex_1", source_type="code", content=f"import sqlite3\n# {secret_code}")
+    ex2 = RankedExcerpt(excerpt_id="ex_2", source_type="code", content=f"# {'z' * 4000}\n# {secret_code}")
+    prov = [
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_1", repo_name="obs_repo", path="src/db.py",
+            start_line=1, end_line=2, source_type="code", selection_reason="test",
+        ),
+        profiler_mod.RankedExcerptProvenance(
+            excerpt_id="ex_2", repo_name="obs_repo", path="src/big.py",
+            start_line=1, end_line=2, source_type="code", selection_reason="test",
+        ),
+    ]
+    cands, _, calls, fb, errs = profiler_mod._invoke_mt05_batches(  # noqa: SLF001
+        repo_name="obs_repo",
+        excerpts=[ex1, ex2],
+        provenance=prov,
+        gateway=LLMGateway(runtime=_ObsRuntime()),
+        max_calls=2,
+        effective_deadline=1e12,
+    )
+    err = capsys.readouterr().err
+    assert calls == 1
+    assert fb is False
+    assert len(cands) == 1
+    assert "mt05_single_excerpt_exceeds_budget" in errs
+    assert "MT-05 batch plan: repo=obs_repo" in err
+    assert "configured_budget=1800" in err
+    assert "skipped_oversized=1" in err
+    assert "MT-05 batch start: repo=obs_repo batch=1/1" in err
+    assert "MT-05 batch done: repo=obs_repo batch=1/1" in err
+    assert "timed_out=False" in err
+    assert secret_code not in err
