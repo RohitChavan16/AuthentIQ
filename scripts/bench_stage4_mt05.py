@@ -58,6 +58,13 @@ from ai_interviewer.repo_intel.scanner import DEFAULT_H11_CAPS, scan_repository 
 from ai_interviewer.utils.hashing import content_hash_id  # noqa: E402
 
 
+class _DiagMT05OutputMax3(BaseModel):
+    """Diagnostic-only MT-05 schema capping decisions at 3."""
+
+    model_config = ConfigDict(extra="forbid")
+    decisions: list[LabeledDecision] = Field(default_factory=list, max_length=3)
+
+
 class _DiagMT05OutputMax4(BaseModel):
     """Diagnostic-only MT-05 schema capping decisions at 4."""
 
@@ -375,11 +382,12 @@ def _evaluate_mt05_quality(
     }
 
 
-def _build_diag_max4_prompt(base_prompt: BuiltPrompt) -> BuiltPrompt:
-    schema = _DiagMT05OutputMax4.model_json_schema()
+def _build_diag_capped_prompt(base_prompt: BuiltPrompt, *, max_decisions: int) -> BuiltPrompt:
+    schema_cls: type[BaseModel] = _DiagMT05OutputMax3 if max_decisions == 3 else _DiagMT05OutputMax4
+    schema = schema_cls.model_json_schema()
     sys_inst = (
         base_prompt.system_instruction
-        + " Emit at most 4 highest-signal decisions; keep identifier_desc concise (<= 8 words)."
+        + f" Emit at most {max_decisions} highest-signal decisions; keep identifier_desc concise (<= 8 words)."
     )
     return BuiltPrompt(
         task_id=base_prompt.task_id,
@@ -413,7 +421,11 @@ def _run_sweep_case(
         "grammar_cache_state": "fresh_runtime_cold_grammar",
         "init_error": None,
     }
-    schema_cls: type[BaseModel] = MT05Output if max_length == 15 else _DiagMT05OutputMax4
+    schema_cls: type[BaseModel] = (
+        MT05Output
+        if max_length == 15
+        else (_DiagMT05OutputMax3 if max_length == 3 else _DiagMT05OutputMax4)
+    )
     gen_cfg = GenerationConfig(
         temperature=0.0,
         top_k=1,
@@ -427,7 +439,11 @@ def _run_sweep_case(
         base_prompt = _build_production_mt05_prompt(
             repo_path, counter_fn=lambda p: max(1, len(p.user_content) // 4)
         )
-        prompt = base_prompt if max_length == 15 else _build_diag_max4_prompt(base_prompt)
+        prompt = (
+            base_prompt
+            if max_length == 15
+            else _build_diag_capped_prompt(base_prompt, max_decisions=max_length)
+        )
         supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
         sample_id = supplied_ids[0] if supplied_ids else "ex_0"
         from ai_interviewer.llm_gateway.runtime import RawGeneration
@@ -488,7 +504,11 @@ def _run_sweep_case(
 
     try:
         base_prompt = _build_production_mt05_prompt(repo_path, counter_fn=rt.count_tokens)
-        prompt = base_prompt if max_length == 15 else _build_diag_max4_prompt(base_prompt)
+        prompt = (
+            base_prompt
+            if max_length == 15
+            else _build_diag_capped_prompt(base_prompt, max_decisions=max_length)
+        )
         counted = rt.count_tokens(prompt)
         supplied_ids = _extract_supplied_excerpt_ids(prompt.user_content)
         raw = rt.generate_cancellable(prompt, gen_cfg, cancel_token=CancellationToken())
@@ -536,6 +556,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-ctx", type=int, default=4096)
     parser.add_argument("--n-gpu-layers", type=int, default=-1)
     parser.add_argument("--sweep-mt05-budgets", action="store_true")
+    parser.add_argument("--sweep-mt05-compact", action="store_true")
+    parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--mock-smoke", action="store_true")
     parser.add_argument("--out", default="")
     args = parser.parse_args(argv)
@@ -547,6 +569,37 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as td:
         repo_path = Path(args.repo_path) if args.repo_path else _stage_fallback_repo(Path(td))
         probe = probe_llama_cpp_environment() if not args.mock_smoke else {"mock_smoke": True}
+
+        if args.sweep_mt05_compact:
+            compact_specs = [
+                ("compact_maxlen3_tok128", "stage4c_compact", 3, 128),
+                ("compact_maxlen3_tok144", "stage4c_compact", 3, 144),
+                ("compact_maxlen3_tok160", "stage4c_compact", 3, 160),
+                ("control_maxlen4_tok160", "stage4c_control", 4, 160),
+            ]
+            repeats = max(1, args.repeats)
+            compact_rows: list[dict[str, Any]] = []
+            for lbl, grp, ml, mt in compact_specs:
+                for rep in range(1, repeats + 1):
+                    row = _run_sweep_case(
+                        label=f"{lbl}_r{rep}" if repeats > 1 else lbl,
+                        experiment_group=grp,
+                        max_length=ml,
+                        max_tokens=mt,
+                        model_path=args.model_path or None,
+                        repo_path=repo_path,
+                        n_ctx=args.n_ctx,
+                        mock_smoke=args.mock_smoke,
+                    )
+                    row["repeat"] = rep
+                    compact_rows.append(row)
+            report = {"probe": probe, "repeats": repeats, "compact_sweep": compact_rows}
+            text = json.dumps(report, indent=2)
+            print(_format_sweep_table(compact_rows), file=sys.stderr)
+            print(text)
+            if args.out:
+                Path(args.out).write_text(text + "\n", encoding="utf-8")
+            return 0
 
         if args.sweep_mt05_budgets:
             sweep_specs = [
