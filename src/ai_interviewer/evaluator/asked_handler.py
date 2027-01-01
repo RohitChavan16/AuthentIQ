@@ -1096,8 +1096,21 @@ def handle_asked_question(
     if mt06_error:
         disagreement_reasons.append(mt06_error)
 
-    if mt06_area is not None and mt06_area != cue_area and not mt06_fallback_used:
-        disagreement_reasons.append(f"mt06_area({mt06_area})_differs_from_cues({cue_area})")
+    # AuthentIQ design_reasoning is strictly L3 (why/trade-offs) and L4 (adapt/hypothetical).
+    # When MT-06 labels an L1-L2 implementation-understanding question as design_reasoning
+    # while cues indicate understanding, reconcile to understanding without flagging ambiguity.
+    reconciled_mt06_area = mt06_area
+    if (
+        source == "interviewer_own"
+        and not mt06_fallback_used
+        and mt06_area == "design_reasoning"
+        and cue_area == "understanding"
+        and (mt06_level is None or mt06_level <= 2)
+    ):
+        reconciled_mt06_area = "understanding"
+
+    if reconciled_mt06_area is not None and reconciled_mt06_area != cue_area and not mt06_fallback_used:
+        disagreement_reasons.append(f"mt06_area({reconciled_mt06_area})_differs_from_cues({cue_area})")
 
     if source == "suggested_modified" and suggested_pq is not None:
         if mt06_area is not None and mt06_area != suggested_pq.area:
@@ -1143,7 +1156,7 @@ def handle_asked_question(
         # interviewer_own: distinct question authored by interviewer; area cues vs MT-06
         # disagreement is still tracked above via ``mt06_area != cue_area`` and ``mt06_error``.
         mapped_project_id = resolved_proj_id
-        mapped_area = mt06_area or cue_area
+        mapped_area = reconciled_mt06_area or cue_area
         mapped_level = mt06_level or cue_level
         topic_changed = True
 

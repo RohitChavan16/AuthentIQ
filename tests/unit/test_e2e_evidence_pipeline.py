@@ -767,3 +767,47 @@ def test_mt08_fact_id_mismatch_and_non_covered_statuses_block_evidence(tmp_path:
         copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
         copilot.record("find_tags uses TAG_RE to extract, lowercase, and deduplicate hashtags.")
         assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001
+
+
+def test_mt06_design_reasoning_l2_reconciles_to_understanding_and_reaches_report(tmp_path: Path) -> None:
+    """MT-06 returning design_reasoning level<=2 on an understanding question reconciles and populates report."""
+    def _mt06_dr_l2_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        if prompt.task_id == "MT-06":
+            return RawGeneration(
+                text=json.dumps({"area": "design_reasoning", "level": 2, "identifiers": []}),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct" if fact_ids else "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+                evaluation_provenance="runtime_declared",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_mt06_dr_l2_responder))
+    copilot.start(**params)
+
+    copilot.suggest()
+    copilot.asked("In selfchat/store.py, how does Store handle corrupted or truncated JSON lines?")
+    copilot.record("Store._lines reads JSONL line by line, catches ValueError on broken lines, and continues.")
+
+    asked_rec = copilot.asked_history[-1]
+    assert asked_rec.mapped_area == "understanding"
+    assert asked_rec.disagreement_detected is False
+    answer_items = [item for item in copilot._adapter._ledger._items if item.source_type == "answer"]  # noqa: SLF001
+    assert len(answer_items) == 1
+
+    report = copilot.report()
+    assert report["verdict"] == "Inconclusive"
+    assert report["skills"]["ownership"] == {"level": None, "evidence": []}
+    assert report["skills"]["understanding"]["level"] >= 1
+    assert any(ev.get("type") == "answer" for ev in report["skills"]["understanding"]["evidence"])
+    assert any(ev.get("type") == "code" for ev in report["skills"]["understanding"]["evidence"])

@@ -1216,16 +1216,37 @@ class AuthentIQCopilot:
             expected_fact_ids = {f.fact_id for f in rec.expected_facts}
             actual_fact_ids = {r.fact_id for r in fact_results}
             fact_id_match = bool(expected_fact_ids) and actual_fact_ids == expected_fact_ids
+            u_lvl = (
+                self._judgment_state.understanding_assessments[rec.mapped_project_id].demonstrated_level
+                if self._judgment_state is not None
+                and rec.mapped_project_id in self._judgment_state.understanding_assessments
+                else None
+            )
+            dr_lvl = (
+                self._judgment_state.design_reasoning_assessments[rec.mapped_project_id].demonstrated_level
+                if self._judgment_state is not None
+                and rec.mapped_project_id in self._judgment_state.design_reasoning_assessments
+                else None
+            )
+            unassigned_turns = (
+                list(self._judgment_state.unassigned_turn_evaluations)
+                if self._judgment_state is not None
+                else []
+            )
             get_gateway_logger().info(
                 "Turn evidence diag turn=%d checklist_mode=%s checklist_available=%s "
+                "mapped_area=%s mapped_level=%s disagreement=%s "
                 "expected_facts=%d assessable=%d full_coverage=%d grounding_statuses=%s "
                 "grounding_reasons=%s mt08_incomplete=%s mt08_statuses=%s fact_id_match=%s "
                 "provenance=%s fallback_used=%s has_answer_quote=%s has_area=%s has_level=%s "
                 "valid_repo_anchors=%d evidence_built=%d ledger_before=%d ledger_after=%d "
-                "judgment_links=%d",
+                "judgment_links=%d u_level=%s dr_level=%s unassigned=%s",
                 rec.turn_index,
                 rec.checklist_mode,
                 checklist_available,
+                rec.mapped_area,
+                rec.mapped_level,
+                rec.disagreement_detected,
                 len(rec.expected_facts),
                 len(assessable_facts),
                 full_cov_count,
@@ -1247,6 +1268,9 @@ class AuthentIQCopilot:
                 ledger_before,
                 ledger_after,
                 judgment_links_created,
+                u_lvl,
+                dr_lvl,
+                unassigned_turns,
             )
 
             # Only update adaptive coverage after grading and evidence validation.
