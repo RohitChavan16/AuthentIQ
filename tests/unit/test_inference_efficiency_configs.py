@@ -349,7 +349,7 @@ def test_mt07_bounds_excerpt_chars_and_prompt_requires_concise_facts(tmp_path: P
             excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content=big_code)],
         ),
     )
-    assert "1-2 concise, atomic" in built.system_instruction
+    assert "1 highest-signal, concise, atomic" in built.system_instruction
     assert "excerpt[idx]:<excerpt_id>" in built.system_instruction
 
     seen_mt07_user_lens: list[int] = []

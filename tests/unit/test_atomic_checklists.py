@@ -120,12 +120,6 @@ def test_adhoc_mt07_atomic_checklist_with_metadata_and_ev01(tmp_path: Path) -> N
                     {
                         "facts": [
                             {
-                                "text": "Extracts the token from request.headers Authorization.",
-                                "excerpt_ids": ["ex_mw"],
-                                "required": True,
-                                "category": "data_flow",
-                            },
-                            {
                                 "text": "Verifies the JWT signature with verify_jwt_signature.",
                                 "excerpt_ids": ["ex_mw"],
                                 "required": True,
@@ -174,8 +168,8 @@ def test_adhoc_mt07_atomic_checklist_with_metadata_and_ev01(tmp_path: Path) -> N
     assert mode == "adhoc_mt07"
     assert calls == 1
     assert seen_mt07_prompts and "target_area" in seen_mt07_prompts[0]
-    assert len(facts) == 2
-    assert [f.category for f in facts] == ["data_flow", "security"]
+    assert len(facts) == 1
+    assert [f.category for f in facts] == ["security"]
     assert all(f.grounding is not None and f.grounding.semantic_status == "supported" for f in facts)
 
 

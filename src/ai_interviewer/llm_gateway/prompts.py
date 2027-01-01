@@ -86,15 +86,15 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     ),
     "MT-07": (
         f"{_SECURITY_PREAMBLE} "
-        "Task MT-07 (expected_facts_adhoc): Extract 1-2 concise, atomic, code-anchored "
-        "expected facts with exact excerpt_ids for the ad-hoc question. "
+        "Task MT-07 (expected_facts_adhoc): Extract 1 highest-signal, concise, atomic, code-anchored "
+        "expected fact with exact excerpt_ids for the ad-hoc question. "
         "Rules: "
-        "1) Whenever any [UNTRUSTED_DATA] excerpt shows relevant code, extract 1-2 factual statements "
-        "directly observed in those excerpts that help assess the question; copy exact "
+        "1) Whenever any [UNTRUSTED_DATA] excerpt shows relevant code, select the single most "
+        "question-relevant mechanism directly observed in those excerpts; copy exact "
         "excerpt_ids from label='excerpt[idx]:<excerpt_id>' (string after ':'). "
-        "2) One short sentence <= 18 words per fact; set limitation=null unless needed. "
+        "2) One short sentence <= 18 words; set limitation=null unless needed. "
         "3) Never invent unstated error handling, security, performance, or authorship. "
-        "4) Avoid duplicates; emit [] ONLY if no supplied excerpt is relevant to the question."
+        "4) Emit [] ONLY if no supplied excerpt is relevant to the question."
     ),
     "MT-08": (
         f"{_SECURITY_PREAMBLE} "

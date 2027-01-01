@@ -532,3 +532,144 @@ def test_mt07_ev01_grounding_failure_is_diagnosable_and_blocks_evidence(tmp_path
     assert asked_rec.checklist_mode == "adhoc_lexical_fallback"
     assert asked_rec.checklist_reason == "mt07_all_facts_rejected_grounding_or_anchors"
     assert [item for item in copilot._adapter._ledger._items if item.source_type == "answer"] == []  # noqa: SLF001
+
+
+def test_single_mt07_fact_single_ev01_produces_evidence_item_and_report(tmp_path: Path) -> None:
+    """One MT-07 fact -> one EV-01 call -> record() -> EvidenceItem -> EvidenceLedger -> report."""
+    seen_tasks: list[str] = []
+
+    def _single_fact_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        seen_tasks.append(prompt.task_id)
+        if prompt.task_id == "MT-08":
+            fact_ids = _extract_checklist_fact_ids(prompt.user_content)
+            return RawGeneration(
+                text=json.dumps({
+                    "fact_results": [{"fact_id": fid, "status": "covered"} for fid in fact_ids],
+                    "specificity": "specific_correct" if fact_ids else "vague",
+                    "manipulation_flags": [],
+                }),
+                finish_reason="stop",
+            )
+        return MockLLMRuntime().generate(prompt, config)
+
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot(runtime=_RuntimeDeclaredMock(_single_fact_responder))
+    copilot.start(**params)
+
+    copilot.suggest()
+    copilot.asked("In selfchat/message.py, how does find_tags handle hashtags?")
+    fb = copilot.record("find_tags uses TAG_RE to extract, lowercase, and deduplicate hashtags.")
+
+    assert seen_tasks.count("MT-07") == 1
+    assert seen_tasks.count("EV-01") == 1
+    assert "insufficient validated checklist evidence" not in fb["assessment"].lower()
+    answer_items = [item for item in copilot._adapter._ledger._items if item.source_type == "answer"]  # noqa: SLF001
+    assert len(answer_items) == 1
+    report = copilot.report()
+    assert any(
+        item.get("type") == "answer"
+        for item in report["skills"]["understanding"]["evidence"] + report["skills"]["design_reasoning"]["evidence"]
+    )
+
+
+def test_two_mt07_facts_budget_exhaustion_preserves_first_validated_fact(tmp_path: Path) -> None:
+    """Aggregate-budget exhaustion after fact 1 preserves fact 1 as assessable and rejects fact 2."""
+    from ai_interviewer.llm_gateway.gateway import LLMGateway
+    from ai_interviewer.llm_gateway.tasks import RankedExcerpt
+    from ai_interviewer.state_evidence.grounding import FactGroundingValidator
+
+    repo_dir = tmp_path / "selfchat"
+    (repo_dir / "selfchat").mkdir(parents=True)
+    (repo_dir / "selfchat" / "message.py").write_text(
+        "def find_tags(text):\n    return sorted({m.lower() for m in TAG_RE.findall(text)})\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "add", "."], cwd=repo_dir, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo_dir, check=True, capture_output=True)
+
+    ctx = ValidationContext(repo_paths={"selfchat": repo_dir})
+    anc = CodeAnchor(repo="selfchat", path="selfchat/message.py", start_line=1, end_line=2)
+    ex = RankedExcerpt(excerpt_id="ex_1", source_type="code", content="def find_tags(text): ...")
+    f1 = ExpectedFact(fact_id="f1", text="find_tags lowercases matched tags.", anchors=[anc], required=True)
+    f2 = ExpectedFact(fact_id="f2", text="find_tags returns sorted unique tags.", anchors=[anc], required=False)
+
+    now = [0.0]
+
+    def _clock() -> float:
+        return now[0]
+
+    def _ev01_responder(prompt: BuiltPrompt, config: GenerationConfig) -> RawGeneration:
+        now[0] += 0.12
+        return MockLLMRuntime().generate(prompt, config)
+
+    gw = LLMGateway(runtime=_RuntimeDeclaredMock(_ev01_responder))
+    validator = FactGroundingValidator()
+    validated, diag = validator.validate_facts(
+        [f1, f2],
+        validation_context=ctx,
+        expected_project_id="proj_selfchat",
+        expected_repo_name="selfchat",
+        excerpts_by_fact_id={"f1": [ex], "f2": [ex]},
+        anchors_by_excerpt_id={"ex_1": anc},
+        gateway=gw,
+        total_budget_seconds=0.15,
+        clock=_clock,
+    )
+    assert diag["budget_exhausted"] is True
+    assert validated[0].grounding is not None and validated[0].grounding.assessable is True
+    assert validated[1].grounding is not None and validated[1].grounding.assessable is False
+    assert validated[1].grounding.failure_reason == "grounding_budget_exhausted"
+
+
+def test_ev01_timeout_and_busy_recovery_allows_subsequent_mt08() -> None:
+    """EV-01 timeout -> busy_timed_out -> worker finishes -> MT-08 recovers and succeeds."""
+    import threading
+    import time
+    from ai_interviewer.llm_gateway.gateway import LLMGateway
+    from ai_interviewer.llm_gateway.tasks import ChecklistItem, FactGroundingInput, MT08Input, RankedExcerpt
+
+    release_ev01 = threading.Event()
+
+    class _ExclusiveRecoveryRuntime(MockLLMRuntime):
+        @property
+        def requires_exclusive_context(self) -> bool:
+            return True
+
+        def generate_cancellable(self, prompt: BuiltPrompt, config: GenerationConfig, cancel_token=None) -> RawGeneration:
+            _ = cancel_token
+            if prompt.task_id == "EV-01":
+                release_ev01.wait(timeout=0.3)
+            raw = super().generate(prompt, config)
+            return RawGeneration(
+                text=raw.text,
+                finish_reason=raw.finish_reason,
+                evaluation_provenance="runtime_declared",
+            )
+
+    gw = LLMGateway(runtime=_ExclusiveRecoveryRuntime(), default_timeout_seconds=0.05)
+    ev_resp = gw.invoke_fact_grounding(
+        FactGroundingInput(
+            fact_text="find_tags lowercases tags.",
+            excerpts=[RankedExcerpt(excerpt_id="ex_1", source_type="code", content="m.lower()")],
+        ),
+        timeout_seconds=0.05,
+    )
+    assert ev_resp.fallback_used is True
+    assert gw.runtime_state == "busy_timed_out"
+
+    # Let the timed-out worker finish, then MT-08 must recover to ready and succeed.
+    time.sleep(0.35)
+    mt08_resp = gw.invoke(
+        "MT-08",
+        MT08Input(
+            asked_text="How does find_tags work?",
+            checklist=[ChecklistItem(fact_id="f1", text="find_tags lowercases tags.")],
+            candidate_answer="find_tags lowercases matched tags.",
+        ),
+        timeout_seconds=2.0,
+    )
+    assert mt08_resp.fallback_used is False
+    assert gw.runtime_state == "ready"
