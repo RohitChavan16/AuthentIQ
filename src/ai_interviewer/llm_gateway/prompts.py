@@ -82,7 +82,13 @@ _TASK_INSTRUCTIONS: dict[TaskId, str] = {
     "MT-06": (
         f"{_SECURITY_PREAMBLE} "
         "Task MT-06 (question_classify): Classify the asked question's area, "
-        "skill level (1-4), and mentioned code identifiers."
+        "skill level (1-4), and mentioned code identifiers. "
+        "Areas: 'understanding' (what code does or how implementation/error-handling/control-flow works, "
+        "without asking why or trade-offs), 'design_reasoning' (ONLY why a design choice was made, "
+        "comparing trade-offs/alternatives, or hypothetical adaptation under new constraints/scale), "
+        "'ownership' (commits, authorship, debugging history, or candidate's own changes), "
+        "'job_fit' (alignment with job/role/production requirements). "
+        "Levels: 1=what/purpose, 2=how/implementation-flow, 3=why/trade-offs, 4=adapt/hypothetical."
     ),
     "MT-07": (
         f"{_SECURITY_PREAMBLE} "

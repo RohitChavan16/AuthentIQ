@@ -1410,3 +1410,100 @@ def test_mt06_reconciliation_boundaries(tmp_path: Path) -> None:
     )
     assert out_fb.record.mt06_fallback_used is True
     assert out_fb.record.disagreement_detected is True
+
+
+def test_mt06_prompt_defines_area_and_level_rubric_and_routes_correctly(tmp_path: Path) -> None:
+    """MT-06 prompt defines area/level rubric and factual vs L3/L4 questions route without false disagreement."""
+    from ai_interviewer.llm_gateway.prompts import build_prompt
+    from ai_interviewer.llm_gateway.tasks import MT06Input, get_task
+
+    built = build_prompt(
+        get_task("MT-06"),
+        MT06Input(question_text="In selfchat/store.py, how does Store handle corrupted JSON lines?"),
+    )
+    inst = built.system_instruction
+    assert "'understanding'" in inst
+    assert "'design_reasoning'" in inst
+    assert "'ownership'" in inst
+    assert "'job_fit'" in inst
+    assert "1=what/purpose, 2=how/implementation-flow, 3=why/trade-offs, 4=adapt/hypothetical" in inst
+
+    pool, state, matched_recs, profiles, val_ctx = _build_two_repo_fixture(tmp_path)
+
+    def _make_gw(area: str, level: int) -> LLMGateway:
+        def _resp(prompt: BuiltPrompt, _cfg: GenerationConfig) -> RawGeneration:
+            if prompt.task_id == "MT-06":
+                return RawGeneration(
+                    text=json.dumps({"area": area, "level": level, "identifiers": []}),
+                    finish_reason="stop",
+                )
+            return RawGeneration(text="{}", finish_reason="stop")
+
+        return LLMGateway(runtime=MockLLMRuntime(responder=_resp))
+
+    # Factual implementation / how-does question => understanding L1/L2
+    out_u1 = handle_asked_question(
+        asked_question="In Alpha, what does save_record do?",
+        turn_index=1,
+        outstanding=None,
+        pool=pool,
+        selector_state=state,
+        matched_records=matched_recs,
+        profiles=profiles,
+        validation_context=val_ctx,
+        gateway=_make_gw("understanding", 1),
+        defer_checklist=True,
+    )
+    assert out_u1.record.mapped_area == "understanding"
+    assert out_u1.record.mapped_level == 1
+    assert out_u1.record.disagreement_detected is False
+
+    out_u2 = handle_asked_question(
+        asked_question="In Alpha, how does save_record handle malformed items?",
+        turn_index=2,
+        outstanding=None,
+        pool=pool,
+        selector_state=state,
+        matched_records=matched_recs,
+        profiles=profiles,
+        validation_context=val_ctx,
+        gateway=_make_gw("understanding", 2),
+        defer_checklist=True,
+    )
+    assert out_u2.record.mapped_area == "understanding"
+    assert out_u2.record.mapped_level == 2
+    assert out_u2.record.disagreement_detected is False
+
+    # Trade-off / why question => design_reasoning L3
+    out_dr3 = handle_asked_question(
+        asked_question="In Alpha, why was sqlite3 chosen over JSON files and what trade-off does it introduce?",
+        turn_index=3,
+        outstanding=None,
+        pool=pool,
+        selector_state=state,
+        matched_records=matched_recs,
+        profiles=profiles,
+        validation_context=val_ctx,
+        gateway=_make_gw("design_reasoning", 3),
+        defer_checklist=True,
+    )
+    assert out_dr3.record.mapped_area == "design_reasoning"
+    assert out_dr3.record.mapped_level == 3
+    assert out_dr3.record.disagreement_detected is False
+
+    # Hypothetical adaptation question => design_reasoning L4
+    out_dr4 = handle_asked_question(
+        asked_question="In Alpha, how would save_record adapt if concurrent write scale increased 100x?",
+        turn_index=4,
+        outstanding=None,
+        pool=pool,
+        selector_state=state,
+        matched_records=matched_recs,
+        profiles=profiles,
+        validation_context=val_ctx,
+        gateway=_make_gw("design_reasoning", 4),
+        defer_checklist=True,
+    )
+    assert out_dr4.record.mapped_area == "design_reasoning"
+    assert out_dr4.record.mapped_level == 4
+    assert out_dr4.record.disagreement_detected is False
