@@ -32,17 +32,17 @@ AuthentIQ separates **probabilistic local LLM tasks** behind a strict gateway fr
 
 | Task ID | Name | Purpose | `max_tokens` | Fallback Behavior |
 |---|---|---|---|---|
-| `MT-01` | `resume_projects` | Extract project names, tech tokens, bullets | 512 | Heading/bullet/URL parser |
+| `MT-01` | `resume_projects` | Extract project names, tech tokens, bullets | 256 | Heading/bullet/URL parser |
 | `MT-02` | `claim_atomize` | Split one resume bullet into atomic claims | 256 | Single `feature` claim |
 | `MT-03` | `claim_evidence_label` | Label claim vs. ranked excerpts | 128 | `not_found` (`unverifiable`) |
-| `MT-04` | `jd_requirements` | Extract concrete JD requirements | 512 | Bullet split under Requirements |
-| `MT-05` | `decision_label` | Label architectural decisions from excerpts | 256 | Import/pattern rule facts |
+| `MT-04` | `jd_requirements` | Extract concrete JD requirements | 160 | Bullet split under Requirements |
+| `MT-05` | `decision_label` | Label architectural decisions from excerpts | 128 | Import/pattern rule facts |
 | `MT-06` | `question_classify` | Classify `asked()` area, level, identifiers | 128 | Keyword heuristic |
-| `MT-07` | `expected_facts_adhoc` | Generate checklist for ad-hoc questions | 256 | Empty checklist + `fallback_used` |
-| `MT-08` | `answer_grade` | Grade answer vs. checklist + `specificity` | 256 | No evidence appended + `fallback_used` |
-| `MT-09` | `assertion_extract` | Extract exact-span diagnostic assertions | 256 | Empty assertions list |
+| `MT-07` | `expected_facts_adhoc` | Generate checklist for ad-hoc questions | 160 | Empty checklist + `fallback_used` |
+| `MT-08` | `answer_grade` | Grade answer vs. checklist + `specificity` | 384 | No evidence appended + `fallback_used` |
+| `MT-09` | `assertion_extract` | Extract exact-span diagnostic assertions | 96 | Empty assertions list |
 | `MT-10` | `followup_generate` | Generate 1-line follow-up for unresolved facts | 64 | Discarded in `copilot.py`; falls back to `select_next_question()` |
-| `EV-01` | `fact_grounding_validate` | Assess semantic support of an expected fact | 192 | Fail-closed `insufficient_evidence` |
+| `EV-01` | `fact_grounding_validate` | Assess semantic support of an expected fact | 112 | Fail-closed `insufficient_evidence` |
 
 ---
 
@@ -55,7 +55,7 @@ AuthentIQ separates **probabilistic local LLM tasks** behind a strict gateway fr
    - `record()` short-circuits to simulation-only feedback if `runtime_identity == "mock"`. Otherwise it grades via `MT-08` + `MT-09`, validates `source_type="answer"` `EvidenceItem`s (requiring `grounding != None`), appends to `EvidenceLedger`, updates `CoverageMatrix` and `JudgmentEngine`, and runs **Phase B**:
      - `decide_next_adaptive_action()` checks `turn < 10`, `followup_depth < 2`, `runtime_declared` provenance, and unresolved required facts.
      - `update_memory_after_turn()` atomically updates `InterviewMemory`.
-     - If `TARGETED_FOLLOWUP` and `turn_deadline - clock() >= 2.5s`, tries deterministic `QT-9` probe first, else invokes `MT-10` and validates via `validate_mt10_output()` (enforcing single-line, length, injection, duplicate, answer-echo, unresolved-fact-ID, and path/hash premise checks).
+     - If `TARGETED_FOLLOWUP` and `turn_deadline - clock() >= 4.0s`, tries deterministic `QT-9` probe first, else invokes `MT-10` and validates via `validate_mt10_output()` (enforcing single-line, length, injection, duplicate, answer-echo, unresolved-fact-ID, and path/hash premise checks).
 3. **Finalization (`notes()`, `report()`, `rank()`):** `notes()` and `report()` revalidate ledger items and render conservative outputs (`Inconclusive` under disabled `T-5.1` gates). `rank()` runs in a fresh process with `0` LLM calls using Pareto dominance, Tarjan SCC, and Kahn topological sort.
 
 
