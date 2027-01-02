@@ -178,9 +178,68 @@ def test_run_benchmark_records_all_seven_methods_and_report(
     assert payload["ranking"]["candidate_count"] == 2
     assert payload["aggregate_resources"]["peak_rss_mb"] == 340.0
     assert payload["aggregate_resources"]["peak_used_vram_mb"] == 5200.0
+    assert payload["aggregate_resources"]["vram_scope"] == "total_gpu_device_used"
+    assert payload["harness_config"]["interview_scope"]["scripted_turns_per_candidate"] == 3
+    assert payload["harness_config"]["interview_scope"]["is_full_10_turn_interview"] is False
     assert (out_dir / "efficiency_benchmark.json").is_file()
     report_md = (out_dir / "EFFICIENCY_REPORT.md").read_text(encoding="utf-8")
     assert "`rank`" in report_md
     assert "mock_cpu_baseline" in report_md
+    assert "total_gpu_device_used" in report_md
+    assert "3 scripted interview turns" in report_md
     assert (out_dir / "logs" / "candidate_01_run.log").is_file()
     assert not (out_dir / "harness_runs" / "candidate_01" / "candidate_01_run.log").exists()
+
+
+def test_effective_inference_config_resolves_n_batch_and_offload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(be, "probe_llama_cpp_environment", lambda: {"supports_gpu_offload": True})
+    sub_env_llama = be._build_subprocess_env(  # noqa: SLF001
+        runtime_backend="llama_cpp",
+        model_path="/tmp/fake.gguf",
+        n_ctx=4096,
+        n_gpu_layers=-1,
+        n_threads=None,
+        n_batch=None,
+        flash_attn="true",
+    )
+    cfg_llama = be._resolve_effective_inference_config(  # noqa: SLF001
+        sub_env=sub_env_llama,
+        n_ctx=4096,
+        n_gpu_layers=-1,
+        n_threads=None,
+        n_batch=None,
+        flash_attn="true",
+    )
+    assert cfg_llama["n_batch"] == 512
+    assert cfg_llama["n_batch_source"] == "runtime_config_llama_cpp_default"
+    assert cfg_llama["gpu_offload"]["requested_n_gpu_layers"] == -1
+    assert cfg_llama["gpu_offload"]["supports_gpu_offload"] is True
+    assert cfg_llama["gpu_offload"]["offloaded_layers"] == "unknown"
+    assert cfg_llama["gpu_offload"]["total_layers"] == "unknown"
+
+    sub_env_mock = be._build_subprocess_env(  # noqa: SLF001
+        runtime_backend="mock",
+        model_path=None,
+        n_ctx=None,
+        n_gpu_layers=None,
+        n_threads=None,
+        n_batch=None,
+        flash_attn=None,
+    )
+    cfg_mock = be._resolve_effective_inference_config(  # noqa: SLF001
+        sub_env=sub_env_mock,
+        n_ctx=None,
+        n_gpu_layers=None,
+        n_threads=None,
+        n_batch=None,
+        flash_attn=None,
+    )
+    assert cfg_mock["n_batch"] == "unknown"
+    assert cfg_mock["n_batch_source"] == "unset"
+
+    log_file = tmp_path / "run.log"
+    log_file.write_text("llm_load_tensors: offloaded 29/29 layers to GPU\n", encoding="utf-8")
+    assert be._parse_gpu_offload_from_logs([log_file]) == (29, 29)  # noqa: SLF001
+    assert be._parse_gpu_offload_from_logs([tmp_path / "missing.log"]) == ("unknown", "unknown")  # noqa: SLF001

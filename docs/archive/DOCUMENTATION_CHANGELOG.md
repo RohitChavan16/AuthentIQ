@@ -215,3 +215,11 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
 - Added [`../../tests/unit/test_ownership_evidence_routing.py`](../../tests/unit/test_ownership_evidence_routing.py) validating end-to-end planned `QT-7` `suggested_verbatim` ownership claim routing, grounded `AnswerAnchor` evidence linkage without unrelated-claim leakage, and intact `interviewer_own_not_ownership_evidence` rejection.
 - Added [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md) with exact Kaggle T4 execution commands.
 - `RESEARCH.md` and `SOLUTION.md` were not modified.
+
+## 20. Benchmark Metadata Accuracy & Scope Clarifications (2027-01-02)
+
+- Updated [`../../scripts/bench_efficiency.py`](../../scripts/bench_efficiency.py) so `inference_config` resolves via `runtime_config_from_environment(sub_env)` instead of raw CLI/env lookups (fixing `n_batch=null` when `AUTHENTIQ_N_BATCH` is unset and reporting `"unknown"` with explanation when `n_batch` is unset).
+- Added explicit `gpu_offload` reporting (`requested_n_gpu_layers`, `supports_gpu_offload`, `offloaded_layers`, `total_layers`, and `offload_status_note`) without claiming full offload from `n_gpu_layers=-1` alone.
+- Clarified `vram_scope="total_gpu_device_used"` (`nvidia-smi memory.used` device-wide total VRAM, not isolated per-process VRAM) and `interview_scope` (`3` scripted turns per candidate vs a full `10`-question interview).
+- Updated [`../../tests/unit/test_bench_efficiency.py`](../../tests/unit/test_bench_efficiency.py) and [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md).
+- `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.

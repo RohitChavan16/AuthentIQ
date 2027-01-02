@@ -24,6 +24,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -49,6 +50,14 @@ except ImportError:  # pragma: no cover - optional in local minimal .venv
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = REPO_ROOT / "src"
 STARTER_KIT_DIR = REPO_ROOT / "starter-kit"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from ai_interviewer.llm_gateway.runtime import (  # noqa: E402
+    probe_llama_cpp_environment,
+    runtime_config_from_environment,
+)
+
 COPILOT_PATH = SRC_DIR / "ai_interviewer" / "copilot.py"
 DEFAULT_SCRIPT_PATH = STARTER_KIT_DIR / "examples" / "scripts" / "demo_script.json"
 DEFAULT_JOB_DESCRIPTION = STARTER_KIT_DIR / "ranking" / "job_description.md"
@@ -293,6 +302,13 @@ class ResourceMonitor:
             },
             "vram": {
                 "sampler": "nvidia-smi" if self.gpu_available else "unavailable",
+                "vram_scope": "total_gpu_device_used" if self.gpu_available else "unavailable",
+                "vram_scope_note": (
+                    "Device-wide total GPU memory used reported by nvidia-smi memory.used "
+                    "(not isolated per-process VRAM)."
+                    if self.gpu_available
+                    else "No NVIDIA GPU detected via nvidia-smi."
+                ),
                 "gpu_available": self.gpu_available,
                 "gpu_name": self.gpu_name,
                 "total_vram_mb": self.total_vram_mb,
@@ -452,6 +468,95 @@ def _run_monitored_subprocess(
     return exit_code, wall_seconds, resources
 
 
+def _parse_gpu_offload_from_logs(log_paths: list[Path]) -> tuple[int | str, int | str]:
+    """Parse actual offloaded/total layers from llama.cpp logs if verbose output was emitted."""
+    pattern = re.compile(r"offloaded\s+(\d+)\s*/\s*(\d+)\s+layers\s+to\s+GPU", re.IGNORECASE)
+    for lp in log_paths:
+        if not lp.is_file():
+            continue
+        text = lp.read_text(encoding="utf-8", errors="ignore")
+        match = pattern.search(text)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+    return "unknown", "unknown"
+
+
+def _resolve_effective_inference_config(
+    *,
+    sub_env: dict[str, str],
+    n_ctx: int | None,
+    n_gpu_layers: int | None,
+    n_threads: int | None,
+    n_batch: int | None,
+    flash_attn: str | None,
+) -> dict[str, Any]:
+    """Resolve effective RuntimeConfig using the exact runtime_config_from_environment() flow."""
+    effective_cfg = runtime_config_from_environment(sub_env)
+    explicit_n_batch = n_batch if n_batch is not None else sub_env.get("AUTHENTIQ_N_BATCH")
+    if effective_cfg.n_batch is not None:
+        n_batch_value: int | str = effective_cfg.n_batch
+        n_batch_source = (
+            "explicit_cli_or_env"
+            if explicit_n_batch is not None
+            else "runtime_config_llama_cpp_default"
+        )
+        n_batch_note = (
+            "Explicitly set via CLI/AUTHENTIQ_N_BATCH."
+            if explicit_n_batch is not None
+            else "Resolved by RuntimeConfig._validate_runtime_config() default for backend='llama_cpp'."
+        )
+    else:
+        n_batch_value = "unknown"
+        n_batch_source = "unset"
+        n_batch_note = (
+            f"n_batch is not set for backend='{effective_cfg.backend}' "
+            "(RuntimeConfig only defaults n_batch when backend='llama_cpp')."
+        )
+
+    probe = probe_llama_cpp_environment() if effective_cfg.backend == "llama_cpp" else {}
+    return {
+        "n_ctx": effective_cfg.n_ctx,
+        "n_gpu_layers": effective_cfg.n_gpu_layers,
+        "n_threads": effective_cfg.n_threads,
+        "n_batch": n_batch_value,
+        "n_batch_source": n_batch_source,
+        "n_batch_note": n_batch_note,
+        "flash_attn": effective_cfg.flash_attn,
+        "raw_cli_or_env": {
+            "n_ctx": n_ctx if n_ctx is not None else sub_env.get("AUTHENTIQ_N_CTX"),
+            "n_gpu_layers": n_gpu_layers if n_gpu_layers is not None else sub_env.get("AUTHENTIQ_N_GPU_LAYERS"),
+            "n_threads": n_threads if n_threads is not None else sub_env.get("AUTHENTIQ_N_THREADS"),
+            "n_batch": explicit_n_batch,
+            "flash_attn": flash_attn if flash_attn is not None else sub_env.get("AUTHENTIQ_FLASH_ATTN"),
+        },
+        "gpu_offload": {
+            "requested_n_gpu_layers": effective_cfg.n_gpu_layers,
+            "supports_gpu_offload": probe.get("supports_gpu_offload"),
+            "offloaded_layers": "unknown",
+            "total_layers": "unknown",
+            "offload_status_note": (
+                "n_gpu_layers=-1 requests offloading all layers, and llama_supports_gpu_offload() "
+                "reports CUDA capability, but actual offloaded/total layer counts are 'unknown' "
+                "because LlamaCppRuntime initializes Llama(..., verbose=False) and does not emit "
+                "tensor-load layer counts."
+                if effective_cfg.backend == "llama_cpp"
+                else "Not applicable for mock backend."
+            ),
+        },
+    }
+
+
+def _extract_scripted_turn_count(script_path: Path) -> int | None:
+    try:
+        data = json.loads(script_path.read_text(encoding="utf-8"))
+        turns = data.get("turns")
+        if isinstance(turns, list):
+            return len(turns)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def _extract_calls_from_transcript(transcript_path: Path) -> list[dict[str, Any]]:
     if not transcript_path.is_file():
         return []
@@ -486,18 +591,6 @@ def run_benchmark(
     harness_runs_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
 
-    inference_config = {
-        "n_ctx": n_ctx if n_ctx is not None else os.environ.get("AUTHENTIQ_N_CTX"),
-        "n_gpu_layers": n_gpu_layers if n_gpu_layers is not None else os.environ.get("AUTHENTIQ_N_GPU_LAYERS", "-1"),
-        "n_threads": n_threads if n_threads is not None else os.environ.get("AUTHENTIQ_N_THREADS"),
-        "n_batch": n_batch if n_batch is not None else os.environ.get("AUTHENTIQ_N_BATCH"),
-        "flash_attn": flash_attn if flash_attn is not None else os.environ.get("AUTHENTIQ_FLASH_ATTN"),
-    }
-    env_meta = collect_environment_metadata(
-        runtime_backend=runtime_backend,
-        model_path=model_path,
-        inference_config=inference_config,
-    )
     sub_env = _build_subprocess_env(
         runtime_backend=runtime_backend,
         model_path=model_path,
@@ -506,6 +599,19 @@ def run_benchmark(
         n_threads=n_threads,
         n_batch=n_batch,
         flash_attn=flash_attn,
+    )
+    inference_config = _resolve_effective_inference_config(
+        sub_env=sub_env,
+        n_ctx=n_ctx,
+        n_gpu_layers=n_gpu_layers,
+        n_threads=n_threads,
+        n_batch=n_batch,
+        flash_attn=flash_attn,
+    )
+    env_meta = collect_environment_metadata(
+        runtime_backend=runtime_backend,
+        model_path=model_path,
+        inference_config=inference_config,
     )
     class_spec = f"{COPILOT_PATH}:AuthentIQCopilot"
 
@@ -649,8 +755,21 @@ def run_benchmark(
     if rank_record.get("executed") and rank_record["resources"]["vram"]["peak_used_vram_mb"] is not None:
         all_peak_vram.append(rank_record["resources"]["vram"]["peak_used_vram_mb"])
 
+    # Update GPU offload layer counts if any run log emitted llama.cpp tensor-load details.
+    if runtime_backend == "llama_cpp":
+        offloaded, total = _parse_gpu_offload_from_logs(
+            [Path(r["log_path"]) for r in candidate_records if r.get("log_path")]
+        )
+        env_meta["inference_config"]["gpu_offload"]["offloaded_layers"] = offloaded
+        env_meta["inference_config"]["gpu_offload"]["total_layers"] = total
+        if isinstance(offloaded, int) and isinstance(total, int):
+            env_meta["inference_config"]["gpu_offload"]["offload_status_note"] = (
+                f"Observed {offloaded}/{total} layers offloaded to GPU in runtime logs."
+            )
+
+    scripted_turns = _extract_scripted_turn_count(script_path)
     summary_payload: dict[str, Any] = {
-        "benchmark_version": "1.0",
+        "benchmark_version": "1.1",
         "environment": env_meta,
         "harness_config": {
             "mode": mode,
@@ -658,6 +777,17 @@ def run_benchmark(
             "job_description_path": str(job_description_path),
             "candidates": candidates,
             "sample_interval_s": sample_interval_s,
+            "interview_scope": {
+                "scripted_turns_per_candidate": scripted_turns,
+                "max_protocol_turns": 10,
+                "is_full_10_turn_interview": scripted_turns == 10 if scripted_turns is not None else False,
+                "note": (
+                    f"Each candidate executed {scripted_turns} scripted interview turns "
+                    f"({script_path.name}); this is not a complete 10-question interview benchmark."
+                    if scripted_turns is not None and scripted_turns < 10
+                    else f"Scripted turns per candidate: {scripted_turns}."
+                ),
+            },
         },
         "aggregate_methods": {m: compute_latency_stats(method_timings[m]) for m in ALL_SEVEN_METHODS},
         "preparation_start_per_candidate": {
@@ -672,6 +802,13 @@ def run_benchmark(
         "aggregate_resources": {
             "peak_rss_mb": max(all_peak_rss) if all_peak_rss else None,
             "peak_used_vram_mb": max(all_peak_vram) if all_peak_vram else None,
+            "vram_scope": "total_gpu_device_used" if all_peak_vram else "unavailable",
+            "vram_scope_note": (
+                "Measured via nvidia-smi memory.used (device-wide total GPU memory in use, "
+                "not isolated per-process VRAM)."
+                if all_peak_vram
+                else "No NVIDIA GPU VRAM samples recorded."
+            ),
         },
         "candidates": candidate_records,
         "ranking": rank_record,
@@ -713,6 +850,8 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
     res_agg = payload["aggregate_resources"]
     rank_rec = payload["ranking"]
 
+    gpu_offload = cfg.get("gpu_offload", {})
+    scope_info = payload.get("harness_config", {}).get("interview_scope", {})
     lines: list[str] = [
         "# AuthentIQ — Complete 7-Method Harness Efficiency Report",
         "",
@@ -723,6 +862,8 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
             else "Executed with `MockLLMRuntime` on CPU (local baseline; not a real T4 GGUF measurement)."
         ),
         "",
+        f"> **Interview Scope:** {scope_info.get('note', 'Scripted turn scope not recorded.')}",
+        "",
         "## 1. Environment, Model & Configuration",
         "",
         f"- **Timestamp (UTC):** `{env['timestamp_utc']}`",
@@ -732,7 +873,9 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
         f"- **GPU:** `{env['gpu']['name']}` (`{env['gpu']['total_vram_mb']}` MiB)" if env.get("gpu") else "- **GPU:** `None detected (CPU-only)`",
         f"- **Python:** `{env['python_version']}`",
         f"- **Model Path / Size:** `{model.get('model_path')}` (`{model.get('model_size_bytes')}` bytes)",
-        f"- **Inference Config:** `n_ctx={cfg.get('n_ctx')}`, `n_gpu_layers={cfg.get('n_gpu_layers')}`, `n_threads={cfg.get('n_threads')}`, `n_batch={cfg.get('n_batch')}`, `flash_attn={cfg.get('flash_attn')}`",
+        f"- **Effective Inference Config:** `n_ctx={cfg.get('n_ctx')}`, `n_gpu_layers={cfg.get('n_gpu_layers')}`, `n_threads={cfg.get('n_threads')}`, `n_batch={cfg.get('n_batch')}` (`source={cfg.get('n_batch_source')}`), `flash_attn={cfg.get('flash_attn')}`",
+        f"- **`n_batch` Note:** {cfg.get('n_batch_note')}",
+        f"- **GPU Offload Status:** `requested_n_gpu_layers={gpu_offload.get('requested_n_gpu_layers')}`, `supports_gpu_offload={gpu_offload.get('supports_gpu_offload')}`, `offloaded_layers={gpu_offload.get('offloaded_layers')}`, `total_layers={gpu_offload.get('total_layers')}` — {gpu_offload.get('offload_status_note')}",
         f"- **Dependencies:** `pydantic={deps.get('pydantic')}`, `tree-sitter={deps.get('tree_sitter')}`, `llama-cpp-python={deps.get('llama_cpp_python')}`, `psutil={deps.get('psutil')}`",
         "",
         "## 2. Aggregate Latency Across All Seven Harness Methods",
@@ -789,7 +932,8 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
             "## 4. Memory & VRAM Summary",
             "",
             f"- **Peak Process RSS across all runs:** `{_fmt_num(res_agg['peak_rss_mb'], ' MiB')}`",
-            f"- **Peak Observed Used VRAM across all runs:** `{_fmt_num(res_agg['peak_used_vram_mb'], ' MiB')}`",
+            f"- **Peak Observed Total GPU Used VRAM across all runs (`{res_agg.get('vram_scope')}`):** `{_fmt_num(res_agg['peak_used_vram_mb'], ' MiB')}`",
+            f"- **VRAM Measurement Scope:** {res_agg.get('vram_scope_note')}",
             "",
             "## 5. Verification & Scope Notes",
             "",

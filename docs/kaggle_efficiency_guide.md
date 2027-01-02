@@ -43,7 +43,7 @@ Run across all 6 sample candidates (`candidate_01`–`candidate_06`) plus standa
 ```
 
 Outputs generated in `--out-dir`:
-- `efficiency_benchmark.json` — machine-readable per-call latencies, aggregate stats (`count`, `mean`, `median`, `p95`, `max`, `min`) for all 7 methods (`start`, `suggest`, `asked`, `record`, `notes`, `report`, `rank`), continuous `psutil` RSS (`baseline`, `peak`, `final`), continuous `nvidia-smi` VRAM (`baseline`, `peak`, `final`), hardware, model, inference config, dependency versions, and git commit.
+- `efficiency_benchmark.json` — machine-readable per-call latencies, aggregate stats (`count`, `mean`, `median`, `p95`, `max`, `min`) for all 7 methods (`start`, `suggest`, `asked`, `record`, `notes`, `report`, `rank`), resolved effective `RuntimeConfig` (`n_batch` via `runtime_config_from_environment()`, GPU offload capability and layer counts or `"unknown"`), interview scope (`3` scripted turns vs `10`-turn max), continuous `psutil` RSS (`baseline`, `peak`, `final`), continuous `nvidia-smi` device-wide VRAM (`vram_scope=total_gpu_device_used`), hardware, model, dependency versions, and git commit.
 - `EFFICIENCY_REPORT.md` — human-readable submission-ready Markdown report.
 - `harness_runs/` — official `starter-kit/harness` outputs (`transcript.json`, `latency.json`, `validation.json`, `report.json`, `ranking.json`).
 - `logs/` — subprocess stdout/stderr logs kept strictly outside `harness_runs/`.
