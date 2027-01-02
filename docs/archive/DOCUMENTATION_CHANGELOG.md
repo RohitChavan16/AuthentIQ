@@ -207,3 +207,11 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
   - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md)
   - [`../../README.md`](../../README.md)
 - Preserved all historical Stage 1–4E records; `RESEARCH.md` and `SOLUTION.md` were not modified.
+
+## 19. 7-Method Efficiency Benchmark & Ownership Evidence Routing Validation (2027-01-02)
+
+- Added [`../../scripts/bench_efficiency.py`](../../scripts/bench_efficiency.py) to measure all seven official `starter-kit/harness` methods (`start`, `suggest`, `asked`, `record`, `notes`, `report`, and standalone `rank`) against `AuthentIQCopilot` with non-blocking `psutil` RSS and `nvidia-smi` VRAM sampling, fresh timestamped output directories (`runs/efficiency_bench_<timestamp>/`), isolated `logs/`, machine-readable `efficiency_benchmark.json`, and human-readable `EFFICIENCY_REPORT.md`.
+- Added [`../../tests/unit/test_bench_efficiency.py`](../../tests/unit/test_bench_efficiency.py) covering latency statistics, continuous non-blocking RAM/VRAM sampling, closed `llama_cpp` missing-model guard, and 7-method aggregation/report generation.
+- Added [`../../tests/unit/test_ownership_evidence_routing.py`](../../tests/unit/test_ownership_evidence_routing.py) validating end-to-end planned `QT-7` `suggested_verbatim` ownership claim routing, grounded `AnswerAnchor` evidence linkage without unrelated-claim leakage, and intact `interviewer_own_not_ownership_evidence` rejection.
+- Added [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md) with exact Kaggle T4 execution commands.
+- `RESEARCH.md` and `SOLUTION.md` were not modified.
