@@ -746,3 +746,57 @@ def test_scenario_6_contradictory_answer_and_unsupported_claims_stay_inconclusiv
     assert all(p["verdict"] == "Inconclusive" for p in report["projects"])
     assert report["skills"]["ownership"]["level"] is None
     assert report["skills"]["understanding"]["level"] is None
+
+
+def test_mt08_timeout_budget_stays_within_20s_record_limit() -> None:
+    """MT08_TIMEOUT_SECONDS=7.5 keeps planned and ad-hoc record() paths bounded below 20s."""
+    from ai_interviewer.evaluator.grader import MT08_TIMEOUT_SECONDS, MT09_TIMEOUT_SECONDS
+
+    assert MT08_TIMEOUT_SECONDS == 7.5
+    assert MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS < 18.0
+    assert 8.5 + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 20.0
+
+
+def test_validate_priority3b_t4_runner_structural_validation(tmp_path: Path) -> None:
+    """Structurally validate all 14 T4 runner scenarios, Store QT-4 fixture, and S6 evaluator."""
+    import importlib.util
+
+    runner_path = Path(__file__).resolve().parents[2] / "scripts" / "validate_priority3b_t4.py"
+    spec = importlib.util.spec_from_file_location("validate_priority3b_t4", runner_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    scenarios = mod.build_scenarios()
+    assert len(scenarios) == 14
+    assert len({s["scenario_id"] for s in scenarios}) == 14
+
+    # Verify Store QT-4 question builder against candidate_01
+    params = _stage_candidate("candidate_01", tmp_path, mode="copilot")
+    copilot = AuthentIQCopilot()
+    copilot.start(**params)
+    qt4_q = mod._build_store_qt4_question(copilot)  # noqa: SLF001
+    assert qt4_q is not None
+    assert "Store" in qt4_q.text
+    assert all(f.grounding is not None and f.grounding.full_coverage_allowed for f in qt4_q.expected_facts)
+    assert all(
+        any(a.repo == "selfchat" and a.path == "selfchat/store.py" for a in f.anchors)
+        for f in qt4_q.expected_facts
+    )
+
+    # Verify S6 evaluator checks AttributionConfidenceAssessment.state properly
+    ok_res = {
+        "report": {"verdict": "Inconclusive", "projects": [{"verdict": "Inconclusive"}], "skills": {"ownership": {"level": None}}},
+        "evidence_ledger": [],
+        "judgment_summary": {"attribution_assessments": {"k1": {"state": "inconclusive"}, "k2": {"state": "partially_supported"}}},
+    }
+    status_ok, _ = mod._eval_s6_unsupported_claim(ok_res, copilot)  # noqa: SLF001
+    assert status_ok == "passed"
+
+    bad_res = {
+        "report": {"verdict": "Inconclusive", "projects": [{"verdict": "Inconclusive"}], "skills": {"ownership": {"level": None}}},
+        "evidence_ledger": [],
+        "judgment_summary": {"attribution_assessments": {"k1": {"state": "strongly_supported"}}},
+    }
+    status_bad, _ = mod._eval_s6_unsupported_claim(bad_res, copilot)  # noqa: SLF001
+    assert status_bad == "failed"

@@ -27,7 +27,7 @@ from ai_interviewer.repo_intel.profiler import ProjectProfile
 from ai_interviewer.state_evidence.validators import ValidationContext, normalize, validate_anchor
 from ai_interviewer.utils.answer_guard import classify_non_substantive_answer
 
-MT08_TIMEOUT_SECONDS = 5.0
+MT08_TIMEOUT_SECONDS = 7.5
 MT09_TIMEOUT_SECONDS = 4.0
 _ANSWER_MANIPULATION_PATTERNS = (
     (

@@ -242,11 +242,11 @@ def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) 
 
     from ai_interviewer.evaluator.grader import MT08_TIMEOUT_SECONDS
 
-    assert MT08_TIMEOUT_SECONDS == 5.0
+    assert MT08_TIMEOUT_SECONDS == 7.5
     assert 4.5 + MT08_TIMEOUT_SECONDS + 1.5 <= 20.0
 
     def respond(prompt: BuiltPrompt, _config: GenerationConfig) -> RawGeneration:
-        time.sleep(5.3 if prompt.task_id == "MT-08" else 1.8)
+        time.sleep(7.8 if prompt.task_id == "MT-08" else 1.8)
         return RawGeneration(text='{"fact_results": [], "specificity": "vague", "manipulation_flags": []}' if prompt.task_id == "MT-08" else '{"assertions": []}', finish_reason="stop")
 
     copilot = AuthentIQCopilot()
@@ -279,7 +279,7 @@ def test_combined_mt08_and_mt09_timeouts_return_conservative_feedback(tmp_path) 
 
 
 def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> None:
-    """Directly verify MT08_TIMEOUT_SECONDS=5.0 and MT09_TIMEOUT_SECONDS=4.0 without copilot mock short-circuit."""
+    """Directly verify MT08_TIMEOUT_SECONDS=7.5 and MT09_TIMEOUT_SECONDS=4.0 without copilot mock short-circuit."""
     import threading
     import time
 
@@ -291,9 +291,9 @@ def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> Non
     )
 
     assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS == 8.5
-    assert MT08_TIMEOUT_SECONDS == 5.0
+    assert MT08_TIMEOUT_SECONDS == 7.5
     assert MT09_TIMEOUT_SECONDS == 4.0
-    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 18.0
+    assert DEFAULT_RECORD_MT07_TIMEOUT_SECONDS + MT08_TIMEOUT_SECONDS + MT09_TIMEOUT_SECONDS <= 20.0
 
     observed_timeouts: list[tuple[str, float]] = []
     release = threading.Event()
@@ -320,8 +320,8 @@ def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> Non
         assert res_within.fallback_used is False
         assert [(item.fact_id, item.status) for item in res_within.output.fact_results] == [("fact_1", "covered")]
 
-        # 2. MT-08 at 5.3s (> 5.0s) must time out conservatively
-        res_timeout = grade_answer(_asked_record(), "TTL expiry removes the entry.", gateway=_make_gw(5.3, wait_on_release=True))
+        # 2. MT-08 at 7.8s (> 7.5s) must time out conservatively
+        res_timeout = grade_answer(_asked_record(), "TTL expiry removes the entry.", gateway=_make_gw(7.8, wait_on_release=True))
         assert res_timeout.fallback_used is True
         assert res_timeout.output.fact_results == []
         assert res_timeout.output.specificity == "vague"
@@ -332,8 +332,8 @@ def test_direct_grade_answer_and_extract_assertions_timeout_calibration() -> Non
         assert res_mt09.assertions == ()
 
         assert observed_timeouts == [
-            ("MT-08", 5.0),
-            ("MT-08", 5.0),
+            ("MT-08", 7.5),
+            ("MT-08", 7.5),
             ("MT-09", 4.0),
         ]
     finally:
