@@ -1,0 +1,3774 @@
+{
+  "scenario_id": "S5_b_planned_qt6_ownership",
+  "group": "S5_PlannedOwnership",
+  "description": "Planned QT-6 initial-version / debugging obstacle ownership probe",
+  "question_mode": "planned",
+  "template_id": "QT-6",
+  "runtime_backend": "llama_cpp",
+  "protocol_success": true,
+  "semantic_status": "passed",
+  "semantic_reason": "Planned ownership updated only targeted claim scope (aeb2d262a021::unclassified_contribution::aeb2d262a021); external ownership=None.",
+  "timings_seconds": {
+    "start": 159.4082,
+    "suggest": 0.0003,
+    "asked": 0.0004,
+    "record": 6.3546,
+    "notes": 0.0106,
+    "report": 0.0768,
+    "total_wall": 165.9764
+  },
+  "exceeded_20s_record": false,
+  "question_asked": "In selfchat, what did the initial working version do and what broke first while building it?",
+  "candidate_answer": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line.",
+  "feedback": {
+    "assessment": "Your answer covered the requested technical points.",
+    "evidence": [
+      {
+        "type": "answer",
+        "turn": 1,
+        "quote": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line."
+      },
+      {
+        "type": "commit",
+        "repo": "selfchat",
+        "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+      },
+      {
+        "type": "code",
+        "repo": "selfchat",
+        "path": "selfchat/message.py",
+        "start_line": 1,
+        "end_line": 30
+      }
+    ],
+    "follow_up": null
+  },
+  "notes": {
+    "verified": [
+      {
+        "text": "Process knowledge L2 demonstrated in aeb2d262a021 (aeb2d262a021)",
+        "evidence": [
+          {
+            "type": "answer",
+            "turn": 1,
+            "quote": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line."
+          },
+          {
+            "type": "commit",
+            "repo": "selfchat",
+            "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+          },
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/message.py",
+            "start_line": 1,
+            "end_line": 30
+          }
+        ]
+      }
+    ],
+    "contradicted": [],
+    "unclear": [
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): in plain JavaScript",
+        "evidence": []
+      },
+      {
+        "text": "Verified repo presence for claim in a8e6a4b0b788: and a bot that plays the game in Node without a browser (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "scripts/headless.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "and a bot that plays the game in Node without a browser"
+          }
+        ]
+      },
+      {
+        "text": "Verified repo presence for claim in aeb2d262a021: wrote a Python command-line tool (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/cli.py",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "- Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library."
+          }
+        ]
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): and no image files",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): Wrote 30 unit tests",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): a chat mode",
+        "evidence": []
+      },
+      {
+        "text": "Verified repo presence for claim in a8e6a4b0b788: Used a fixed timestep of 1/60 second and a seeded random number generator (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/config.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "Used a fixed timestep of 1/60 second and a seeded random number generator"
+          }
+        ]
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): touch controls for phones",
+        "evidence": []
+      },
+      {
+        "text": "Verified repo presence for claim in aeb2d262a021: Notes are stored in an append-only file with one JSON object per line (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/store.py",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "Notes are stored in an append-only file with one JSON object per line"
+          }
+        ]
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): so that any river can be replayed from its number",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): word search",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): with no libraries",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): added a Markdown export",
+        "evidence": []
+      },
+      {
+        "text": "Verified repo presence for claim in a8e6a4b0b788: Built a 2D canvas game (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "package.json",
+            "start_line": 1,
+            "end_line": 12
+          },
+          {
+            "type": "resume",
+            "quote": "Built a 2D canvas game"
+          }
+        ]
+      },
+      {
+        "text": "Verified repo presence for claim in a8e6a4b0b788: best score that is kept in the browser (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/storage.js",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "best score that is kept in the browser"
+          }
+        ]
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): using only the standard library",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): Wrote 61 unittest tests",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): no build step",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): which I used to tune the difficulty",
+        "evidence": []
+      },
+      {
+        "text": "Verified repo presence for claim in a8e6a4b0b788: Added pause (awaiting paired conversation corroboration)",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/input.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "Added pause"
+          }
+        ]
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): for quick notes with tags",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in a8e6a4b0b788 (unclear): with the Node.js test runner",
+        "evidence": []
+      },
+      {
+        "text": "Unverified/unconfirmed claim in aeb2d262a021 (unclear): pinning",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (built_a_2d_canvas_game#dbea01406849): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "package.json",
+            "start_line": 1,
+            "end_line": 12
+          },
+          {
+            "type": "resume",
+            "quote": "Built a 2D canvas game"
+          }
+        ]
+      },
+      {
+        "text": "a8e6a4b0b788 (wrote_30_unit_tests#a1b6880788c2): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (added_pause#8b3b8e6dabe8): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/input.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "Added pause"
+          }
+        ]
+      },
+      {
+        "text": "a8e6a4b0b788 (and_a_bot_that_plays_the_game_in_node#04ecdeb61cbd): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "scripts/headless.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "and a bot that plays the game in Node without a browser"
+          }
+        ]
+      },
+      {
+        "text": "a8e6a4b0b788 (and_no_image_files#7fefc39a8f6a): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (best_score_that_is_kept_in_the_browser#ccabda53105f): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/storage.js",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "best score that is kept in the browser"
+          }
+        ]
+      },
+      {
+        "text": "a8e6a4b0b788 (in_plain_javascript#0be29dfc6218): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (no_build_step#c4cae89554c5): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (so_that_any_river_can_be_replayed_from#136a3df6259b): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (touch_controls_for_phones#0b79bb9114ae): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (used_a_fixed_timestep_of_1_60_second_and#9420ec8d5436): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "tlawng-raft",
+            "path": "src/config.js",
+            "start_line": 1,
+            "end_line": 40
+          },
+          {
+            "type": "resume",
+            "quote": "Used a fixed timestep of 1/60 second and a seeded random number generator"
+          }
+        ]
+      },
+      {
+        "text": "a8e6a4b0b788 (which_i_used_to_tune_the_difficulty#017d9a569b5e): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (with_no_libraries#da8445c51a5a): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "a8e6a4b0b788 (with_the_node_js_test_runner#15479684936e): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (wrote_a_python_command_line_tool#1183241bc799): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/cli.py",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "- Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library."
+          }
+        ]
+      },
+      {
+        "text": "aeb2d262a021 (wrote_61_unittest_tests#55cd38019365): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (a_chat_mode#5d9c472fe121): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (added_a_markdown_export#705491530713): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (aeb2d262a021): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "answer",
+            "turn": 1,
+            "quote": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line."
+          },
+          {
+            "type": "commit",
+            "repo": "selfchat",
+            "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+          },
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/message.py",
+            "start_line": 1,
+            "end_line": 30
+          }
+        ]
+      },
+      {
+        "text": "aeb2d262a021 (for_quick_notes_with_tags#e4e93404366c): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (notes_are_stored_in_an_append_only_file#950b36a4f4b5): attribution=inconclusive",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/store.py",
+            "start_line": 1,
+            "end_line": 25
+          },
+          {
+            "type": "resume",
+            "quote": "Notes are stored in an append-only file with one JSON object per line"
+          }
+        ]
+      },
+      {
+        "text": "aeb2d262a021 (pinning#4ac229d0fb4d): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (using_only_the_standard_library#bcedca9f90b4): attribution=inconclusive",
+        "evidence": []
+      },
+      {
+        "text": "aeb2d262a021 (word_search#04bd43190642): attribution=inconclusive",
+        "evidence": []
+      }
+    ]
+  },
+  "report": {
+    "verdict": "Inconclusive",
+    "evidence": [],
+    "summary": "Conservative interview report across 1 recorded turn(s) and 2 project(s) (D4 states: matched_and_relevant=2). Overall and project verdicts remain Inconclusive and skills.ownership.level is null because candidate ownership aggregation (D5), external ownership level derivation (B-01), Author promotion criteria (UQ-5), and Not Author contradiction gating (D6) remain open/disabled. Technical skill assessments — understanding: null (area was uncovered/not_assessed); design_reasoning: null (area was uncovered/not_assessed). Job fit tracks 4 concrete requirement(s) (0 qualitatively evidenced under D7); job_fit levels remain null pending an approved 1..4 rubric.",
+    "projects": [
+      {
+        "name": "Tlawng Raft",
+        "repo": "tlawng-raft",
+        "verdict": "Inconclusive",
+        "evidence": []
+      },
+      {
+        "name": "selfchat",
+        "repo": "selfchat",
+        "verdict": "Inconclusive",
+        "evidence": []
+      }
+    ],
+    "skills": {
+      "ownership": {
+        "level": null,
+        "evidence": []
+      },
+      "understanding": {
+        "level": null,
+        "evidence": []
+      },
+      "design_reasoning": {
+        "level": null,
+        "evidence": []
+      }
+    },
+    "job_fit": [
+      {
+        "requirement": "you have written a complete program or service on your own",
+        "level": null,
+        "evidence": [
+          {
+            "type": "job_description",
+            "quote": "you have written a complete program or service on your own"
+          }
+        ],
+        "assessment_status": "not_assessed"
+      },
+      {
+        "requirement": "you can explain why your project is built the way it is",
+        "level": null,
+        "evidence": [
+          {
+            "type": "job_description",
+            "quote": "you can explain why your project is built the way it is"
+          }
+        ],
+        "assessment_status": "not_assessed"
+      },
+      {
+        "requirement": "you write automated tests for your own code",
+        "level": null,
+        "evidence": [
+          {
+            "type": "job_description",
+            "quote": "you write automated tests for your own code"
+          }
+        ],
+        "assessment_status": "not_assessed"
+      },
+      {
+        "requirement": "you use Git with small, meaningful commits",
+        "level": null,
+        "evidence": [
+          {
+            "type": "job_description",
+            "quote": "you use Git with small, meaningful commits"
+          }
+        ],
+        "assessment_status": "not_assessed"
+      }
+    ],
+    "heuristics": [
+      {
+        "name": "Repository match score",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (Below: unmatched (repo: null); tie: ambiguous)",
+        "source": "Provisional — calibrate on synthetic/sample pairs"
+      },
+      {
+        "name": "Asked-vs-suggested similarity",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (Exact -> verbatim; >= theta -> modified; < theta -> own)",
+        "source": "Provisional — calibrate on paraphrase pairs"
+      },
+      {
+        "name": "Bulk commit file share",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (Above: \"bulk-commit anomaly\" (moderate signal only))",
+        "source": "Provisional — check against genuine repos"
+      },
+      {
+        "name": "Evidence strength weights",
+        "raw_value": "unmeasured",
+        "threshold": "TBD (w_s > w_m > w_w)",
+        "verdict": "not evaluated (Feeds level & verdict sums)",
+        "source": "Provisional"
+      },
+      {
+        "name": "THETA_LEVEL",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (>= THETA_LEVEL -> level L demonstrated)",
+        "source": "Provisional — calibrate via simulation"
+      },
+      {
+        "name": "THETA_A, THETA_NA",
+        "raw_value": "unmeasured",
+        "threshold": "TBD (THETA_NA > THETA_A)",
+        "verdict": "not evaluated (Gates Author / Not Author (D-005))",
+        "source": "Provisional — constrained by 0 false accusations"
+      },
+      {
+        "name": "Q_OWN_MIN",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (Below: blocks Not Author)",
+        "source": "Provisional"
+      },
+      {
+        "name": "MIN_Q",
+        "raw_value": "unmeasured",
+        "threshold": "TBD (<= 10)",
+        "verdict": "not evaluated (Blocks premature question: null)",
+        "source": "Provisional"
+      },
+      {
+        "name": "Label log-prob margin",
+        "raw_value": "unmeasured",
+        "threshold": "TBD",
+        "verdict": "not evaluated (Below: falls back to \"unclear\")",
+        "source": "Provisional — keep only if E-03/E-05 prove value"
+      },
+      {
+        "name": "Resource caps",
+        "raw_value": "unmeasured",
+        "threshold": "TBD (E-11/E-12)",
+        "verdict": "not evaluated (Truncation with caveat)",
+        "source": "Engineering resource cap"
+      }
+    ]
+  },
+  "asked_record": {
+    "turn_index": 1,
+    "asked_text": "In selfchat, what did the initial working version do and what broke first while building it?",
+    "source": "suggested_verbatim",
+    "matched_pq_id": "pq_6129be9d416f",
+    "matched_targets": [
+      "cc04d949"
+    ],
+    "suggested_text": "In selfchat, what did the initial working version do and what broke first while building it?",
+    "similarity": 1.0,
+    "h02_calibrated": false,
+    "h02_threshold_used": 0.25,
+    "topic_changed": false,
+    "classification_scope": "technical_mapped",
+    "mapped_project_id": "aeb2d262a021",
+    "mapped_area": "ownership",
+    "mapped_level": 1,
+    "grounding_mode": "repo_grounded",
+    "mt06_invoked": false,
+    "mt06_fallback_used": false,
+    "mt06_area": null,
+    "mt06_level": null,
+    "mt06_identifiers": [],
+    "disagreement_detected": false,
+    "disagreement_reason": null,
+    "p21_off_topic": false,
+    "protected_attribute_terms": [],
+    "neutral_handling": false,
+    "coverage_updated": true,
+    "checklist_mode": "reused_suggested",
+    "expected_facts": [
+      {
+        "fact_id": "fact_bae49394feee",
+        "text": "Describe what the initial version of selfchat around commit cc04d949 supported.",
+        "anchors": [
+          {
+            "type": "commit",
+            "repo": "selfchat",
+            "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+          },
+          {
+            "type": "code",
+            "repo": "selfchat",
+            "path": "selfchat/message.py",
+            "start_line": 1,
+            "end_line": 30
+          }
+        ],
+        "required": true,
+        "grounding": {
+          "fact_id": "fact_bae49394feee",
+          "structural_valid": true,
+          "structural_status": "valid",
+          "semantic_status": "supported",
+          "assessable": true,
+          "full_coverage_allowed": true,
+          "verified_excerpt_ids": [
+            "anc_0",
+            "anc_1"
+          ],
+          "supporting_span": "2 verified anchor(s)",
+          "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+          "contradiction_detected": false,
+          "project_id": "aeb2d262a021",
+          "repo_name": "selfchat",
+          "validation_method": "deterministic_template",
+          "failure_reason": null
+        },
+        "category": "implementation",
+        "parent_pq_id": "pq_6129be9d416f"
+      },
+      {
+        "fact_id": "fact_e379800fe00c",
+        "text": "Describe an early bug or implementation obstacle encountered while building selfchat.",
+        "anchors": [
+          {
+            "type": "commit",
+            "repo": "selfchat",
+            "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+          }
+        ],
+        "required": true,
+        "grounding": {
+          "fact_id": "fact_e379800fe00c",
+          "structural_valid": true,
+          "structural_status": "valid",
+          "semantic_status": "supported",
+          "assessable": true,
+          "full_coverage_allowed": true,
+          "verified_excerpt_ids": [
+            "anc_0"
+          ],
+          "supporting_span": "1 verified anchor(s)",
+          "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+          "contradiction_detected": false,
+          "project_id": "aeb2d262a021",
+          "repo_name": "selfchat",
+          "validation_method": "deterministic_template",
+          "failure_reason": null
+        },
+        "category": "error_handling",
+        "parent_pq_id": "pq_6129be9d416f"
+      }
+    ],
+    "insufficient_evidence": false,
+    "checklist_reason": null,
+    "pending_checklist": null
+  },
+  "turn_evaluation": {
+    "turn_index": 1,
+    "asked_record": {
+      "turn_index": 1,
+      "asked_text": "In selfchat, what did the initial working version do and what broke first while building it?",
+      "source": "suggested_verbatim",
+      "matched_pq_id": "pq_6129be9d416f",
+      "matched_targets": [
+        "cc04d949"
+      ],
+      "suggested_text": "In selfchat, what did the initial working version do and what broke first while building it?",
+      "similarity": 1.0,
+      "h02_calibrated": false,
+      "h02_threshold_used": 0.25,
+      "topic_changed": false,
+      "classification_scope": "technical_mapped",
+      "mapped_project_id": "aeb2d262a021",
+      "mapped_area": "ownership",
+      "mapped_level": 1,
+      "grounding_mode": "repo_grounded",
+      "mt06_invoked": false,
+      "mt06_fallback_used": false,
+      "mt06_area": null,
+      "mt06_level": null,
+      "mt06_identifiers": [],
+      "disagreement_detected": false,
+      "disagreement_reason": null,
+      "p21_off_topic": false,
+      "protected_attribute_terms": [],
+      "neutral_handling": false,
+      "coverage_updated": true,
+      "checklist_mode": "reused_suggested",
+      "expected_facts": [
+        {
+          "fact_id": "fact_bae49394feee",
+          "text": "Describe what the initial version of selfchat around commit cc04d949 supported.",
+          "anchors": [
+            {
+              "type": "commit",
+              "repo": "selfchat",
+              "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+            },
+            {
+              "type": "code",
+              "repo": "selfchat",
+              "path": "selfchat/message.py",
+              "start_line": 1,
+              "end_line": 30
+            }
+          ],
+          "required": true,
+          "grounding": {
+            "fact_id": "fact_bae49394feee",
+            "structural_valid": true,
+            "structural_status": "valid",
+            "semantic_status": "supported",
+            "assessable": true,
+            "full_coverage_allowed": true,
+            "verified_excerpt_ids": [
+              "anc_0",
+              "anc_1"
+            ],
+            "supporting_span": "2 verified anchor(s)",
+            "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+            "contradiction_detected": false,
+            "project_id": "aeb2d262a021",
+            "repo_name": "selfchat",
+            "validation_method": "deterministic_template",
+            "failure_reason": null
+          },
+          "category": "implementation",
+          "parent_pq_id": "pq_6129be9d416f"
+        },
+        {
+          "fact_id": "fact_e379800fe00c",
+          "text": "Describe an early bug or implementation obstacle encountered while building selfchat.",
+          "anchors": [
+            {
+              "type": "commit",
+              "repo": "selfchat",
+              "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+            }
+          ],
+          "required": true,
+          "grounding": {
+            "fact_id": "fact_e379800fe00c",
+            "structural_valid": true,
+            "structural_status": "valid",
+            "semantic_status": "supported",
+            "assessable": true,
+            "full_coverage_allowed": true,
+            "verified_excerpt_ids": [
+              "anc_0"
+            ],
+            "supporting_span": "1 verified anchor(s)",
+            "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+            "contradiction_detected": false,
+            "project_id": "aeb2d262a021",
+            "repo_name": "selfchat",
+            "validation_method": "deterministic_template",
+            "failure_reason": null
+          },
+          "category": "error_handling",
+          "parent_pq_id": "pq_6129be9d416f"
+        }
+      ],
+      "insufficient_evidence": false,
+      "checklist_reason": null,
+      "pending_checklist": null
+    },
+    "candidate_answer": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line.",
+    "answer_status": "answered",
+    "evaluation": {
+      "fact_results": [
+        {
+          "fact_id": "fact_bae49394feee",
+          "status": "covered"
+        },
+        {
+          "fact_id": "fact_e379800fe00c",
+          "status": "covered"
+        }
+      ],
+      "specificity": "specific_correct",
+      "demonstrated": [
+        "fact_bae49394feee",
+        "fact_e379800fe00c"
+      ],
+      "assertions": [
+        {
+          "text": "an early obstacle was truncated trailing lines without newlines corrupting appends",
+          "kind": "behavior"
+        }
+      ],
+      "manipulation_flags": [],
+      "fallback_used": false,
+      "feedback": {
+        "assessment": "Answer evaluated against the asked question and its validated checklist.",
+        "follow_up": null
+      }
+    },
+    "evaluation_provenance": "runtime_declared",
+    "assertion_verifications": [
+      {
+        "assertion": {
+          "text": "an early obstacle was truncated trailing lines without newlines corrupting appends",
+          "kind": "behavior"
+        },
+        "status": "unverifiable",
+        "anchors": []
+      }
+    ],
+    "evidence_ids": [
+      "ev_81fdff7b90d6",
+      "ev_e2d825ddcf84"
+    ],
+    "fallback_used": false,
+    "fallback_reason": null,
+    "non_evidentiary": false,
+    "non_evidentiary_reason": null,
+    "matched_template_id": "QT-6",
+    "matched_question_type": "history",
+    "matched_targets": [
+      "cc04d949"
+    ],
+    "unassigned_reason": null,
+    "semantic_criterion_tags": []
+  },
+  "evidence_ledger": [
+    {
+      "evidence_id": "ev_c2c88d496c1e",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_97ae587a03ca"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "package.json",
+          "start_line": 1,
+          "end_line": 12
+        },
+        {
+          "type": "resume",
+          "quote": "Built a 2D canvas game"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_57a6ae0d2a30",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_43e10395a797"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "src/config.js",
+          "start_line": 1,
+          "end_line": 40
+        },
+        {
+          "type": "resume",
+          "quote": "Used a fixed timestep of 1/60 second and a seeded random number generator"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_3ae4937f2b6e",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_0bc36cef670b"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "scripts/headless.js",
+          "start_line": 1,
+          "end_line": 40
+        },
+        {
+          "type": "resume",
+          "quote": "and a bot that plays the game in Node without a browser"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_a66d179efbc6",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_d87642441946"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "src/input.js",
+          "start_line": 1,
+          "end_line": 40
+        },
+        {
+          "type": "resume",
+          "quote": "Added pause"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_255cfd34c1c3",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_bb780c1fe650"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "src/storage.js",
+          "start_line": 1,
+          "end_line": 25
+        },
+        {
+          "type": "resume",
+          "quote": "best score that is kept in the browser"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_6a443daa890a",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "aeb2d262a021",
+        "clm_159ee60694e0"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/cli.py",
+          "start_line": 1,
+          "end_line": 25
+        },
+        {
+          "type": "resume",
+          "quote": "- Wrote a Python command-line tool for quick notes with tags, word search, pinning and a chat mode, using only the standard library."
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_26e7445514ce",
+      "source_type": "code",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-CLAIM-CODE-MODERATE",
+      "target": [
+        "aeb2d262a021",
+        "clm_549e07750c62"
+      ],
+      "area": "ownership",
+      "level": 2,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/store.py",
+          "start_line": 1,
+          "end_line": 25
+        },
+        {
+          "type": "resume",
+          "quote": "Notes are stored in an append-only file with one JSON object per line"
+        }
+      ],
+      "produced_by": "T-3.2/claims.verifier",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_da09b40d0652",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_00795fb2b485"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "in plain JavaScript"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_b27adddf54c4",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_72d7c14b9cc2"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "with no libraries"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_27818ea4be20",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_c74d4eb59cfb"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "no build step"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_43d04f172957",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_25fc7f109ea0"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "and no image files"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_a0298830e0d8",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_615d18452a12"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "so that any river can be replayed from its number"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_20cc1da7f7f2",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_32b960142874"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "Wrote 30 unit tests"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_9a50828bd1fd",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_f4d32679c571"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "with the Node.js test runner"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_b7d4285b5404",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_d764ffea5123"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "which I used to tune the difficulty"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_c30368d2c252",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "a8e6a4b0b788",
+        "clm_50abfe8f9339"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "touch controls for phones"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_51d9c1072135",
+      "source_type": "commit",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-BRIEF-COMMIT-FACT",
+      "target": [
+        "a8e6a4b0b788",
+        "commit_history"
+      ],
+      "area": "ownership",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "commit",
+          "repo": "tlawng-raft",
+          "commit": "4a6edab378c4916380e485491f5639944937d7b2"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_43cc4680d6d8",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "a8e6a4b0b788",
+        "code_structure"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "src/config.js",
+          "start_line": 1,
+          "end_line": 20
+        },
+        {
+          "type": "commit",
+          "repo": "tlawng-raft",
+          "commit": "4a6edab378c4916380e485491f5639944937d7b2"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_45e51f341013",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "a8e6a4b0b788",
+        "decision_2d8c7314b4f5"
+      ],
+      "area": "design_reasoning",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "src/storage.js",
+          "start_line": 1,
+          "end_line": 25
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_018d7741e18c",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "a8e6a4b0b788",
+        "decision_c5ec6884f5c2"
+      ],
+      "area": "design_reasoning",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "tlawng-raft",
+          "path": "scripts/check.js",
+          "start_line": 1,
+          "end_line": 25
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_f22bfce43752",
+      "source_type": "build",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-BUILD-FACT",
+      "target": [
+        "a8e6a4b0b788",
+        "build_status"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "build",
+          "repo": "tlawng-raft",
+          "quote": "> tlawng-raft@1.0.0 check > node scripts/check.js ok src/collide.js ok src/config.js ok src/input.js ok src/main.js ok src/render.js ok src/rng.js ok src/spawner.js ok src/storage."
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_63ee6aee0adf",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_bddb8f76c98a"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "using only the standard library"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_68c03f686f64",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_e8625a2e640a"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "for quick notes with tags"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_334808009258",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_6e8fd7d0587a"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "word search"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_50810f4578fc",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_f68c8223d07a"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "pinning"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_b3f8024cc904",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_3b46fa00af59"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "a chat mode"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_ae5643f49c1c",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_bef0870383ac"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "Wrote 61 unittest tests"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_470cb8cb211c",
+      "source_type": "resume",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-UNVERIFIABLE-RESUME-SPAN",
+      "target": [
+        "aeb2d262a021",
+        "clm_8f20ea2f90f1"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "resume",
+          "quote": "added a Markdown export"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_919c7f01e12d",
+      "source_type": "commit",
+      "polarity": "neutral",
+      "strength": "weak",
+      "strength_rule_id": "D12-BRIEF-COMMIT-FACT",
+      "target": [
+        "aeb2d262a021",
+        "commit_history"
+      ],
+      "area": "ownership",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "commit",
+          "repo": "selfchat",
+          "commit": "bbde3d70be5b83fb300ba8b5b4f02e8a8fd9705b"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_b65d58099738",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "aeb2d262a021",
+        "code_structure"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/message.py",
+          "start_line": 1,
+          "end_line": 20
+        },
+        {
+          "type": "commit",
+          "repo": "selfchat",
+          "commit": "bbde3d70be5b83fb300ba8b5b4f02e8a8fd9705b"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_f31e8926a22d",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "aeb2d262a021",
+        "decision_426818e18510"
+      ],
+      "area": "design_reasoning",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/__init__.py",
+          "start_line": 1,
+          "end_line": 3
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_abbfc2174f6e",
+      "source_type": "code",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-CODE-FACT",
+      "target": [
+        "aeb2d262a021",
+        "decision_36af9956a6a0"
+      ],
+      "area": "design_reasoning",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/timefmt.py",
+          "start_line": 1,
+          "end_line": 25
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_3eabe3c5126f",
+      "source_type": "build",
+      "polarity": "neutral",
+      "strength": "moderate",
+      "strength_rule_id": "D12-BRIEF-BUILD-FACT",
+      "target": [
+        "aeb2d262a021",
+        "build_status"
+      ],
+      "area": "understanding",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "build",
+          "repo": "selfchat",
+          "quote": "Listing 'selfchat'... Compiling 'selfchat/__init__.py'... Compiling 'selfchat/__main__.py'... Compiling 'selfchat/cli.py'... Compiling 'selfchat/export.py'... Compiling 'selfchat/m"
+        }
+      ],
+      "produced_by": "T-3.4/brief_renderer",
+      "turn_index": null,
+      "grounding": null
+    },
+    {
+      "evidence_id": "ev_81fdff7b90d6",
+      "source_type": "answer",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-T4.4-ANSWER-CODE-SUPPORT",
+      "target": [
+        "turn",
+        "t1:fact_bae49394feee"
+      ],
+      "area": "ownership",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "answer",
+          "turn": 1,
+          "quote": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line."
+        },
+        {
+          "type": "commit",
+          "repo": "selfchat",
+          "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+        },
+        {
+          "type": "code",
+          "repo": "selfchat",
+          "path": "selfchat/message.py",
+          "start_line": 1,
+          "end_line": 30
+        }
+      ],
+      "produced_by": "T-4.4/evaluator.grader",
+      "turn_index": 1,
+      "grounding": {
+        "fact_id": "fact_bae49394feee",
+        "structural_valid": true,
+        "structural_status": "valid",
+        "semantic_status": "supported",
+        "assessable": true,
+        "full_coverage_allowed": true,
+        "verified_excerpt_ids": [
+          "anc_0",
+          "anc_1"
+        ],
+        "supporting_span": "2 verified anchor(s)",
+        "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+        "contradiction_detected": false,
+        "project_id": "aeb2d262a021",
+        "repo_name": "selfchat",
+        "validation_method": "deterministic_template",
+        "failure_reason": null
+      }
+    },
+    {
+      "evidence_id": "ev_e2d825ddcf84",
+      "source_type": "answer",
+      "polarity": "supports",
+      "strength": "moderate",
+      "strength_rule_id": "D08-T4.4-ANSWER-CODE-SUPPORT",
+      "target": [
+        "turn",
+        "t1:fact_e379800fe00c"
+      ],
+      "area": "ownership",
+      "level": 1,
+      "anchors": [
+        {
+          "type": "answer",
+          "turn": 1,
+          "quote": "The initial version stored JSONL lines and parsed tags; an early obstacle was truncated trailing lines without newlines corrupting appends, handled in Store._ends_in_the_middle_of_a_line."
+        },
+        {
+          "type": "commit",
+          "repo": "selfchat",
+          "commit": "cc04d949a43171ed84cb96f1bc813db14b9f8fca"
+        }
+      ],
+      "produced_by": "T-4.4/evaluator.grader",
+      "turn_index": 1,
+      "grounding": {
+        "fact_id": "fact_e379800fe00c",
+        "structural_valid": true,
+        "structural_status": "valid",
+        "semantic_status": "supported",
+        "assessable": true,
+        "full_coverage_allowed": true,
+        "verified_excerpt_ids": [
+          "anc_0"
+        ],
+        "supporting_span": "1 verified anchor(s)",
+        "explanation": "Deterministic template fact bound to verified repository anchor(s).",
+        "contradiction_detected": false,
+        "project_id": "aeb2d262a021",
+        "repo_name": "selfchat",
+        "validation_method": "deterministic_template",
+        "failure_reason": null
+      }
+    }
+  ],
+  "judgment_summary": {
+    "candidate_understanding": {
+      "area": "understanding",
+      "internal_level": 0,
+      "external_level": null,
+      "null_reason": "not_assessed",
+      "assessed_project_ids": [],
+      "supporting_link_ids": [],
+      "evidence_ids": [],
+      "rationale": "No understanding turns demonstrated level 1+ or were probed across projects (B-07 not_assessed)."
+    },
+    "candidate_design_reasoning": {
+      "area": "design_reasoning",
+      "internal_level": 0,
+      "external_level": null,
+      "null_reason": "not_assessed",
+      "assessed_project_ids": [],
+      "supporting_link_ids": [],
+      "evidence_ids": [],
+      "rationale": "No design_reasoning turns demonstrated level 1+ or were probed across projects (B-07 not_assessed)."
+    },
+    "understanding_assessments": [
+      {
+        "project_id": "a8e6a4b0b788",
+        "demonstrated_level": 0,
+        "null_reason": "not_assessed",
+        "supporting_link_ids": [],
+        "rationale": "Project understanding initialized to not_assessed."
+      },
+      {
+        "project_id": "aeb2d262a021",
+        "demonstrated_level": 0,
+        "null_reason": "not_assessed",
+        "supporting_link_ids": [],
+        "rationale": "Project understanding initialized to not_assessed."
+      }
+    ],
+    "design_reasoning_assessments": [
+      {
+        "project_id": "a8e6a4b0b788",
+        "level_3_why_status": "not_assessed",
+        "level_4_hypothetical_status": "not_assessed",
+        "demonstrated_level": 0,
+        "null_reason": "not_assessed",
+        "hypothetical_adaptations": [],
+        "supporting_link_ids": [],
+        "rationale": "Design reasoning initialized to not_assessed."
+      },
+      {
+        "project_id": "aeb2d262a021",
+        "level_3_why_status": "not_assessed",
+        "level_4_hypothetical_status": "not_assessed",
+        "demonstrated_level": 0,
+        "null_reason": "not_assessed",
+        "hypothetical_adaptations": [],
+        "supporting_link_ids": [],
+        "rationale": "Design reasoning initialized to not_assessed."
+      }
+    ],
+    "contribution_assessments": {
+      "a8e6a4b0b788::unclassified_contribution::in_plain_javascript#0be29dfc6218": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "in_plain_javascript#0be29dfc6218",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::and_a_bot_that_plays_the_game_in_node#04ecdeb61cbd": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "and_a_bot_that_plays_the_game_in_node#04ecdeb61cbd",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::and_no_image_files#7fefc39a8f6a": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "and_no_image_files#7fefc39a8f6a",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::testing::wrote_30_unit_tests#a1b6880788c2": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "testing",
+        "contribution_scope": "wrote_30_unit_tests#a1b6880788c2",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::used_a_fixed_timestep_of_1_60_second_and#9420ec8d5436": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "used_a_fixed_timestep_of_1_60_second_and#9420ec8d5436",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::touch_controls_for_phones#0b79bb9114ae": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "touch_controls_for_phones#0b79bb9114ae",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::so_that_any_river_can_be_replayed_from#136a3df6259b": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "so_that_any_river_can_be_replayed_from#136a3df6259b",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::with_no_libraries#da8445c51a5a": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "with_no_libraries#da8445c51a5a",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::implementation::built_a_2d_canvas_game#dbea01406849": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "implementation",
+        "contribution_scope": "built_a_2d_canvas_game#dbea01406849",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::best_score_that_is_kept_in_the_browser#ccabda53105f": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "best_score_that_is_kept_in_the_browser#ccabda53105f",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::no_build_step#c4cae89554c5": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "no_build_step#c4cae89554c5",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::which_i_used_to_tune_the_difficulty#017d9a569b5e": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "which_i_used_to_tune_the_difficulty#017d9a569b5e",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::added_pause#8b3b8e6dabe8": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "added_pause#8b3b8e6dabe8",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "a8e6a4b0b788::unclassified_contribution::with_the_node_js_test_runner#15479684936e": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "with_the_node_js_test_runner#15479684936e",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::implementation::wrote_a_python_command_line_tool#1183241bc799": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "implementation",
+        "contribution_scope": "wrote_a_python_command_line_tool#1183241bc799",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::a_chat_mode#5d9c472fe121": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "a_chat_mode#5d9c472fe121",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::notes_are_stored_in_an_append_only_file#950b36a4f4b5": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "notes_are_stored_in_an_append_only_file#950b36a4f4b5",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::word_search#04bd43190642": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "word_search#04bd43190642",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::added_a_markdown_export#705491530713": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "added_a_markdown_export#705491530713",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::using_only_the_standard_library#bcedca9f90b4": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "using_only_the_standard_library#bcedca9f90b4",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::testing::wrote_61_unittest_tests#55cd38019365": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "testing",
+        "contribution_scope": "wrote_61_unittest_tests#55cd38019365",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::for_quick_notes_with_tags#e4e93404366c": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "for_quick_notes_with_tags#e4e93404366c",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::pinning#4ac229d0fb4d": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "pinning#4ac229d0fb4d",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 0,
+        "demonstrated_process_level": 0,
+        "null_reason": "not_assessed",
+        "applied_caps": [],
+        "rationale": "Per-(project, category, scope) D1 process assessment initialized; no process evidence has been evaluated yet."
+      },
+      "aeb2d262a021::unclassified_contribution::aeb2d262a021": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "aeb2d262a021",
+        "participation_mode": "unclear",
+        "level_1_what": {
+          "level": 1,
+          "criterion_name": "what",
+          "status": "demonstrated",
+          "null_reason": null,
+          "supporting_link_ids": [
+            "link_42fd00efbb01",
+            "link_5178c84f10a8",
+            "link_9a2a679ad11d",
+            "link_c0f1dec6de11",
+            "link_d276c9401e24"
+          ],
+          "rationale": "Covered turn 1 fact on structured what criterion."
+        },
+        "level_2_how": {
+          "level": 2,
+          "criterion_name": "how",
+          "status": "demonstrated",
+          "null_reason": null,
+          "supporting_link_ids": [
+            "link_42fd00efbb01",
+            "link_5178c84f10a8",
+            "link_9a2a679ad11d",
+            "link_c0f1dec6de11",
+            "link_d276c9401e24"
+          ],
+          "rationale": "Covered turn 1 fact on structured how criterion."
+        },
+        "level_3_why": {
+          "level": 3,
+          "criterion_name": "why",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "level_4_historical_evolution": {
+          "level": 4,
+          "criterion_name": "historical_evolution",
+          "status": "not_assessed",
+          "null_reason": "not_assessed",
+          "supporting_link_ids": [],
+          "rationale": "Criterion has not yet been probed in interview turns."
+        },
+        "uncapped_level": 2,
+        "demonstrated_process_level": 2,
+        "null_reason": null,
+        "applied_caps": [],
+        "rationale": "Updated per-(project, category, scope) D1 criterion records from verified candidate coverage without using PlannedQuestion.level or MT-06 mapped_level."
+      }
+    },
+    "attribution_assessments": {
+      "a8e6a4b0b788::unclassified_contribution::in_plain_javascript#0be29dfc6218": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "in_plain_javascript#0be29dfc6218",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_00795fb2b485"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_1aad1560eb6a",
+          "link_2e5585c2f061",
+          "link_347f26af4253",
+          "link_39bf08c8a5d7",
+          "link_3f2d1f7e7f6f",
+          "link_4bd016ab82a8",
+          "link_50c7a8f07123",
+          "link_570f1e527834",
+          "link_66880cabb364",
+          "link_749ff84b0897",
+          "link_8f19d59b51f0",
+          "link_9451f6eab47d",
+          "link_95de7d733c79",
+          "link_b5308efbd9e0",
+          "link_b5b16356586e",
+          "link_e06a6095536c",
+          "link_e2c63f58c861",
+          "link_ebc4d8360a28",
+          "link_ec1ae2fd5743",
+          "link_ec956d10335d"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::and_a_bot_that_plays_the_game_in_node#04ecdeb61cbd": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "and_a_bot_that_plays_the_game_in_node#04ecdeb61cbd",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_0bc36cef670b"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_3845ef23e4ed"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_04ef540a5d2e",
+          "link_149088232bdc",
+          "link_269382174360",
+          "link_3cbc9fa2f7ed",
+          "link_434176552910",
+          "link_46768fce8b8d",
+          "link_49268a0f23b9",
+          "link_4c87a133463f",
+          "link_6a4d41ae7dd4",
+          "link_70f551d5a331",
+          "link_827a1224e417",
+          "link_858e69bbf6f6",
+          "link_9198f997b4e4",
+          "link_9defe7702a2c",
+          "link_a00b68fd2178",
+          "link_b3b1b4ba2ab8",
+          "link_c26f43df34cd",
+          "link_cd3c023d2c9a",
+          "link_d9e4fddf7d65",
+          "link_f3a660c3509d",
+          "link_f5d72e04cc62"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::and_no_image_files#7fefc39a8f6a": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "and_no_image_files#7fefc39a8f6a",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_25fc7f109ea0"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_165a2638f8a2",
+          "link_1bf7b556a3e5",
+          "link_23601aec6345",
+          "link_278cc326081f",
+          "link_29e49252256f",
+          "link_411ef98f5a38",
+          "link_4ac0cc19634b",
+          "link_81ff744ee132",
+          "link_96a9145e86f2",
+          "link_9fe994579697",
+          "link_b72d5d87ba87",
+          "link_bc53bd002110",
+          "link_d6028f9ad99d",
+          "link_db91a6bcac45",
+          "link_dd4fe2217478",
+          "link_dda0abc02e4e",
+          "link_dda3cb32d6f2",
+          "link_e455a3e390be",
+          "link_e7da041c9cc4",
+          "link_ea82e7282e32"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::testing::wrote_30_unit_tests#a1b6880788c2": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "testing",
+        "contribution_scope": "wrote_30_unit_tests#a1b6880788c2",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_32b960142874"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_0134fb1ce4df",
+          "link_080eef3bad17",
+          "link_0c3df17b9fe1",
+          "link_1799ba36191a",
+          "link_392aeb8701ba",
+          "link_3a5a474e73bf",
+          "link_59b26e650090",
+          "link_5aaaa422d9d0",
+          "link_5e8a8c80c391",
+          "link_6dd3a77186db",
+          "link_74e7fb129fe1",
+          "link_84dc653a427d",
+          "link_a1d332f6a489",
+          "link_b7edb265d997",
+          "link_cc42728280f1",
+          "link_d0c50ed95e80",
+          "link_d6ed99bec2cd",
+          "link_d7daac763f45",
+          "link_fb94bf950660",
+          "link_fe10248fb4cb"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::used_a_fixed_timestep_of_1_60_second_and#9420ec8d5436": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "used_a_fixed_timestep_of_1_60_second_and#9420ec8d5436",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_43e10395a797"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_1b9937794f41"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_061412a2e6ba",
+          "link_06cc7288adf6",
+          "link_120205ce5299",
+          "link_19e7f714c9ff",
+          "link_1ee9a2d02b9a",
+          "link_256df96958ae",
+          "link_2a4db76919b4",
+          "link_3c7b74855b48",
+          "link_3cbbdbbf2c85",
+          "link_42677059c267",
+          "link_4902894e70e8",
+          "link_4b7805d5b8e8",
+          "link_4d21448c0351",
+          "link_599159b5edc4",
+          "link_71b36ac5220b",
+          "link_9c8636c39ca4",
+          "link_c0c2a50da3b3",
+          "link_ccf7b316b0fc",
+          "link_d1537f9642ef",
+          "link_d6f59ff1573b",
+          "link_f5283290aaa9"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::touch_controls_for_phones#0b79bb9114ae": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "touch_controls_for_phones#0b79bb9114ae",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_50abfe8f9339"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_01e58bc7b809",
+          "link_01ec22ac60fe",
+          "link_04722e5a58ae",
+          "link_1970ba271ee0",
+          "link_1cb24401622b",
+          "link_1d49f5f243fb",
+          "link_2f0754d85bf0",
+          "link_2f1bb3e61c41",
+          "link_3cd0ad9cadcf",
+          "link_60dcb0505be4",
+          "link_688fe3005482",
+          "link_8ac088e8f9ca",
+          "link_9c285d8c1fb3",
+          "link_a2c980c93224",
+          "link_a3a6c396b050",
+          "link_c28130b9a678",
+          "link_cc71c92881b9",
+          "link_d01fcbb9eec7",
+          "link_db8da75d0ff5",
+          "link_f85264ff76f3"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::so_that_any_river_can_be_replayed_from#136a3df6259b": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "so_that_any_river_can_be_replayed_from#136a3df6259b",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_615d18452a12"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_0bcf9cc2f30e",
+          "link_1a85a04afa5a",
+          "link_255a792222df",
+          "link_3236530e1b4b",
+          "link_3ebf0115ae06",
+          "link_46dd68bc94d5",
+          "link_4a2b7cb6ef10",
+          "link_4c052aed88e7",
+          "link_751a332c7a7d",
+          "link_75bf6ec4f875",
+          "link_779dcefa09b7",
+          "link_875fd99dfeae",
+          "link_8890a936a4e9",
+          "link_971cfd7628df",
+          "link_a33d3b5f4d62",
+          "link_a82e5f4b1b98",
+          "link_a90aef8c62a8",
+          "link_dc7b5565c01d",
+          "link_f2b90d13eeb9",
+          "link_f2f242264359"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::with_no_libraries#da8445c51a5a": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "with_no_libraries#da8445c51a5a",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_72d7c14b9cc2"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_05146dda603d",
+          "link_12ee6ff1b850",
+          "link_27667ebfcf7c",
+          "link_32f3f07a68ab",
+          "link_5197e73d0de8",
+          "link_5b0002cd486f",
+          "link_5b1b088fcdaf",
+          "link_701ffb9e50f4",
+          "link_7168cff658d8",
+          "link_7b838500e3a7",
+          "link_82ee5c70b277",
+          "link_906ec0e0d3a6",
+          "link_91df2729af1c",
+          "link_b22ed5872088",
+          "link_b90739eaba4c",
+          "link_b942493f90a0",
+          "link_bb61d03bffb0",
+          "link_c0653d671d48",
+          "link_d5ae68f02051",
+          "link_d62167017586"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::implementation::built_a_2d_canvas_game#dbea01406849": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "implementation",
+        "contribution_scope": "built_a_2d_canvas_game#dbea01406849",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_97ae587a03ca"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_a6805e2d12b7"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_0040c5c71daf",
+          "link_0b5bfb14f8e2",
+          "link_164bf144a62d",
+          "link_1f47b69399a7",
+          "link_20389182ffea",
+          "link_3b20e35f176e",
+          "link_456354142707",
+          "link_50f919e6c9e9",
+          "link_5669d514a3dd",
+          "link_76176ef698f0",
+          "link_7beb8736b7c1",
+          "link_82055249460c",
+          "link_8d559763ba29",
+          "link_a7bf5c513535",
+          "link_b740dd79af0c",
+          "link_d0c333a9a51f",
+          "link_dc44f7f10035",
+          "link_dece86ed903e",
+          "link_e99be2145d6d",
+          "link_eaa5e2620924",
+          "link_f49d96934c8c"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::best_score_that_is_kept_in_the_browser#ccabda53105f": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "best_score_that_is_kept_in_the_browser#ccabda53105f",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_bb780c1fe650"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_13ca85d7d8c0"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_002cf06a8e4a",
+          "link_0b58de6e8089",
+          "link_1a83e0cad48b",
+          "link_2be2f3997a7a",
+          "link_3226b2da506c",
+          "link_3ad85ce5c2dc",
+          "link_4902e2ffb213",
+          "link_76ed6200eb34",
+          "link_87a87a57f9dc",
+          "link_8eb448ada8f3",
+          "link_9a09e57631e6",
+          "link_9d6e791d9111",
+          "link_a17ab3d70711",
+          "link_abe263fecee7",
+          "link_bc1ad6335943",
+          "link_bde2ade5aefe",
+          "link_bee4b1267810",
+          "link_bf7fef14a940",
+          "link_c0d26ce0a234",
+          "link_c5e68d6f0782",
+          "link_f400a110b5ee"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::no_build_step#c4cae89554c5": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "no_build_step#c4cae89554c5",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_c74d4eb59cfb"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_155cfd8e6b82",
+          "link_2c8645b4b3cd",
+          "link_3063dba9fed8",
+          "link_3d8becdf0eb0",
+          "link_567cd5f59729",
+          "link_6a30fcf7c71f",
+          "link_8f805cadc8cd",
+          "link_90f84d6372c1",
+          "link_96fe66102ce7",
+          "link_97e2279aaa83",
+          "link_ada07db3a379",
+          "link_b36078d83743",
+          "link_b9980a4fe251",
+          "link_c39ab99afe03",
+          "link_c3c462e7b237",
+          "link_c6356aa4a96f",
+          "link_d5efb7897de1",
+          "link_d76197121846",
+          "link_d94fc04e51e3",
+          "link_fffb8d9d0ffb"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::which_i_used_to_tune_the_difficulty#017d9a569b5e": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "which_i_used_to_tune_the_difficulty#017d9a569b5e",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_d764ffea5123"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_0eb577294029",
+          "link_10a6cdc65512",
+          "link_185b34d7201f",
+          "link_24fb8828daef",
+          "link_54e417825576",
+          "link_5d1b8e4a0432",
+          "link_685644b44a24",
+          "link_7f755b7c4e1a",
+          "link_81e7960cde52",
+          "link_8a9dcf3ab846",
+          "link_94b44770e5df",
+          "link_96844b647b34",
+          "link_9692c2bba7ef",
+          "link_9d32b0b7129a",
+          "link_b50e61a453e0",
+          "link_c809a8cf6140",
+          "link_e5b92027a111",
+          "link_f22dcc39908f",
+          "link_f440e533c1e5",
+          "link_f7be57f60843"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::added_pause#8b3b8e6dabe8": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "added_pause#8b3b8e6dabe8",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_d87642441946"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_c6d577837aff"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_00bacd55424d",
+          "link_044ddc0723a9",
+          "link_072d01e7739b",
+          "link_0854d8d00e4a",
+          "link_0c74fdf0de5d",
+          "link_3404d9e93002",
+          "link_3f698a22a524",
+          "link_44bbc60a6f28",
+          "link_469d7dfed3a0",
+          "link_5617a949363e",
+          "link_5b21e51ba49c",
+          "link_5fbb97b77b56",
+          "link_7521715cb81d",
+          "link_84e1c969e22a",
+          "link_8e8db69c6fbb",
+          "link_96d62c35c740",
+          "link_a93361359ddc",
+          "link_bcfa72cf87b8",
+          "link_c15e8717f1e9",
+          "link_c2070643fcf9",
+          "link_d73910d4bd0b"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "a8e6a4b0b788::unclassified_contribution::with_the_node_js_test_runner#15479684936e": {
+        "project_id": "a8e6a4b0b788",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "with_the_node_js_test_runner#15479684936e",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_f4d32679c571"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_0ed32be63254",
+          "link_1e8d08d6d93d",
+          "link_293ddd276994",
+          "link_3700a0fb766b",
+          "link_4203f79f56e8",
+          "link_489ec6d72af7",
+          "link_500820a52986",
+          "link_515d835cfc8d",
+          "link_5eb2bb986110",
+          "link_6415e1dbaedd",
+          "link_78384ab2673a",
+          "link_828831e216a9",
+          "link_848793cb92d0",
+          "link_8beb95f532f9",
+          "link_ac88b7936e6d",
+          "link_b5092f3c66ea",
+          "link_b71d90d4293d",
+          "link_c9018acffec8",
+          "link_e9ae92a8fb64",
+          "link_ff502ef2eb8e"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::implementation::wrote_a_python_command_line_tool#1183241bc799": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "implementation",
+        "contribution_scope": "wrote_a_python_command_line_tool#1183241bc799",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_159ee60694e0"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_a2fd2f7257f1"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_0732f0b74a33",
+          "link_415a5a8865f7",
+          "link_4c697df40e8e",
+          "link_53bc6bf68f60",
+          "link_66e0bcec08b1",
+          "link_7b40a97b19f2",
+          "link_7ffee57c7f13",
+          "link_8ca626695728",
+          "link_9087cf0bad53",
+          "link_af2b1306df28",
+          "link_d6b5ca42e684",
+          "link_d91aa2aca681",
+          "link_dc4dd6d82b35",
+          "link_e92c21fd306e"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::a_chat_mode#5d9c472fe121": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "a_chat_mode#5d9c472fe121",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_3b46fa00af59"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_227aa2fa3f85",
+          "link_3dcfcdfa5647",
+          "link_43147d15c69e",
+          "link_4682b6511c8c",
+          "link_4c0b482a1760",
+          "link_6669fad50539",
+          "link_8eebdb598ceb",
+          "link_97969dcb2bed",
+          "link_9c57c51c446b",
+          "link_a48139e4ccd1",
+          "link_a4b6499db169",
+          "link_a84035c49210",
+          "link_b67e0f467451"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::notes_are_stored_in_an_append_only_file#950b36a4f4b5": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "notes_are_stored_in_an_append_only_file#950b36a4f4b5",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_549e07750c62"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_2230fcd093ee"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_01cadb211e0e",
+          "link_17a83fc5efe2",
+          "link_2b0d844a2fcb",
+          "link_31744580f4bb",
+          "link_3a3d2537fb0f",
+          "link_4b701a13bfe3",
+          "link_57cd2ab40e7c",
+          "link_7074aa48ec26",
+          "link_b1d88d281dbc",
+          "link_c46298265aa1",
+          "link_c663f31749e3",
+          "link_d9134dd369ce",
+          "link_f23da0517ab4",
+          "link_f3e28d3c7837"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::word_search#04bd43190642": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "word_search#04bd43190642",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_6e8fd7d0587a"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_05f294d42a7a",
+          "link_22a4383428a9",
+          "link_284ac17e06ed",
+          "link_38baf1e95d74",
+          "link_3cc744befa96",
+          "link_4fda98d18de1",
+          "link_84aadd50b54c",
+          "link_9000191050be",
+          "link_a25b2f7039a5",
+          "link_a7ad78f380f3",
+          "link_bbb70150801c",
+          "link_c0bc08243b3b",
+          "link_fcd182d628a8"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::added_a_markdown_export#705491530713": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "added_a_markdown_export#705491530713",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_8f20ea2f90f1"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_06d492fb789b",
+          "link_0b5c6de5cf32",
+          "link_55b8c714d9c2",
+          "link_64cdc34f99b4",
+          "link_66ee6828004e",
+          "link_8406c4495131",
+          "link_889f8b8266cd",
+          "link_96d76234dd61",
+          "link_a0a6288fde4e",
+          "link_ae61783ccd95",
+          "link_cb0126ab989f",
+          "link_f187c18d2afd",
+          "link_f904215913b9"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::using_only_the_standard_library#bcedca9f90b4": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "using_only_the_standard_library#bcedca9f90b4",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_bddb8f76c98a"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_1aafe61c99dc",
+          "link_256756a25659",
+          "link_366fc9e3e476",
+          "link_3da0b74ee35a",
+          "link_5d772158cf38",
+          "link_678512cfff01",
+          "link_70c25d948005",
+          "link_7b35ba1ceea4",
+          "link_aa12a59249f5",
+          "link_ae1410c27fa2",
+          "link_c788d414623b",
+          "link_f3770553a8c0",
+          "link_f603c3e496e9"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::testing::wrote_61_unittest_tests#55cd38019365": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "testing",
+        "contribution_scope": "wrote_61_unittest_tests#55cd38019365",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_bef0870383ac"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_03c2db968651",
+          "link_30ae7abbbd8d",
+          "link_35acbf78a4f1",
+          "link_3f213fa90e82",
+          "link_51012a2cbe49",
+          "link_5b6b40171755",
+          "link_62a847c93c68",
+          "link_6e4d6ee06f01",
+          "link_7cb2c7ec2626",
+          "link_930e8d2754f9",
+          "link_93db2970d068",
+          "link_b819998d8beb",
+          "link_d24117514753"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::for_quick_notes_with_tags#e4e93404366c": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "for_quick_notes_with_tags#e4e93404366c",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_e8625a2e640a"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_00b98e14ae83",
+          "link_17537afe57d1",
+          "link_286c3cab694d",
+          "link_4c0d985c59e0",
+          "link_53b2c6266b36",
+          "link_57f9b6a19040",
+          "link_96f08b093117",
+          "link_9a0a58d5fa82",
+          "link_a8306e03a126",
+          "link_b2f7706c6aac",
+          "link_b35deeab7c50",
+          "link_e7cc73d441d7",
+          "link_eba366691282"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::pinning#4ac229d0fb4d": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "pinning#4ac229d0fb4d",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [
+          "clm_f68c8223d07a"
+        ],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [],
+        "derived_or_self_only_link_ids": [
+          "link_10f65959b7e1",
+          "link_3495998d707f",
+          "link_627a5675feb8",
+          "link_892cb8169846",
+          "link_8d6c098677f6",
+          "link_940ff0e30466",
+          "link_a94a55031669",
+          "link_bcb0f0fdf0ab",
+          "link_cf8369b27280",
+          "link_d22778140b4b",
+          "link_e2583ac3b9e2",
+          "link_e7a2e916a6e3",
+          "link_fc66955f80db"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      },
+      "aeb2d262a021::unclassified_contribution::aeb2d262a021": {
+        "project_id": "aeb2d262a021",
+        "contribution_category": "unclassified_contribution",
+        "contribution_scope": "aeb2d262a021",
+        "participation_mode": "unclear",
+        "state": "inconclusive",
+        "sufficiency_status": "insufficient_or_open",
+        "null_or_inconclusive_reason": "insufficient_independent_corroboration",
+        "participating_claim_ids": [],
+        "corroboration_candidate_link_ids": [],
+        "implementation_only_link_ids": [
+          "link_42fd00efbb01",
+          "link_5178c84f10a8",
+          "link_d276c9401e24"
+        ],
+        "derived_or_self_only_link_ids": [
+          "link_9a2a679ad11d",
+          "link_c0f1dec6de11"
+        ],
+        "contradiction_records": [],
+        "unresolved_conflict_ids": [],
+        "rationale": "Attribution defaults conservatively to inconclusive; code/build/commit/Git-identity/self-reports cannot prove personal authorship alone."
+      }
+    },
+    "unassigned_turn_evaluations": [],
+    "evidence_links_count": 416
+  },
+  "error": null,
+  "runtime_identity": "llama_cpp",
+  "brief_summary": "Prepared interview brief (copilot mode): 2 resume project(s) (2 matched across 2 supplied repository/repositories); claims: 7 verified, 0 contradicted, 16 unverifiable; 4 concrete JD requirement(s) extracted."
+}

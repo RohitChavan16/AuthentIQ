@@ -2,7 +2,7 @@
 
 An offline, evidence-backed AI technical interviewer that verifies resume project claims against committed `main`-branch code, Git history, and build outputs, conducts structured adaptive interviews (`copilot` and `ai_only`), and produces reproducible reports and Pareto-optimal candidate rankings.
 
-> **Verification Highlights:** **6/6** candidates passed the **Real Tesla T4 7-Method Efficiency Benchmark** (`efficiency_t4_20270102_074504`, commit `905c8a8`, `Qwen2.5-7B-Instruct Q4_K_M`, `start` mean `127.78s`, `record` mean `4.14s`, `rank` `0.444s`, peak RSS `4.82 GiB`, peak device VRAM `2.43 GiB`) and **6/6** areas passed **Priority 2 Functional Validation** (`priority2_t4_20270102_083735`, `ai_only`, grounding, repo/answer injection resistance, `repro` determinism, `rank` consistency, 10-question cap). Local `MockLLMRuntime` suites achieved **675 passed, 0 failed, 13 skipped** (post-Stage 4E; historical baseline **619 passed, 13 skipped**; **716** tests currently collected), plus **13/13** on the Kaggle T4 `MT-07` + `EV-01` real-model milestone. See [doc/INDEX.md](doc/INDEX.md) and [doc/testing_and_validation.md](doc/testing_and_validation.md) for full evidence links.
+> **Verification Highlights:** **6/6** candidates passed **Priority 1 — 7-Method T4 Efficiency Benchmark** (`efficiency_t4_20270102_074504`, commit `905c8a8`, `Qwen2.5-7B-Instruct Q4_K_M`, `start` mean `127.78s`, `record` mean `4.14s`, `rank` `0.444s`, peak RSS `4.82 GiB`, peak device VRAM `2.43 GiB`), **6/6** areas passed **Priority 2 — Real-Model Functional Validation** (`priority2_t4_20270102_083735`, `ai_only`, grounding, repo/answer injection resistance, `repro` determinism, `rank` consistency, 10-question cap), and **13/14** scenarios passed **Priority 3B — Real-Model Assessment Quality Validation** (commit `4414726`, `13` passed, `1` inconclusive, `0` failed, `0` protocol failures, `record()` max `15.24s` vs `20s` limit). Local `MockLLMRuntime` full regression achieved **718 passed, 0 failed, 13 skipped** (`733` tests currently collected; `70/70` targeted regression passed on `4414726`), plus **13/13** on the Kaggle T4 `MT-07` + `EV-01` real-model milestone. See [doc/INDEX.md](doc/INDEX.md) and [doc/testing_and_validation.md](doc/testing_and_validation.md) for full evidence links.
 
 ---
 
@@ -83,13 +83,11 @@ AuthentIQ/
 │   ├── testing_and_validation.md # Unified local, mock, real-model, E2E, P1/P2 summary
 │   ├── benchmarks.md          # Canonical Priority 1 T4 efficiency report & Stage 4E results
 │   ├── kaggle_guide.md        # Kaggle T4 efficiency & ownership validation guide
-│   ├── CHANGELOG.md           # Documentation changelog
-│   ├── validation/            # Priority 2 functional validation report
-│   ├── images/                # Architecture & flow diagrams
-│   └── archive/               # Historical planning specs (00–16), engineering logs & policies
+│   ├── validation/            # Priority 2 & Priority 3B validation reports
+│   └── images/                # Architecture & flow diagrams
 ├── artifacts/
-│   ├── test_results/          # Historical full pytest baseline (619 passed)
-│   └── validation/            # Raw Priority 1 & Priority 2 Kaggle JSONs and logs
+│   ├── test_results/          # Full pytest reports (Priority 3B 718 passed; historical 619 baseline)
+│   └── validation/            # Raw Priority 1, Priority 2 & Priority 3B Kaggle JSONs and logs
 ├── src/ai_interviewer/        # Core 11-module Python package (detailed below)
 ├── tests/                     # Unit, integration, security, fairness, robustness, benchmark & scenario suites
 ├── scripts/                   # T4 runtime/structured-output/E-05 benchmark & synthetic fixture scripts
@@ -141,7 +139,7 @@ pip install --no-deps --no-build-isolation -e .
 # Targeted adaptive follow-up & LLM gateway suite (87 tests)
 .\.venv\Scripts\python.exe -m pytest tests/unit/test_llm_gateway.py tests/unit/test_llm_gateway_stage_a.py tests/unit/test_adaptive_decision.py tests/unit/test_interview_memory.py tests/unit/test_mt10_followup.py tests/unit/test_copilot_adaptive_followup.py -v
 
-# Complete test suite (716 tests currently collected; 13 real-model tests skip without local GGUF)
+# Complete test suite (733 tests currently collected; 13 real-model tests skip without local GGUF)
 .\.venv\Scripts\python.exe -m pytest -q
 
 # Focused real-model suite (Linux / Kaggle T4 with local GGUF)
@@ -163,9 +161,10 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 
 | Scope | Environment | Result | Notes |
 |---|---|---|---|
-| **Kaggle T4 7-Method Efficiency Benchmark (`efficiency_t4_20270102_074504`, commit `905c8a8`)** | Kaggle Tesla T4 (`15,360 MiB` VRAM), Python 3.12.3, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`6/6` candidates `exit 0`, `valid=true`, `0` violations; `start` mean `127.78s` (max `139.00s`); `record` mean `4.14s` (max `5.20s`); `rank` `0.444s`** | All 7 harness methods measured (`6` candidates × `3` scripted turns + standalone `rank`). Peak process RSS: `4,935.379 MiB` (`~4.82 GiB`); peak device-wide GPU VRAM (`nvidia-smi`): `2,485 MiB` (`~2.43 GiB`). Report: [doc/benchmarks.md](doc/benchmarks.md); raw JSON: [efficiency_benchmark.json](artifacts/validation/priority1/efficiency_benchmark.json). |
-| **Kaggle T4 Priority 2 Functional Validation (`priority2_t4_20270102_083735`)** | Kaggle Tesla T4, Python 3.12.3, `Qwen2.5-7B-Instruct Q4_K_M`, `llama.cpp`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`6/6` areas PASSED (`all_passed=true`)** | Validated `ai_only` lifecycle, evidence grounding (`4` understanding items), repo/answer injection resistance (`Inconclusive`, Turn 3 `MT-08` timeout cleanly withheld), `harness repro` determinism (`identical=true`), repeated `rank()` consistency, and `10`-question cap (`2 passed in 1.29s`). Report: [doc/validation/PRIORITY_2_VALIDATION.md](doc/validation/PRIORITY_2_VALIDATION.md); evidence: [priority2_validation.json](artifacts/validation/priority2/priority2_validation.json). |
-| **Full `pytest` suite (mocked/local, latest `2027-01-01`)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **675 passed, 0 failed, 13 skipped** (`2955.34s`) | Post-Stage 4E regression run; skipped tests are the 13 real-model `.gguf` tests (`llama_cpp` not installed locally). |
+| **Priority 1 — 7-Method T4 Efficiency Benchmark (`efficiency_t4_20270102_074504`, commit `905c8a8`)** | Kaggle Tesla T4 (`15,360 MiB` VRAM), Python 3.12.3, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`6/6` candidates `exit 0`, `valid=true`, `0` violations; `start` mean `127.78s` (max `139.00s`); `record` mean `4.14s` (max `5.20s`); `rank` `0.444s`** | All 7 harness methods measured (`6` candidates × `3` scripted turns + standalone `rank`). Peak process RSS: `4,935.379 MiB` (`~4.82 GiB`); peak device-wide GPU VRAM (`nvidia-smi`): `2,485 MiB` (`~2.43 GiB`). Report: [doc/benchmarks.md](doc/benchmarks.md); raw JSON: [efficiency_benchmark.json](artifacts/validation/priority1/efficiency_benchmark.json). |
+| **Priority 2 — Real-Model Functional Validation (`priority2_t4_20270102_083735`)** | Kaggle Tesla T4, Python 3.12.3, `Qwen2.5-7B-Instruct Q4_K_M`, `llama.cpp`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`6/6` areas PASSED (`all_passed=true`)** | Validated `ai_only` lifecycle, evidence grounding (`4` understanding items), repo/answer injection resistance (`Inconclusive`, Turn 3 `MT-08` timeout cleanly withheld), `harness repro` determinism (`identical=true`), repeated `rank()` consistency, and `10`-question cap (`2 passed in 1.29s`). Report: [doc/validation/PRIORITY_2_VALIDATION.md](doc/validation/PRIORITY_2_VALIDATION.md); evidence: [priority2_validation.json](artifacts/validation/priority2/priority2_validation.json). |
+| **Priority 3B — Real-Model Assessment Quality Validation (commit `4414726`)** | Kaggle Tesla T4 (`2` visible devices), `Qwen2.5-7B-Instruct Q4_K_M`, `llama_cpp`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`13/14` passed, `1` inconclusive, `0` failed, `0` protocol failures; `record()` max `15.24s` (`0` > `20s`)** | Validated understanding (`S1`), `QT-3` (design rationale, L3, `S2`), `QT-4` (hypothetical adaptation, L4, `S3`), ad-hoc routing (`S4`), `QT-6`/`QT-7` (planned ownership, `S5_b`/`S5_c`), and contradiction/unsupported-claim isolation (`S6`); `S5_a` (`QT-5`, planned ownership) remained `inconclusive` (`0` `MT-08` answer-grader timeouts; aggregate `fallback_count=0`, while `S6_b` logs `mt07_empty_or_fallback` due to empty `MT-07` checklist). Report: [doc/validation/PRIORITY_3B_VALIDATION.md](doc/validation/PRIORITY_3B_VALIDATION.md); summary: [validation_summary.json](artifacts/validation/priority3/validation_summary.json). |
+| **Full `pytest` suite (mocked/local, `18a039c`, `2027-01-02`)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **718 passed, 0 failed, 13 skipped** (`3677.72s`) | Priority 3B sequential full regression (`731` collected); `70/70` targeted regression passed after `4414726`. Report: [artifacts/test_results/priority3b_full_regression/TEST_REPORT.md](artifacts/test_results/priority3b_full_regression/TEST_REPORT.md). |
 | **Full `pytest` suite (mocked/local, historical baseline)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **619 passed, 0 failed, 13 skipped** | Pre-Stage 1–4E baseline preserved in [artifacts/test_results/TEST_REPORT.md](artifacts/test_results/TEST_REPORT.md). |
 | **Kaggle T4 Real-Model Milestone (`MT-07` + `EV-01`)** | Kaggle Linux, Python 3.12.3, pytest 9.2.0, NVIDIA Tesla T4 (`14,911 MiB` visible, `CUDA_VISIBLE_DEVICES=0`), `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python 0.3.38`, `n_ctx=4096` | **13 passed, 0 failed (`67.49s`, exit `0`)** | `MT-07` (`5/5`: simple understanding, multi-step implementation, security middleware, design reasoning, ambiguous evidence) + `EV-01` (`8/8`: direct, partial, unrelated, contradictory, ambiguous, multiple excerpts, truncated, prompt injection). Note: 2 `MT-07` cases (`multi_step_impl` ~1.26s, `security_middleware` ~1.30s) logged `EV-01` gateway timeout fallbacks and passed via accepted fallback behavior. Verified improvements: status-conditioned `EV-01` union JSON schema, deterministic claim-completeness safeguard for ungrounded named technologies, bounded `EV-01` truncated-excerpt payload, concise structured output, and preserved injection/citation safeguards. Does not constitute full end-to-end harness validation. |
 | **Adaptive & Gateway suite** | Windows Python 3.13.7 | **87 passed, 0 failed** | Covers `MT-01`–`MT-10`, Stage A lifecycle, `InterviewMemory`, `validate_mt10_output()`, deadline & timeout fallbacks. |
@@ -177,10 +176,9 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 
 ---
 
-## 8. Known Limitations
+## 8. Design Boundaries & Scope Notes
 
-- **Scope of Real-Model E2E Validation (`9839c65`):** `runs/verified_e2e_20270101_211642` validates `MT-05`/`MT-07`/`EV-01`/`MT-08`/`MT-09`/`MT-06` evidence generation and `understanding` assessment under `20s` per `record()`, **not** full candidate assessment: `design_reasoning` L3/L4 has not yet passed real-model T4 E2E validation, `interviewer_own` ownership turns are intentionally unassigned (`interviewer_own_not_ownership_evidence`), and the full local `pytest` suite has not been re-run after commits `cd62292`–`9839c65` (targeted unit/E2E suites passed locally).
-- **Policy-gated judgment:** `NotAuthorVerdictGate` and `QT-10` contradiction probes are disabled by policy, and `D5`, `B-01`, `UQ-5`, `D6` (with `D7` status preserved) remain `[OPEN]`, so `verdict` is `"Inconclusive"`, `report.evidence` and `projects[].evidence` are `[]`, `skills.ownership.level` and `job_fit[].level` are `null`, and `heuristics[]` exports `"unmeasured"`.
+- **Policy-gated judgment:** `NotAuthorVerdictGate` and `QT-10` (contradiction probe) are disabled by policy, and `D5` (ownership aggregation), `B-01` (external ownership level mapping), `UQ-5` (`Author` promotion sufficiency), `D6` (`Not Author` contradiction gate), and `D7` (`job_fit` numeric level) remain open, so `verdict` is `"Inconclusive"`, `report.evidence` and `projects[].evidence` are `[]`, `skills.ownership.level` and `job_fit[].level` are `null`, and `heuristics[]` exports `"unmeasured"`.
 - **PDF resume extraction:** `ingest/loader.py` validates `%PDF-` header/size only and relies on `resume.txt` for text extraction.
 - **Native C++ cancellation:** `CancellationToken` cancels streaming in Python without native `llama_set_abort_callback`.
 
@@ -191,11 +189,11 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 - [Documentation Index](doc/INDEX.md)
 - [Getting Started Guide](doc/getting_started.md)
 - [Testing & Validation Overview](doc/testing_and_validation.md)
-- [Real Tesla T4 Benchmark Report](doc/benchmarks.md)
-- [Priority 2 Functional Validation Report](doc/validation/PRIORITY_2_VALIDATION.md)
+- [Priority 1 — 7-Method T4 Efficiency Benchmark](doc/benchmarks.md)
+- [Priority 2 — Real-Model Functional Validation](doc/validation/PRIORITY_2_VALIDATION.md)
+- [Priority 3B — Real-Model Assessment Quality Validation](doc/validation/PRIORITY_3B_VALIDATION.md)
 - [Kaggle T4 Execution Guide](doc/kaggle_guide.md)
 - [Architecture Reference](doc/architecture.md)
-- [Documentation Changelog](doc/CHANGELOG.md)
 - [Candidate Research](RESEARCH.md)
 - [Candidate Technical Solution](SOLUTION.md)
 - [Starter-Kit README](starter-kit/README.md)

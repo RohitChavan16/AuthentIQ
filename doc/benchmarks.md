@@ -83,7 +83,7 @@ Prior to Priority 1, isolated `MT-05` (`decision_label`) benchmarks on Kaggle Te
 | **`Selfchat`** | `7.59 s` avg | `7.24 s` avg | `7.20 s` avg |
 | **`Tlawng Raft`** | `7.89 s` avg | `7.47 s` avg | `7.50 s` avg |
 
-*(Raw Stage 4E Kaggle logs are not stored locally; see [engineering_log.md](archive/engineering_log.md) Entry `L-0036`.)*
+*(Raw Stage 4E Kaggle logs are not stored locally; summary metrics above reflect the isolated `MT-05` benchmark run.)*
 
 ---
 

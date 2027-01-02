@@ -1,7 +1,7 @@
 # AuthentIQ Priority 3B — Real Qwen T4 Validation Runbook
 
 **Target Commit:** `18a039c73b0ffec60ba92ed5982a2da838a050ab`  
-**Runner Script:** [validate_priority3b_t4.py](file:///e:/AIML_Projects/AuthentIQ/scripts/validate_priority3b_t4.py)  
+**Runner Script:** [validate_priority3b_t4.py](../../scripts/validate_priority3b_t4.py)
 **Model:** `Qwen2.5-7B-Instruct Q4_K_M` (`llama_cpp`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`)
 
 ---

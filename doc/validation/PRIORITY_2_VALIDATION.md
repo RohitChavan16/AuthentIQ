@@ -43,7 +43,7 @@ All six areas passed (`all_passed = true`). This validation verifies protocol co
 | **5. Ranking consistency** | Repeated `harness rank` on `area2_grounded_cand01` & `area2_cand02` | `0` / `0` | `True` / `True` | Both valid; `ranking_identical: true` (`['candidate_02', 'candidate_01']`) | **PASS** |
 | **6. Ten-question maximum** | `tests/unit/test_priority2_functional_validation.py` | `0` | N/A (`pytest`) | `2 passed in 1.29s` (Python 3.12.3); 11th `suggest()` returns `question: null` | **PASS** |
 
-**Overall Result:** `all_passed = true` ([priority2_validation.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/priority2_validation.json))
+**Overall Result:** `all_passed = true` ([priority2_validation.json](../../artifacts/validation/priority2/priority2_validation.json))
 
 ---
 
@@ -79,19 +79,19 @@ This Priority 2 validation establishes **functional, structural, safety, and det
 
 ## 6. Preserved Evidence Artifacts
 
-All compact validation artifacts are archived under [`artifacts/validation/priority2/`](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/):
+All compact validation artifacts are archived under [`artifacts/validation/priority2/`](../../artifacts/validation/priority2/):
 
-- **Summary:** [priority2_validation.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/priority2_validation.json)
+- **Summary:** [priority2_validation.json](../../artifacts/validation/priority2/priority2_validation.json)
 - **Logs (`logs/`):**
-  - [area1_ai_only.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area1_ai_only.log)
-  - [area2_grounded_cand01.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area2_grounded_cand01.log), [area2_cand02.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area2_cand02.log)
-  - [area3_inj_repo.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area3_inj_repo.log), [area3_inj_answer.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area3_inj_answer.log)
-  - [area4_repro.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area4_repro.log)
-  - [area5_rank1.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area5_rank1.log), [area5_rank2.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area5_rank2.log)
-  - [area6_ten_question_cap.log](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/logs/area6_ten_question_cap.log)
+  - [area1_ai_only.log](../../artifacts/validation/priority2/logs/area1_ai_only.log)
+  - [area2_grounded_cand01.log](../../artifacts/validation/priority2/logs/area2_grounded_cand01.log), [area2_cand02.log](../../artifacts/validation/priority2/logs/area2_cand02.log)
+  - [area3_inj_repo.log](../../artifacts/validation/priority2/logs/area3_inj_repo.log), [area3_inj_answer.log](../../artifacts/validation/priority2/logs/area3_inj_answer.log)
+  - [area4_repro.log](../../artifacts/validation/priority2/logs/area4_repro.log)
+  - [area5_rank1.log](../../artifacts/validation/priority2/logs/area5_rank1.log), [area5_rank2.log](../../artifacts/validation/priority2/logs/area5_rank2.log)
+  - [area6_ten_question_cap.log](../../artifacts/validation/priority2/logs/area6_ten_question_cap.log)
 - **Harness Outputs (`harness_runs/`):**
-  - Area 1: [report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area1_ai_only_cand01/report.json), [transcript.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area1_ai_only_cand01/transcript.json)
-  - Area 2: [report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area2_grounded_cand01/report.json), [transcript.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area2_grounded_cand01/transcript.json)
-  - Area 3: [repo report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area3_inj_repo/report.json), [answer report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area3_inj_answer/report.json)
-  - Area 4: [run1/report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area4_repro_cand01/run1/report.json), [run2/report.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area4_repro_cand01/run2/report.json)
-  - Area 5: [area5_rank1/ranking.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area5_rank1/ranking.json), [area5_rank2/ranking.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/validation/priority2/harness_runs/area5_rank2/ranking.json)
+  - Area 1: [report.json](../../artifacts/validation/priority2/harness_runs/area1_ai_only_cand01/report.json), [transcript.json](../../artifacts/validation/priority2/harness_runs/area1_ai_only_cand01/transcript.json)
+  - Area 2: [report.json](../../artifacts/validation/priority2/harness_runs/area2_grounded_cand01/report.json), [transcript.json](../../artifacts/validation/priority2/harness_runs/area2_grounded_cand01/transcript.json)
+  - Area 3: [repo report.json](../../artifacts/validation/priority2/harness_runs/area3_inj_repo/report.json), [answer report.json](../../artifacts/validation/priority2/harness_runs/area3_inj_answer/report.json)
+  - Area 4: [run1/report.json](../../artifacts/validation/priority2/harness_runs/area4_repro_cand01/run1/report.json), [run2/report.json](../../artifacts/validation/priority2/harness_runs/area4_repro_cand01/run2/report.json)
+  - Area 5: [area5_rank1/ranking.json](../../artifacts/validation/priority2/harness_runs/area5_rank1/ranking.json), [area5_rank2/ranking.json](../../artifacts/validation/priority2/harness_runs/area5_rank2/ranking.json)

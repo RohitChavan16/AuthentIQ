@@ -56,7 +56,19 @@ AuthentIQ separates **probabilistic local LLM tasks** behind a strict gateway fr
      - `decide_next_adaptive_action()` checks `turn < 10`, `followup_depth < 2`, `runtime_declared` provenance, and unresolved required facts.
      - `update_memory_after_turn()` atomically updates `InterviewMemory`.
      - If `TARGETED_FOLLOWUP` and `turn_deadline - clock() >= 4.0s`, tries deterministic `QT-9` probe first, else invokes `MT-10` and validates via `validate_mt10_output()` (enforcing single-line, length, injection, duplicate, answer-echo, unresolved-fact-ID, and path/hash premise checks).
-3. **Finalization (`notes()`, `report()`, `rank()`):** `notes()` and `report()` revalidate ledger items and render conservative outputs (`Inconclusive` under disabled `T-5.1` gates). `rank()` runs in a fresh process with `0` LLM calls using Pareto dominance, Tarjan SCC, and Kahn topological sort.
+3. **Finalization (`notes()`, `report()`, `rank()`):** `notes()` and `report()` revalidate ledger items and render conservative outputs (`Inconclusive` under open policy gates). `rank()` runs in a fresh process with `0` LLM calls using Pareto dominance, Tarjan SCC, and Kahn topological sort.
+
+---
+
+## 4. Conservative Policy Gates (Why Verdicts May Stay `Inconclusive`)
+
+AuthentIQ intentionally refuses to fabricate ownership conclusions or skill levels when evidence is missing, unverified, or governed by uncalibrated policy gates:
+
+- **`D5` (Candidate & Project Ownership Aggregation):** No cross-project ownership rollup formula is enabled, so `report.evidence` and `projects[].evidence` stay empty (`[]`).
+- **`B-01` (External Ownership Level Mapping):** Internal attribution records are tracked, while external `skills.ownership.level` stays `null`.
+- **`UQ-5` (`Author` Promotion Sufficiency):** Qualitative criteria for promoting a candidate to `Author` remain gated (`AttributionSufficiencyStatus = "insufficient_or_open"`).
+- **`D6` (`Not Author` Contradiction Gate):** `allow_not_author=False` is hard-enforced, so contradictions and unsupported resume claims do not automatically label a candidate `Not Author`; overall `verdict` remains `"Inconclusive"`.
+- **`D7` (`job_fit` Numeric Level):** External `1..4` numeric levels for `job_fit[].level` remain `null` until calibrated.
 
 
 ### Interview Execution Flow

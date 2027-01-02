@@ -21,8 +21,7 @@
 | **Pytest Duration** | `3677.72s` (`1:01:17`) |
 | **Wall Stopwatch Duration** | `3679.79s` |
 
-- **Raw Console Log:** [full_test_output.txt](file:///e:/AIML_Projects/AuthentIQ/artifacts/test_results/priority3b_full_regression/full_test_output.txt)
-- **Machine-Readable Summary:** [test_summary.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/test_results/priority3b_full_regression/test_summary.json)
+- **Machine-Readable Summary:** [test_summary.json](test_summary.json)
 
 ---
 

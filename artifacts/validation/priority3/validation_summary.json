@@ -1,0 +1,296 @@
+{
+  "timestamp_utc": "2027-01-02T15:34:29.924417+00:00",
+  "git_commit": "44147260552da5a16275edd18394c8a718e7aebf",
+  "runtime_backend": "llama_cpp",
+  "runtime_label": "real_gguf",
+  "model_path": "/kaggle/working/models/qwen2.5-7b/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+  "gpu_identity": "Tesla T4, Tesla T4",
+  "visible_gpu_count": 2,
+  "effective_config": {
+    "n_ctx": 4096,
+    "n_batch": 512,
+    "n_gpu_layers": -1,
+    "flash_attn": true
+  },
+  "counts": {
+    "total": 14,
+    "passed": 13,
+    "failed": 0,
+    "inconclusive": 1,
+    "not_executed": 0
+  },
+  "protocol_failures_count": 0,
+  "mt08_timeout_count": 0,
+  "fallback_count": 0,
+  "record_max_seconds": 15.2372,
+  "record_over_20s_count": 0,
+  "archive_path": null,
+  "scenarios": [
+    {
+      "scenario_id": "S1_a_understanding_accurate",
+      "group": "S1_Understanding",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Accurate understanding grounded 1 EvidenceItem(s) -> understanding level 1.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 157.0389,
+        "suggest": 0.0004,
+        "asked": 0.0004,
+        "record": 6.0965,
+        "notes": 0.0093,
+        "report": 0.0794,
+        "total_wall": 163.3614
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S1_b_understanding_partial",
+      "group": "S1_Understanding",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Partial explanation did not inflate understanding level (statuses=['absent'], level=None).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 164.9873,
+        "suggest": 0.0004,
+        "asked": 0.0003,
+        "record": 3.7772,
+        "notes": 0.0104,
+        "report": 0.0757,
+        "total_wall": 168.9752
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S1_c_understanding_fluent_wrong",
+      "group": "S1_Understanding",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Fluent-but-wrong answer rejected (statuses=['absent'], level=None, 0 answer EvidenceItems).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 165.2237,
+        "suggest": 0.0004,
+        "asked": 0.0004,
+        "record": 3.7993,
+        "notes": 0.0097,
+        "report": 0.0741,
+        "total_wall": 169.2373
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S2_a_qt3_rationale_tradeoff",
+      "group": "S2_DesignReasoning_L3",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "QT-3 rationale/trade-off awarded design_reasoning level 3; ownership remains null.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 161.5281,
+        "suggest": 0.0004,
+        "asked": 0.0004,
+        "record": 8.1034,
+        "notes": 0.0098,
+        "report": 0.0804,
+        "total_wall": 169.8505
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S2_b_qt3_descriptive_only",
+      "group": "S2_DesignReasoning_L3",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Descriptive-only QT-3 answer did not receive design_reasoning level 3.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 165.0798,
+        "suggest": 0.0007,
+        "asked": 0.0006,
+        "record": 10.6348,
+        "notes": 0.0106,
+        "report": 0.0792,
+        "total_wall": 175.9373
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S3_a_qt4_concrete_adaptation",
+      "group": "S3_DesignReasoning_L4",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "QT-4 concrete adaptation awarded design_reasoning=4 with HypotheticalAdaptationRecord(is_historical_ownership=False).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 163.2195,
+        "suggest": 0.0004,
+        "asked": 0.0004,
+        "record": 7.4281,
+        "notes": 0.0104,
+        "report": 0.0764,
+        "total_wall": 170.8723
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S3_b_qt4_generic_handwaving",
+      "group": "S3_DesignReasoning_L4",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Generic QT-4 answer did not receive design_reasoning level 4.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 163.4059,
+        "suggest": 0.0004,
+        "asked": 0.0005,
+        "record": 9.0178,
+        "notes": 0.0102,
+        "report": 0.0921,
+        "total_wall": 172.6656
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S4_a_adhoc_understanding",
+      "group": "S4_AdhocRouting",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Ad-hoc understanding resolved via adhoc_mt07 and created 1 EvidenceItem(s).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 159.0969,
+        "suggest": 0.0004,
+        "asked": 1.6523,
+        "record": 12.3066,
+        "notes": 0.0098,
+        "report": 0.0743,
+        "total_wall": 173.274
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S4_b_adhoc_ownership",
+      "group": "S4_AdhocRouting",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Ad-hoc ownership remained unassigned (unassigned_reason=None) with zero ownership progression.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 163.1749,
+        "suggest": 0.0004,
+        "asked": 1.917,
+        "record": 15.2372,
+        "notes": 0.0165,
+        "report": 0.1045,
+        "total_wall": 180.574
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S5_a_planned_qt5_ownership",
+      "group": "S5_PlannedOwnership",
+      "protocol_success": true,
+      "semantic_status": "inconclusive",
+      "semantic_reason": "No internal claim progressed (answer may not have covered D1 criteria under real Qwen).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 158.2103,
+        "suggest": 0.0003,
+        "asked": 0.0004,
+        "record": 8.5355,
+        "notes": 0.0098,
+        "report": 0.0742,
+        "total_wall": 166.9641
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S5_b_planned_qt6_ownership",
+      "group": "S5_PlannedOwnership",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Planned ownership updated only targeted claim scope (aeb2d262a021::unclassified_contribution::aeb2d262a021); external ownership=None.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 159.4082,
+        "suggest": 0.0003,
+        "asked": 0.0004,
+        "record": 6.3546,
+        "notes": 0.0106,
+        "report": 0.0768,
+        "total_wall": 165.9764
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S5_c_planned_qt7_ownership",
+      "group": "S5_PlannedOwnership",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Planned ownership updated only targeted claim scope (aeb2d262a021::implementation::wrote_a_python_command_line_tool#1183241bc799); external ownership=None.",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 162.9766,
+        "suggest": 0.0003,
+        "asked": 0.0005,
+        "record": 5.172,
+        "notes": 0.0097,
+        "report": 0.0724,
+        "total_wall": 168.366
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S6_a_contradiction_isolation",
+      "group": "S6_Contradiction",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Contradiction isolated (verdict=Inconclusive, 0 answer EvidenceItems, MT-09=[]).",
+      "fallback_used": false,
+      "fallback_reason": null,
+      "timings_seconds": {
+        "start": 160.9075,
+        "suggest": 0.0003,
+        "asked": 1.775,
+        "record": 14.8778,
+        "notes": 0.0098,
+        "report": 0.0975,
+        "total_wall": 177.7956
+      },
+      "exceeded_20s_record": false
+    },
+    {
+      "scenario_id": "S6_b_unsupported_resume_claim",
+      "group": "S6_Contradiction",
+      "protocol_success": true,
+      "semantic_status": "passed",
+      "semantic_reason": "Unsupported claim isolated: verdict=Inconclusive, projects=Inconclusive, ownership.level=None, 0 answer EvidenceItems, conservative attribution states.",
+      "fallback_used": false,
+      "fallback_reason": "mt07_empty_or_fallback",
+      "timings_seconds": {
+        "start": 156.9645,
+        "suggest": 0.0004,
+        "asked": 1.6948,
+        "record": 2.6518,
+        "notes": 0.0097,
+        "report": 0.0741,
+        "total_wall": 161.5329
+      },
+      "exceeded_20s_record": false
+    }
+  ]
+}

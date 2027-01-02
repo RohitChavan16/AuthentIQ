@@ -56,6 +56,5 @@ None (`0` failed).
 
 ## Artifacts
 
-- [full_test_output.txt](file:///e:/AIML_Projects/AuthentIQ/artifacts/test_results/full_test_output.txt)
-- [test_summary.json](file:///e:/AIML_Projects/AuthentIQ/artifacts/test_results/test_summary.json)
-- [TEST_REPORT.md](file:///e:/AIML_Projects/AuthentIQ/artifacts/test_results/TEST_REPORT.md)
+- [test_summary.json](test_summary.json)
+- [TEST_REPORT.md](TEST_REPORT.md)

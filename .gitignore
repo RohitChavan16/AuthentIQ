@@ -98,3 +98,8 @@ Desktop.ini
 # Keep generated synthetic candidate build.log fixtures trackable alongside starter-kit
 !tests/fixtures/synthetic_candidates/**/build.log
 
+LOCAL_DEVELOPMENT_NOTES.md
+REPOSITORY_COMPLETE_INVENTORY_AUDIT.md
+
+# Internal development documentation
+doc/archive/
