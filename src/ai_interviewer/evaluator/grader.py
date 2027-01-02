@@ -101,6 +101,16 @@ class AnswerEvidenceSpan:
 
 
 @dataclass(frozen=True)
+class FactIdValidationDiagnostics:
+    """Distinguishable MT-08 fact_id validation failure modes (never repairs IDs)."""
+
+    missing_fact_ids: tuple[str, ...] = ()
+    duplicate_fact_ids: tuple[str, ...] = ()
+    unknown_fact_ids: tuple[str, ...] = ()
+    altered_fact_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class GradingResult:
     """Closed-schema MT-08 result with failure state kept explicit."""
 
@@ -110,6 +120,8 @@ class GradingResult:
         "mock_derived", "runtime_declared", "unverified"
     ] = "unverified"
     evaluation_invoked: bool = False
+    failure_reason: str | None = None
+    fact_id_diagnostics: FactIdValidationDiagnostics = FactIdValidationDiagnostics()
 
 
 @dataclass(frozen=True)
@@ -339,6 +351,63 @@ def _checklist(record: AskedTurnRecord) -> list[ExpectedFact]:
     ]
 
 
+def _is_altered_fact_id(raw_id: str, allowed_ids: set[str]) -> bool:
+    """Return True if *raw_id* looks like a mutated form of an allowed fact_id (diagnostic only)."""
+    if raw_id in allowed_ids:
+        return False
+    stripped = raw_id.strip()
+    if stripped in allowed_ids:
+        return True
+    if f"fact_{stripped}" in allowed_ids:
+        return True
+    if stripped.startswith("fact_") and stripped[len("fact_") :] in allowed_ids:
+        return True
+    lowered = stripped.lower()
+    if any(aid.lower() == lowered for aid in allowed_ids):
+        return True
+    if len(stripped) >= 4 and any(aid.endswith(stripped) or stripped.endswith(aid) for aid in allowed_ids):
+        return True
+    return False
+
+
+def _diagnostics_from_gateway_mismatch(
+    error_reason: str | None,
+    allowed_ids: set[str],
+) -> FactIdValidationDiagnostics:
+    """Extract missing/duplicate/unknown/altered fact_ids from gateway mismatch error."""
+    if not error_reason or "MT-08 checklist identity mismatch:" not in error_reason:
+        return FactIdValidationDiagnostics()
+    import ast
+
+    def _extract_list(label: str) -> list[str]:
+        marker = f"{label}="
+        idx = error_reason.find(marker)
+        if idx < 0:
+            return []
+        rest = error_reason[idx + len(marker) :]
+        end = rest.find("]")
+        if end < 0:
+            return []
+        try:
+            parsed = ast.literal_eval(rest[: end + 1])
+            return [str(x) for x in parsed] if isinstance(parsed, list) else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    missing = tuple(_extract_list("missing"))
+    duplicates = tuple(_extract_list("duplicates"))
+    dup_set = set(duplicates)
+    extra = [eid for eid in _extract_list("extra") if eid not in dup_set]
+    unknown = tuple(eid for eid in extra if not _is_altered_fact_id(eid, allowed_ids))
+    altered = tuple(eid for eid in extra if _is_altered_fact_id(eid, allowed_ids))
+    return FactIdValidationDiagnostics(
+        missing_fact_ids=missing,
+        duplicate_fact_ids=duplicates,
+        unknown_fact_ids=unknown,
+        altered_fact_ids=altered,
+    )
+
+
 def grade_answer(
     record: AskedTurnRecord,
     candidate_answer: str,
@@ -357,6 +426,7 @@ def grade_answer(
             ),
             False,
             "unverified",
+            failure_reason=record.checklist_reason or "no_assessable_checklist",
         )
     payload = MT08Input(
         asked_text=record.asked_text,
@@ -369,6 +439,7 @@ def grade_answer(
     response = gateway.invoke("MT-08", payload, timeout_seconds=MT08_TIMEOUT_SECONDS)
     output = MT08Output.model_validate(response.output)
     detected_flags = tuple(sorted(set(output.manipulation_flags) | set(detect_answer_manipulation(candidate_answer))))
+    allowed_ids = {fact.fact_id for fact in facts}
     if response.fallback_used:
         # Gateway fallbacks are caused by timeout, crash, truncation, or schema
         # failure. Their placeholder `absent` values describe no candidate
@@ -382,20 +453,35 @@ def grade_answer(
             True,
             response.evaluation_provenance,
             True,
+            failure_reason=response.error_reason or "mt08_gateway_fallback",
+            fact_id_diagnostics=_diagnostics_from_gateway_mismatch(response.error_reason, allowed_ids),
         )
-
-    allowed_ids = {fact.fact_id for fact in facts}
     # A model omission is not evidence that the candidate omitted the fact.
     # Preserve only explicit, unique, in-scope judgments and mark the whole
     # response non-evidentiary if the checklist is not covered exactly once.
     by_id: dict[str, FactResult] = {}
-    duplicate_or_unknown = False
+    duplicate_ids: list[str] = []
+    unknown_ids: list[str] = []
+    altered_ids: list[str] = []
     for result in output.fact_results:
-        if result.fact_id not in allowed_ids or result.fact_id in by_id:
-            duplicate_or_unknown = True
+        if result.fact_id not in allowed_ids:
+            if _is_altered_fact_id(result.fact_id, allowed_ids):
+                altered_ids.append(result.fact_id)
+            else:
+                unknown_ids.append(result.fact_id)
+            continue
+        if result.fact_id in by_id:
+            duplicate_ids.append(result.fact_id)
             continue
         by_id[result.fact_id] = result
-    incomplete = duplicate_or_unknown or set(by_id) != allowed_ids
+    missing_ids = tuple(f.fact_id for f in facts if f.fact_id not in by_id)
+    fact_id_diag = FactIdValidationDiagnostics(
+        missing_fact_ids=missing_ids,
+        duplicate_fact_ids=tuple(duplicate_ids),
+        unknown_fact_ids=tuple(unknown_ids),
+        altered_fact_ids=tuple(altered_ids),
+    )
+    incomplete = bool(duplicate_ids or unknown_ids or altered_ids or missing_ids)
     final_facts = [] if incomplete else [by_id[f.fact_id] for f in facts]
     final_spec = (
         "no_answer" if not candidate_answer.strip() else "vague"
@@ -450,7 +536,14 @@ def grade_answer(
             "manipulation_flags": list(detected_flags),
         }
     )
-    return GradingResult(clean_output, incomplete, response.evaluation_provenance, True)
+    return GradingResult(
+        clean_output,
+        incomplete,
+        response.evaluation_provenance,
+        True,
+        failure_reason="mt08_incomplete_fact_ids" if incomplete else None,
+        fact_id_diagnostics=fact_id_diag,
+    )
 
 
 def extract_assertions(candidate_answer: str, *, gateway: LLMGateway) -> AssertionExtractionResult:
@@ -598,6 +691,7 @@ __all__ = [
     "AnswerEvidenceSpan",
     "AssertionExtractionResult",
     "AssertionVerification",
+    "FactIdValidationDiagnostics",
     "GradingResult",
     "answer_evidence_quote",
     "classify_non_substantive_answer",

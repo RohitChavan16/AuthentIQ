@@ -974,6 +974,11 @@ class AuthentIQCopilot:
                     assertion_verifications=(),
                     evidence_items=(),
                     fallback_used=True,
+                    fallback_reason=(
+                        "asked_record_unavailable"
+                        if not record_matches
+                        else (fallback_asked.checklist_reason or "session_state_unavailable")
+                    ),
                 )
             self._current_asked_record = None
             return feedback
@@ -1000,6 +1005,7 @@ class AuthentIQCopilot:
                 assertion_verifications=(),
                 evidence_items=(),
                 fallback_used=True,
+                fallback_reason="mock_runtime",
             )
             self._recover_adaptive_memory(rec)
             self._current_asked_record = None
@@ -1046,6 +1052,15 @@ class AuthentIQCopilot:
                     candidate_answer=candidate_answer,
                     feedback_payload=withheld_feedback,
                 )
+                withheld_reason = (
+                    grading.failure_reason
+                    if grading.fallback_used and grading.failure_reason
+                    else (
+                        "mock_derived_evaluation"
+                        if is_mock_derived
+                        else "unverified_evaluation_provenance"
+                    )
+                )
                 self._persist_turn_evaluation(
                     asked_record=rec,
                     candidate_answer=candidate_answer,
@@ -1054,6 +1069,17 @@ class AuthentIQCopilot:
                     evidence_items=(),
                     fallback_used=True,
                     evaluation_provenance=grading.evaluation_provenance,
+                    fallback_reason=withheld_reason,
+                )
+                get_gateway_logger().info(
+                    "Turn evidence diag turn=%d checklist_mode=%s checklist_available=%s checklist_reason=%s "
+                    "provenance=%s fallback_used=True fallback_reason=%s evidence_built=0",
+                    rec.turn_index,
+                    rec.checklist_mode,
+                    bool(rec.expected_facts) and not rec.insufficient_evidence,
+                    rec.checklist_reason or "none",
+                    grading.evaluation_provenance,
+                    withheld_reason,
                 )
                 self._recover_adaptive_memory(rec)
                 self._current_asked_record = None
@@ -1196,6 +1222,7 @@ class AuthentIQCopilot:
                 evidence_items=evidence_items,
                 fallback_used=grading.fallback_used,
                 evaluation_provenance=grading.evaluation_provenance,
+                fallback_reason=grading.failure_reason,
             )
             persisted_turn = True
             full_cov_count = sum(
@@ -1234,16 +1261,18 @@ class AuthentIQCopilot:
                 else []
             )
             get_gateway_logger().info(
-                "Turn evidence diag turn=%d checklist_mode=%s checklist_available=%s "
+                "Turn evidence diag turn=%d checklist_mode=%s checklist_available=%s checklist_reason=%s "
                 "mapped_area=%s mapped_level=%s disagreement=%s "
                 "expected_facts=%d assessable=%d full_coverage=%d grounding_statuses=%s "
                 "grounding_reasons=%s mt08_incomplete=%s mt08_statuses=%s fact_id_match=%s "
-                "provenance=%s fallback_used=%s has_answer_quote=%s has_area=%s has_level=%s "
+                "mt08_missing=%s mt08_dup=%s mt08_unk=%s mt08_alt=%s "
+                "provenance=%s fallback_used=%s fallback_reason=%s has_answer_quote=%s has_area=%s has_level=%s "
                 "valid_repo_anchors=%d evidence_built=%d ledger_before=%d ledger_after=%d "
                 "judgment_links=%d u_level=%s dr_level=%s unassigned=%s",
                 rec.turn_index,
                 rec.checklist_mode,
                 checklist_available,
+                rec.checklist_reason or "none",
                 rec.mapped_area,
                 rec.mapped_level,
                 rec.disagreement_detected,
@@ -1258,8 +1287,13 @@ class AuthentIQCopilot:
                 bool(expected_fact_ids) and not fact_id_match,
                 [r.status for r in fact_results],
                 fact_id_match,
+                list(grading.fact_id_diagnostics.missing_fact_ids),
+                list(grading.fact_id_diagnostics.duplicate_fact_ids),
+                list(grading.fact_id_diagnostics.unknown_fact_ids),
+                list(grading.fact_id_diagnostics.altered_fact_ids),
                 grading.evaluation_provenance,
                 grading.fallback_used,
+                grading.failure_reason or "none",
                 answer_evidence_quote(candidate_answer) is not None,
                 (rec.mapped_area or rec.mt06_area) is not None,
                 (rec.mapped_level or rec.mt06_level) is not None,
@@ -1346,6 +1380,7 @@ class AuthentIQCopilot:
                     assertion_verifications=(),
                     evidence_items=(),
                     fallback_used=True,
+                    fallback_reason="record_exception",
                 )
         self._current_asked_record = None
         assert feedback is not None
@@ -1589,6 +1624,7 @@ class AuthentIQCopilot:
         evidence_items: Sequence[EvidenceItem],
         fallback_used: bool,
         evaluation_provenance: str = "unverified",
+        fallback_reason: str | None = None,
     ) -> int:
         """Retain in-memory session ``TurnEvaluationRecord`` history & update judgment state."""
         try:
@@ -1639,6 +1675,7 @@ class AuthentIQCopilot:
                 assertion_verifications=verification_records,
                 evidence_ids=[item.evidence_id for item in evidence_items],
                 fallback_used=bool(fallback_used),
+                fallback_reason=fallback_reason,
                 non_evidentiary=non_evidentiary,
                 non_evidentiary_reason=non_ev_reason,
                 matched_template_id=matched_template_id,

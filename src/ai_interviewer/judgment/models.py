@@ -469,6 +469,7 @@ class TurnEvaluationRecord(_StrictModel):
     assertion_verifications: list[AssertionVerificationRecord] = Field(default_factory=list)
     evidence_ids: list[NonEmptyText] = Field(default_factory=list)
     fallback_used: bool = False
+    fallback_reason: str | None = None
     non_evidentiary: bool = False
     non_evidentiary_reason: str | None = None
     matched_template_id: NonEmptyText | None = None

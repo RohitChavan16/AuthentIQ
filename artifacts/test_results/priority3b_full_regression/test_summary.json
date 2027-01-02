@@ -1,0 +1,60 @@
+{
+  "completion_timestamp": "2027-01-02T17:59:00+05:30",
+  "repository_root": "E:\\AIML_Projects\\AuthentIQ",
+  "git_branch": "main",
+  "base_commit": "e614930167e54cadfa55bb692f24be4e6c8ed211",
+  "dirty_working_tree": true,
+  "priority3b_modified_files": [
+    "src/ai_interviewer/copilot.py",
+    "src/ai_interviewer/evaluator/grader.py",
+    "src/ai_interviewer/judgment/models.py",
+    "tests/unit/test_priority3b_assessment_reliability.py"
+  ],
+  "collection_command": ".venv\\Scripts\\python.exe -m pytest --collect-only -q",
+  "command": ".venv\\Scripts\\python.exe -m pytest -q",
+  "exit_code": 0,
+  "environment": {
+    "os": "Windows",
+    "python_executable": "E:\\AIML_Projects\\AuthentIQ\\.venv\\Scripts\\python.exe",
+    "python_version": "3.13.7",
+    "pytest_version": "9.2.0",
+    "runtime_backend_default": "mock",
+    "authentiq_model_path": "",
+    "llama_cpp_installed": false
+  },
+  "summary": {
+    "total_collected": 731,
+    "passed": 718,
+    "failed": 0,
+    "skipped": 13,
+    "errors": 0,
+    "pytest_duration_seconds": 3677.72,
+    "pytest_duration_formatted": "1:01:17",
+    "stopwatch_duration_seconds": 3679.79
+  },
+  "failed_tests": [],
+  "real_model_tests": {
+    "executed": 0,
+    "skipped": 13,
+    "skip_reason": "Real local GGUF/llama_cpp runtime unavailable (installed=False, version_matches_pinned=False, supports_gpu_offload=None, AUTHENTIQ_MODEL_PATH='')",
+    "files": {
+      "tests/unit/test_atomic_checklists_real_model.py": {
+        "collected": 5,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 5
+      },
+      "tests/unit/test_fact_grounding_real_model.py": {
+        "collected": 8,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 8
+      }
+    }
+  },
+  "latency_and_budget_notes": {
+    "mock_lifecycle_and_budget_tests_passed": true,
+    "real_t4_latency_claimed": false,
+    "note": "Windows MockLLMRuntime sequential run passed all latency-sensitive lifecycle and budget-bounded tests (including test_copilot_asked_and_record_lifecycle_and_latencies); real Tesla T4 latency requires separate Kaggle T4 validation."
+  }
+}
