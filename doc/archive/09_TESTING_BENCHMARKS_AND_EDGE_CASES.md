@@ -1,5 +1,7 @@
 # 09 — Testing, Benchmarks and Edge Cases
 
+> **Historical Planning Document (Pre-Implementation Archive):** Written before tests were implemented. For current local, mock, real-model, Priority 1, and Priority 2 testing evidence, see [doc/testing_and_validation.md](../testing_and_validation.md).
+
 Tags are defined in [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md). Requirement IDs are in [`02_REQUIREMENTS_AND_CONSTRAINTS.md`](02_REQUIREMENTS_AND_CONSTRAINTS.md). Experiments `E-01`–`E-12` are in [`04_LOCAL_MODEL_AND_HARDWARE.md`](04_LOCAL_MODEL_AND_HARDWARE.md). Module names are in [`05_SYSTEM_ARCHITECTURE_AND_MODULES.md`](05_SYSTEM_ARCHITECTURE_AND_MODULES.md).
 
 **Status: No tests or benchmarks have been executed yet.** No result is claimed as passing.

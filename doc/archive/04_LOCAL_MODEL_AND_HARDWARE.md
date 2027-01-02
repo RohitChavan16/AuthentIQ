@@ -1,5 +1,7 @@
 # 04 — Local Model and Hardware Strategy
 
+> **Historical Planning Document (Pre-Implementation Archive):** Written prior to T4 execution (`§8` was left empty at planning time). For completed real Tesla T4 benchmarks (`Qwen2.5-7B-Instruct Q4_K_M`), see [doc/benchmarks.md](../benchmarks.md) and [doc/validation/PRIORITY_2_VALIDATION.md](../validation/PRIORITY_2_VALIDATION.md).
+
 Tags are defined in [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md). Requirement IDs are in [`02_REQUIREMENTS_AND_CONSTRAINTS.md`](02_REQUIREMENTS_AND_CONSTRAINTS.md). Source legend is in [`03_RESEARCH_PLAN_AND_READING_LIST.md`](03_RESEARCH_PLAN_AND_READING_LIST.md) §0.
 
 **Status: no model, runtime, or submission form is chosen yet (`D-M1`–`D-M7` remain `Open`).** Measured results in Section 9 remain empty until executed on target T4 hardware.

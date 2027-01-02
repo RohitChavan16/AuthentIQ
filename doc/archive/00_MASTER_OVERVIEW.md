@@ -1,5 +1,7 @@
 # 00 — Master Overview: AuthentIQ
 
+> **Historical Planning Document (Pre-Implementation Archive):** Written before `src/ai_interviewer/` was implemented. For current architecture, setup, testing, and T4 benchmarks, see [doc/INDEX.md](../INDEX.md).
+
 Planning and architecture package for **AuthentIQ**, an AI-powered technical interviewer for the Assessment AI Interviewer track (solo, 1 NVIDIA T4 16 GB VRAM / 30 GB RAM, local models only, no network at runtime).
 
 **Status:** Reconciled against the official problem statement PDF (`AI_Interviewer_Problem_Statement.pdf`) and the organiser-provided `starter-kit/`. **Documentation only — no implementation code exists, and `starter-kit/` has not been modified.** Remaining blockers before implementation starts are listed in Section 6 and `14` Section 5.

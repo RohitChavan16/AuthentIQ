@@ -1,0 +1,814 @@
+{
+  "benchmark_version": "1.1",
+  "environment": {
+    "timestamp_utc": "2027-01-02T07:45:05.645980+00:00",
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "system": "Linux",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "cpu_count": 4,
+    "host_ram_total_mb": 32098.8,
+    "gpu": {
+      "name": "Tesla T4",
+      "total_vram_mb": 15360.0,
+      "used_vram_mb": 3.0
+    },
+    "python_version": "3.12.3",
+    "git": {
+      "commit": "905c8a80abaa1d8b36b1884df2f542ecebe0066a",
+      "dirty": true
+    },
+    "model": {
+      "runtime_backend": "llama_cpp",
+      "runtime_label": "real_gguf",
+      "model_path": "/kaggle/working/models/qwen2.5-7b/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+      "model_size_bytes": 3993201344
+    },
+    "inference_config": {
+      "n_ctx": 4096,
+      "n_gpu_layers": -1,
+      "n_threads": null,
+      "n_batch": 512,
+      "n_batch_source": "runtime_config_llama_cpp_default",
+      "n_batch_note": "Resolved by RuntimeConfig._validate_runtime_config() default for backend='llama_cpp'.",
+      "flash_attn": true,
+      "raw_cli_or_env": {
+        "n_ctx": 4096,
+        "n_gpu_layers": -1,
+        "n_threads": null,
+        "n_batch": null,
+        "flash_attn": "true"
+      },
+      "gpu_offload": {
+        "requested_n_gpu_layers": -1,
+        "supports_gpu_offload": true,
+        "offloaded_layers": "unknown",
+        "total_layers": "unknown",
+        "offload_status_note": "n_gpu_layers=-1 requests offloading all layers, and llama_supports_gpu_offload() reports CUDA capability, but actual offloaded/total layer counts are 'unknown' because LlamaCppRuntime initializes Llama(..., verbose=False) and does not emit tensor-load layer counts."
+      }
+    },
+    "dependencies": {
+      "pydantic": "2.14.4",
+      "tree_sitter": "0.27.0",
+      "tree_sitter_language_pack": "0.13.0",
+      "llama_cpp_python": "0.3.38",
+      "psutil": "7.2.2",
+      "pytest": "9.2.0"
+    }
+  },
+  "harness_config": {
+    "mode": "copilot",
+    "script_path": "/kaggle/working/AuthentIQ/starter-kit/examples/scripts/demo_script.json",
+    "job_description_path": "/kaggle/working/AuthentIQ/starter-kit/ranking/job_description.md",
+    "candidates": [
+      "candidate_01",
+      "candidate_02",
+      "candidate_03",
+      "candidate_04",
+      "candidate_05",
+      "candidate_06"
+    ],
+    "sample_interval_s": 0.25,
+    "interview_scope": {
+      "scripted_turns_per_candidate": 3,
+      "max_protocol_turns": 10,
+      "is_full_10_turn_interview": false,
+      "note": "Each candidate executed 3 scripted interview turns (demo_script.json); this is not a complete 10-question interview benchmark."
+    }
+  },
+  "aggregate_methods": {
+    "start": {
+      "count": 6,
+      "mean_seconds": 127.774847,
+      "median_seconds": 133.480733,
+      "p95_seconds": 138.447361,
+      "max_seconds": 139.002454,
+      "min_seconds": 103.50001
+    },
+    "suggest": {
+      "count": 18,
+      "mean_seconds": 0.00049,
+      "median_seconds": 0.000513,
+      "p95_seconds": 0.000711,
+      "max_seconds": 0.000893,
+      "min_seconds": 0.000266
+    },
+    "asked": {
+      "count": 18,
+      "mean_seconds": 0.000592,
+      "median_seconds": 0.000564,
+      "p95_seconds": 0.000686,
+      "max_seconds": 0.000942,
+      "min_seconds": 0.000497
+    },
+    "record": {
+      "count": 18,
+      "mean_seconds": 4.144498,
+      "median_seconds": 3.783301,
+      "p95_seconds": 5.053867,
+      "max_seconds": 5.202039,
+      "min_seconds": 3.039653
+    },
+    "notes": {
+      "count": 18,
+      "mean_seconds": 0.008767,
+      "median_seconds": 0.00916,
+      "p95_seconds": 0.012098,
+      "max_seconds": 0.019261,
+      "min_seconds": 0.003782
+    },
+    "report": {
+      "count": 6,
+      "mean_seconds": 0.096039,
+      "median_seconds": 0.089944,
+      "p95_seconds": 0.112797,
+      "max_seconds": 0.114378,
+      "min_seconds": 0.086202
+    },
+    "rank": {
+      "count": 1,
+      "mean_seconds": 0.444212,
+      "median_seconds": 0.444212,
+      "p95_seconds": null,
+      "max_seconds": 0.444212,
+      "min_seconds": 0.444212
+    }
+  },
+  "preparation_start_per_candidate": {
+    "candidate_01": 134.259339,
+    "candidate_02": 132.702128,
+    "candidate_03": 136.782081,
+    "candidate_04": 103.50001,
+    "candidate_05": 120.40307,
+    "candidate_06": 139.002454
+  },
+  "suggestion_calls_per_candidate": {
+    "candidate_01": [
+      0.000536,
+      0.000893,
+      0.000287
+    ],
+    "candidate_02": [
+      0.000525,
+      0.0003,
+      0.000483
+    ],
+    "candidate_03": [
+      0.000679,
+      0.000294,
+      0.000502
+    ],
+    "candidate_04": [
+      0.000586,
+      0.000398,
+      0.000578
+    ],
+    "candidate_05": [
+      0.000501,
+      0.000266,
+      0.000544
+    ],
+    "candidate_06": [
+      0.0006,
+      0.000301,
+      0.00054
+    ]
+  },
+  "answer_evaluation_record_per_candidate": {
+    "candidate_01": [
+      5.026504,
+      5.202039,
+      3.661076
+    ],
+    "candidate_02": [
+      3.755987,
+      3.540556,
+      5.027719
+    ],
+    "candidate_03": [
+      4.925586,
+      3.481041,
+      4.7464
+    ],
+    "candidate_04": [
+      3.810615,
+      3.639662,
+      5.027679
+    ],
+    "candidate_05": [
+      3.039653,
+      3.14933,
+      4.619647
+    ],
+    "candidate_06": [
+      3.686728,
+      3.235229,
+      5.025505
+    ]
+  },
+  "aggregate_resources": {
+    "peak_rss_mb": 4935.379,
+    "peak_used_vram_mb": 2485.0,
+    "vram_scope": "total_gpu_device_used",
+    "vram_scope_note": "Measured via nvidia-smi memory.used (device-wide total GPU memory in use, not isolated per-process VRAM)."
+  },
+  "candidates": [
+    {
+      "candidate_id": "candidate_01",
+      "exit_code": 0,
+      "wall_seconds": 148.887949,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 134.259339,
+      "suggest_calls_seconds": [
+        0.000536,
+        0.000893,
+        0.000287
+      ],
+      "record_calls_seconds": [
+        5.026504,
+        5.202039,
+        3.661076
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 134.259339,
+          "median_seconds": 134.259339,
+          "p95_seconds": null,
+          "max_seconds": 134.259339,
+          "min_seconds": 134.259339
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.000572,
+          "median_seconds": 0.000536,
+          "p95_seconds": 0.000857,
+          "max_seconds": 0.000893,
+          "min_seconds": 0.000287
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.00066,
+          "median_seconds": 0.000542,
+          "p95_seconds": 0.000902,
+          "max_seconds": 0.000942,
+          "min_seconds": 0.000497
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 4.629873,
+          "median_seconds": 5.026504,
+          "p95_seconds": 5.184486,
+          "max_seconds": 5.202039,
+          "min_seconds": 3.661076
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.012942,
+          "median_seconds": 0.009853,
+          "p95_seconds": 0.01832,
+          "max_seconds": 0.019261,
+          "min_seconds": 0.009711
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.087713,
+          "median_seconds": 0.087713,
+          "p95_seconds": null,
+          "max_seconds": 0.087713,
+          "min_seconds": 0.087713
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 524,
+          "baseline_rss_mb": 12.621,
+          "peak_rss_mb": 4935.215,
+          "final_rss_mb": 617.574
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 525,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_01",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_01_run.log"
+    },
+    {
+      "candidate_id": "candidate_02",
+      "exit_code": 0,
+      "wall_seconds": 145.826894,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 132.702128,
+      "suggest_calls_seconds": [
+        0.000525,
+        0.0003,
+        0.000483
+      ],
+      "record_calls_seconds": [
+        3.755987,
+        3.540556,
+        5.027719
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 132.702128,
+          "median_seconds": 132.702128,
+          "p95_seconds": null,
+          "max_seconds": 132.702128,
+          "min_seconds": 132.702128
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.000436,
+          "median_seconds": 0.000483,
+          "p95_seconds": 0.000521,
+          "max_seconds": 0.000525,
+          "min_seconds": 0.0003
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.000554,
+          "median_seconds": 0.000516,
+          "p95_seconds": 0.000621,
+          "max_seconds": 0.000633,
+          "min_seconds": 0.000512
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 4.108087,
+          "median_seconds": 3.755987,
+          "p95_seconds": 4.900546,
+          "max_seconds": 5.027719,
+          "min_seconds": 3.540556
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.008828,
+          "median_seconds": 0.008774,
+          "p95_seconds": 0.00926,
+          "max_seconds": 0.009314,
+          "min_seconds": 0.008396
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.114378,
+          "median_seconds": 0.114378,
+          "p95_seconds": null,
+          "max_seconds": 0.114378,
+          "min_seconds": 0.114378
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 512,
+          "baseline_rss_mb": 12.617,
+          "peak_rss_mb": 4935.293,
+          "final_rss_mb": 1011.789
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 514,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_02",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_02_run.log"
+    },
+    {
+      "candidate_id": "candidate_03",
+      "exit_code": 0,
+      "wall_seconds": 150.681933,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 136.782081,
+      "suggest_calls_seconds": [
+        0.000679,
+        0.000294,
+        0.000502
+      ],
+      "record_calls_seconds": [
+        4.925586,
+        3.481041,
+        4.7464
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 136.782081,
+          "median_seconds": 136.782081,
+          "p95_seconds": null,
+          "max_seconds": 136.782081,
+          "min_seconds": 136.782081
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.000492,
+          "median_seconds": 0.000502,
+          "p95_seconds": 0.000661,
+          "max_seconds": 0.000679,
+          "min_seconds": 0.000294
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.000577,
+          "median_seconds": 0.000547,
+          "p95_seconds": 0.000629,
+          "max_seconds": 0.000638,
+          "min_seconds": 0.000547
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 4.384342,
+          "median_seconds": 4.7464,
+          "p95_seconds": 4.907667,
+          "max_seconds": 4.925586,
+          "min_seconds": 3.481041
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.009549,
+          "median_seconds": 0.009005,
+          "p95_seconds": 0.010531,
+          "max_seconds": 0.010701,
+          "min_seconds": 0.008942
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.091598,
+          "median_seconds": 0.091598,
+          "p95_seconds": null,
+          "max_seconds": 0.091598,
+          "min_seconds": 0.091598
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 530,
+          "baseline_rss_mb": 12.465,
+          "peak_rss_mb": 4935.379,
+          "final_rss_mb": 650.172
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 532,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_03",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_03_run.log"
+    },
+    {
+      "candidate_id": "candidate_04",
+      "exit_code": 0,
+      "wall_seconds": 116.753276,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 103.50001,
+      "suggest_calls_seconds": [
+        0.000586,
+        0.000398,
+        0.000578
+      ],
+      "record_calls_seconds": [
+        3.810615,
+        3.639662,
+        5.027679
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 103.50001,
+          "median_seconds": 103.50001,
+          "p95_seconds": null,
+          "max_seconds": 103.50001,
+          "min_seconds": 103.50001
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.000521,
+          "median_seconds": 0.000578,
+          "p95_seconds": 0.000585,
+          "max_seconds": 0.000586,
+          "min_seconds": 0.000398
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.000615,
+          "median_seconds": 0.000622,
+          "p95_seconds": 0.000639,
+          "max_seconds": 0.000641,
+          "min_seconds": 0.000583
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 4.159319,
+          "median_seconds": 3.810615,
+          "p95_seconds": 4.905973,
+          "max_seconds": 5.027679,
+          "min_seconds": 3.639662
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.007244,
+          "median_seconds": 0.006351,
+          "p95_seconds": 0.009464,
+          "max_seconds": 0.00981,
+          "min_seconds": 0.005572
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.108056,
+          "median_seconds": 0.108056,
+          "p95_seconds": null,
+          "max_seconds": 0.108056,
+          "min_seconds": 0.108056
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 410,
+          "baseline_rss_mb": 11.523,
+          "peak_rss_mb": 4935.188,
+          "final_rss_mb": 1009.977
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 412,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_04",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_04_run.log"
+    },
+    {
+      "candidate_id": "candidate_05",
+      "exit_code": 0,
+      "wall_seconds": 131.898473,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 120.40307,
+      "suggest_calls_seconds": [
+        0.000501,
+        0.000266,
+        0.000544
+      ],
+      "record_calls_seconds": [
+        3.039653,
+        3.14933,
+        4.619647
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 120.40307,
+          "median_seconds": 120.40307,
+          "p95_seconds": null,
+          "max_seconds": 120.40307,
+          "min_seconds": 120.40307
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.000437,
+          "median_seconds": 0.000501,
+          "p95_seconds": 0.00054,
+          "max_seconds": 0.000544,
+          "min_seconds": 0.000266
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.000565,
+          "median_seconds": 0.000544,
+          "p95_seconds": 0.000604,
+          "max_seconds": 0.000611,
+          "min_seconds": 0.000539
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 3.602877,
+          "median_seconds": 3.14933,
+          "p95_seconds": 4.472615,
+          "max_seconds": 4.619647,
+          "min_seconds": 3.039653
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.003843,
+          "median_seconds": 0.003857,
+          "p95_seconds": 0.003887,
+          "max_seconds": 0.00389,
+          "min_seconds": 0.003782
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.086202,
+          "median_seconds": 0.086202,
+          "p95_seconds": null,
+          "max_seconds": 0.086202,
+          "min_seconds": 0.086202
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 464,
+          "baseline_rss_mb": 11.602,
+          "peak_rss_mb": 4935.258,
+          "final_rss_mb": 659.203
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 466,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_05",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_05_run.log"
+    },
+    {
+      "candidate_id": "candidate_06",
+      "exit_code": 0,
+      "wall_seconds": 151.704753,
+      "valid": true,
+      "violations": [],
+      "call_errors": [],
+      "preparation_start_seconds": 139.002454,
+      "suggest_calls_seconds": [
+        0.0006,
+        0.000301,
+        0.00054
+      ],
+      "record_calls_seconds": [
+        3.686728,
+        3.235229,
+        5.025505
+      ],
+      "method_stats": {
+        "start": {
+          "count": 1,
+          "mean_seconds": 139.002454,
+          "median_seconds": 139.002454,
+          "p95_seconds": null,
+          "max_seconds": 139.002454,
+          "min_seconds": 139.002454
+        },
+        "suggest": {
+          "count": 3,
+          "mean_seconds": 0.00048,
+          "median_seconds": 0.00054,
+          "p95_seconds": 0.000594,
+          "max_seconds": 0.0006,
+          "min_seconds": 0.000301
+        },
+        "asked": {
+          "count": 3,
+          "mean_seconds": 0.000578,
+          "median_seconds": 0.000568,
+          "p95_seconds": 0.000602,
+          "max_seconds": 0.000606,
+          "min_seconds": 0.00056
+        },
+        "record": {
+          "count": 3,
+          "mean_seconds": 3.982487,
+          "median_seconds": 3.686728,
+          "p95_seconds": 4.891627,
+          "max_seconds": 5.025505,
+          "min_seconds": 3.235229
+        },
+        "notes": {
+          "count": 3,
+          "mean_seconds": 0.010197,
+          "median_seconds": 0.010148,
+          "p95_seconds": 0.010765,
+          "max_seconds": 0.010834,
+          "min_seconds": 0.009609
+        },
+        "report": {
+          "count": 1,
+          "mean_seconds": 0.088289,
+          "median_seconds": 0.088289,
+          "p95_seconds": null,
+          "max_seconds": 0.088289,
+          "min_seconds": 0.088289
+        }
+      },
+      "resources": {
+        "ram": {
+          "sampler": "psutil",
+          "sample_count": 533,
+          "baseline_rss_mb": 12.129,
+          "peak_rss_mb": 4935.23,
+          "final_rss_mb": 1011.27
+        },
+        "vram": {
+          "sampler": "nvidia-smi",
+          "vram_scope": "total_gpu_device_used",
+          "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+          "gpu_available": true,
+          "gpu_name": "Tesla T4",
+          "total_vram_mb": 15360.0,
+          "sample_count": 535,
+          "baseline_used_vram_mb": 3.0,
+          "peak_used_vram_mb": 2485.0,
+          "final_used_vram_mb": 3.0
+        }
+      },
+      "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/candidate_06",
+      "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/candidate_06_run.log"
+    }
+  ],
+  "ranking": {
+    "executed": true,
+    "exit_code": 0,
+    "valid": true,
+    "wall_seconds": 0.582839,
+    "rank_call_seconds": [
+      0.444212
+    ],
+    "candidate_count": 6,
+    "candidates_ranked": [
+      "candidate_01",
+      "candidate_02",
+      "candidate_03",
+      "candidate_04",
+      "candidate_05",
+      "candidate_06"
+    ],
+    "resources": {
+      "ram": {
+        "sampler": "psutil",
+        "sample_count": 3,
+        "baseline_rss_mb": 12.207,
+        "peak_rss_mb": 36.602,
+        "final_rss_mb": 36.602
+      },
+      "vram": {
+        "sampler": "nvidia-smi",
+        "vram_scope": "total_gpu_device_used",
+        "vram_scope_note": "Device-wide total GPU memory used reported by nvidia-smi memory.used (not isolated per-process VRAM).",
+        "gpu_available": true,
+        "gpu_name": "Tesla T4",
+        "total_vram_mb": 15360.0,
+        "sample_count": 4,
+        "baseline_used_vram_mb": 3.0,
+        "peak_used_vram_mb": 3.0,
+        "final_used_vram_mb": 3.0
+      }
+    },
+    "run_dir": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/harness_runs/ranking",
+    "log_path": "/kaggle/working/authentiq_results/efficiency_t4_20270102_074504/logs/ranking.log"
+  },
+  "prior_reference_notes": {
+    "verified_e2e_20270101_211642": "Not present in local workspace; prior T4 numbers (commit 9839c65) cannot be verified from local transcripts and are not merged into measured results.",
+    "e04_deadline_overruns": "This benchmark measures full-harness method latency and resource usage; it does not claim the 32/200 E-04 isolated inference deadline overruns disappeared."
+  }
+}

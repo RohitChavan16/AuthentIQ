@@ -13,22 +13,22 @@ Sources reconciled:
 ## 1. Files Changed
 
 Updated all 15 existing files in `docs/` (`00`–`14`) while preserving exact filenames:
-- [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md)
-- [`01_PROBLEM_ANALYSIS.md`](01_PROBLEM_ANALYSIS.md)
-- [`02_REQUIREMENTS_AND_CONSTRAINTS.md`](02_REQUIREMENTS_AND_CONSTRAINTS.md)
-- [`03_RESEARCH_PLAN_AND_READING_LIST.md`](03_RESEARCH_PLAN_AND_READING_LIST.md)
-- [`04_LOCAL_MODEL_AND_HARDWARE.md`](04_LOCAL_MODEL_AND_HARDWARE.md)
-- [`05_SYSTEM_ARCHITECTURE_AND_MODULES.md`](05_SYSTEM_ARCHITECTURE_AND_MODULES.md)
-- [`06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`](06_DATA_MODELS_AND_HARNESS_CONTRACTS.md)
-- [`07_DECISION_RECORDS.md`](07_DECISION_RECORDS.md)
-- [`08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`](08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md)
-- [`09_TESTING_BENCHMARKS_AND_EDGE_CASES.md`](09_TESTING_BENCHMARKS_AND_EDGE_CASES.md)
-- [`10_DIFFERENTIATING_FEATURE.md`](10_DIFFERENTIATING_FEATURE.md)
-- [`11_ROADMAP_ACCEPTANCE_AND_RISKS.md`](11_ROADMAP_ACCEPTANCE_AND_RISKS.md)
-- [`12_ENGINEERING_LOG_TEMPLATE.md`](12_ENGINEERING_LOG_TEMPLATE.md)
-- [`13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md`](13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md)
-- [`14_TRACEABILITY_MATRIX.md`](14_TRACEABILITY_MATRIX.md)
-- Added [`DOCUMENTATION_CHANGELOG.md`](DOCUMENTATION_CHANGELOG.md) (this file)
+- [`00_MASTER_OVERVIEW.md`](archive/00_MASTER_OVERVIEW.md)
+- [`01_PROBLEM_ANALYSIS.md`](archive/01_PROBLEM_ANALYSIS.md)
+- [`02_REQUIREMENTS_AND_CONSTRAINTS.md`](archive/02_REQUIREMENTS_AND_CONSTRAINTS.md)
+- [`03_RESEARCH_PLAN_AND_READING_LIST.md`](archive/03_RESEARCH_PLAN_AND_READING_LIST.md)
+- [`04_LOCAL_MODEL_AND_HARDWARE.md`](archive/04_LOCAL_MODEL_AND_HARDWARE.md)
+- [`05_SYSTEM_ARCHITECTURE_AND_MODULES.md`](archive/05_SYSTEM_ARCHITECTURE_AND_MODULES.md)
+- [`06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`](archive/06_DATA_MODELS_AND_HARNESS_CONTRACTS.md)
+- [`07_DECISION_RECORDS.md`](archive/07_DECISION_RECORDS.md)
+- [`08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`](archive/08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md)
+- [`09_TESTING_BENCHMARKS_AND_EDGE_CASES.md`](archive/09_TESTING_BENCHMARKS_AND_EDGE_CASES.md)
+- [`10_DIFFERENTIATING_FEATURE.md`](archive/10_DIFFERENTIATING_FEATURE.md)
+- [`11_ROADMAP_ACCEPTANCE_AND_RISKS.md`](archive/11_ROADMAP_ACCEPTANCE_AND_RISKS.md)
+- [`12_ENGINEERING_LOG_TEMPLATE.md`](archive/12_ENGINEERING_LOG_TEMPLATE.md)
+- [`13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md`](archive/13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md)
+- [`14_TRACEABILITY_MATRIX.md`](archive/14_TRACEABILITY_MATRIX.md)
+- Added [`DOCUMENTATION_CHANGELOG.md`](CHANGELOG.md) (this file)
 
 ---
 
@@ -113,7 +113,7 @@ Before Antigravity begins implementation, please approve or decide:
 
 ## 9. Decision Update Applied (2026-12-07)
 
-Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), [`05_SYSTEM_ARCHITECTURE_AND_MODULES.md`](05_SYSTEM_ARCHITECTURE_AND_MODULES.md), [`06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`](06_DATA_MODELS_AND_HARNESS_CONTRACTS.md), [`07_DECISION_RECORDS.md`](07_DECISION_RECORDS.md), [`08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`](08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md), [`10_DIFFERENTIATING_FEATURE.md`](10_DIFFERENTIATING_FEATURE.md), [`11_ROADMAP_ACCEPTANCE_AND_RISKS.md`](11_ROADMAP_ACCEPTANCE_AND_RISKS.md), [`13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md`](13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md), and [`14_TRACEABILITY_MATRIX.md`](14_TRACEABILITY_MATRIX.md):
+Applied user decisions across [`00_MASTER_OVERVIEW.md`](archive/00_MASTER_OVERVIEW.md), [`05_SYSTEM_ARCHITECTURE_AND_MODULES.md`](archive/05_SYSTEM_ARCHITECTURE_AND_MODULES.md), [`06_DATA_MODELS_AND_HARNESS_CONTRACTS.md`](archive/06_DATA_MODELS_AND_HARNESS_CONTRACTS.md), [`07_DECISION_RECORDS.md`](archive/07_DECISION_RECORDS.md), [`08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md`](archive/08_TRUST_FAIRNESS_AND_EVIDENCE_POLICY.md), [`10_DIFFERENTIATING_FEATURE.md`](archive/10_DIFFERENTIATING_FEATURE.md), [`11_ROADMAP_ACCEPTANCE_AND_RISKS.md`](archive/11_ROADMAP_ACCEPTANCE_AND_RISKS.md), [`13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md`](archive/13_ANTIGRAVITY_IMPLEMENTATION_GUIDE.md), and [`14_TRACEABILITY_MATRIX.md`](archive/14_TRACEABILITY_MATRIX.md):
 
 1. **`D-014` Approved:** Deterministic, evidence-based ranking where verified ownership (`verdict`, `projects[].verdict`) and `job_fit` levels carry the greatest importance, without arbitrary weights or rigid ownership-only ordering unless justified and tested.
 2. **`D-017` Approved (`OQ-17` resolved):** Manipulation neutrality — detect and isolate prompt injection, never penalise candidates solely for malicious text in repos or answers, and evaluate substantive technical content normally.
@@ -174,58 +174,73 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
 ## 15. T4 Runtime Optimization Stages 1–3B & Real-Model Benchmark Documentation (2027-01-01)
 
 - Recorded chronological Stages 1 (Telemetry), 2 (Grammar Caching), 3 (`MT-05` 1800-token Prompt Budget), and 3B (`MT-05` Dynamic `stderr` Observability) along with actual Kaggle T4 benchmark results (`Tlawng Raft` & `Selfchat`), engineering conclusions, and pending Stage 4 items across:
-  - [`engineering_log.md`](engineering_log.md) (Entry `L-0035`)
-  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
-  - [`../../README.md`](../../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
-  - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
+  - [`engineering_log.md`](archive/engineering_log.md) (Entry `L-0035`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](archive/16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
+  - [`../../README.md`](../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
+  - [`../startup_guide.md`](getting_started.md) (`Verification Boundaries`)
 - Preserved all historical records; clearly separated unit/integration test results from T4 real-model benchmark results; explicitly documented that harness exit code `0` with `Verdict: Inconclusive` (`0` evidence items) does not establish assessment quality.
 - `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified.
 
 ## 16. T4 Runtime Optimization Stages 4A–4E & Isolated MT-05 Benchmark Documentation (2027-01-01)
 
 - Recorded chronological Stage 4A–4D diagnostic experiments (`scripts/bench_stage4_mt05.py`), Stage 4E production implementation (`MT05Output.decisions` `max_length=3`, `MT-05` `max_tokens=128`, priority prompt, `n_batch=512`/`flash_attn=True` defaults for `backend="llama_cpp"`), latest local full-suite results (`675 passed, 0 failed, 13 skipped` in `2955.34s`, preserving the `619 passed` historical baseline), and Stage 4E isolated Kaggle T4 `MT-05` benchmark results (`Selfchat` and `Tlawng Raft`: `12/12` schema-valid, `7.20s–7.89s`) across:
-  - [`engineering_log.md`](engineering_log.md) (Entry `L-0036`)
-  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
-  - [`../../README.md`](../../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
-  - [`../startup_guide.md`](../startup_guide.md) (`Verification Boundaries`)
+  - [`engineering_log.md`](archive/engineering_log.md) (Entry `L-0036`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](archive/16_IMPLEMENTATION_TASK_REGISTER.md) (T4 Real-Model Runtime Optimization Tracking)
+  - [`../../README.md`](../README.md) (`Benchmark & Test Summary` and `Known Limitations`)
+  - [`../startup_guide.md`](getting_started.md) (`Verification Boundaries`)
 - Explicitly documented qualifications (`2` calls reported/config vs. `--repeats 3` requested; combined `B512 + FA-ON` not yet directly benchmarked; isolated `MT-05` only) and kept full end-to-end real-model validation marked pending.
 - `RESEARCH.md`, `SOLUTION.md`, and application source code were not modified in this documentation update.
 
 ## 17. Stage 4E E2E Diagnosis, Grounded Script, Evidence Pipeline Tests & MT-04/MT-09 Optimization (2027-01-01)
 
 - Recorded `runs/stage4e_direct_e2e_20270101_131754` observations (`4/4` `MT-05` calls succeeded, `0` verified evidence items due to 3 scripted Q&A mismatches, `MT-04` `9s` timeout at `526` prompt tokens, `MT-09` `4s` timeout at `198` prompt tokens after 2 earlier passes, `Verdict: Inconclusive`, ownership safeguards disabled), plus the implemented fixes (`starter-kit/examples/scripts/candidate_01_grounded_script.json`, `tests/unit/test_e2e_evidence_pipeline.py`, `MT-04` `max_length=10`/`max_tokens=192`, `MT-09` `max_length=6`/`max_tokens=96`) and local targeted mock/unit verification (`107 passed, 0 failed` in `61.08s`) across:
-  - [`engineering_log.md`](engineering_log.md) (Entry `L-0037`)
-  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md)
-  - [`../../README.md`](../../README.md)
-  - [`../startup_guide.md`](../startup_guide.md)
+  - [`engineering_log.md`](archive/engineering_log.md) (Entry `L-0037`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](archive/16_IMPLEMENTATION_TASK_REGISTER.md)
+  - [`../../README.md`](../README.md)
+  - [`../startup_guide.md`](getting_started.md)
 - Preserved all historical Stage 1–4E records; did not invent missing per-call `MT-05` E2E latencies; kept Kaggle E2E rerun marked pending; `RESEARCH.md` and `SOLUTION.md` were not modified.
 
 ## 18. Final E2E Run (`runs/final_e2e_20270101_140708`), Explicit Script & MT-04/MT-09 Tightening (2027-01-01)
 
 - Recorded `runs/final_e2e_20270101_140708` real-model Kaggle T4 results (`1` verified answer `EvidenceItem`, `Understanding` Level 1, Turn 1 matched `find_tags`, `2` Q&A mismatches on Turns 2–3, `MT-04` `1` timeout at `9s` with `548` prompt tokens and `runtime_busy=True`, `MT-09` `3` timeouts at `4s` with `218`/`249`/`238` prompt tokens, `Verdict: Inconclusive`, harness exit `0` with no latency violations), plus follow-up fixes (explicit Q&A script in `candidate_01_grounded_script.json`, `test_dynamic_question_generation_remains_supported`, `MT-04` `max_length=6`/`max_tokens=144`, `MT-09` `max_length=4`/`max_tokens=64`, targeted local suite `108 passed` in `93.45s`) across:
-  - [`engineering_log.md`](engineering_log.md) (Entry `L-0038`)
-  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](16_IMPLEMENTATION_TASK_REGISTER.md)
-  - [`../../README.md`](../../README.md)
+  - [`engineering_log.md`](archive/engineering_log.md) (Entry `L-0038`)
+  - [`16_IMPLEMENTATION_TASK_REGISTER.md`](archive/16_IMPLEMENTATION_TASK_REGISTER.md)
+  - [`../../README.md`](../README.md)
 - Preserved all historical Stage 1–4E records; `RESEARCH.md` and `SOLUTION.md` were not modified.
 
 ## 19. 7-Method Efficiency Benchmark & Ownership Evidence Routing Validation (2027-01-02)
 
-- Added [`../../scripts/bench_efficiency.py`](../../scripts/bench_efficiency.py) to measure all seven official `starter-kit/harness` methods (`start`, `suggest`, `asked`, `record`, `notes`, `report`, and standalone `rank`) against `AuthentIQCopilot` with non-blocking `psutil` RSS and `nvidia-smi` VRAM sampling, fresh timestamped output directories (`runs/efficiency_bench_<timestamp>/`), isolated `logs/`, machine-readable `efficiency_benchmark.json`, and human-readable `EFFICIENCY_REPORT.md`.
-- Added [`../../tests/unit/test_bench_efficiency.py`](../../tests/unit/test_bench_efficiency.py) covering latency statistics, continuous non-blocking RAM/VRAM sampling, closed `llama_cpp` missing-model guard, and 7-method aggregation/report generation.
-- Added [`../../tests/unit/test_ownership_evidence_routing.py`](../../tests/unit/test_ownership_evidence_routing.py) validating end-to-end planned `QT-7` `suggested_verbatim` ownership claim routing, grounded `AnswerAnchor` evidence linkage without unrelated-claim leakage, and intact `interviewer_own_not_ownership_evidence` rejection.
-- Added [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md) with exact Kaggle T4 execution commands.
+- Added [`../../scripts/bench_efficiency.py`](../scripts/bench_efficiency.py) to measure all seven official `starter-kit/harness` methods (`start`, `suggest`, `asked`, `record`, `notes`, `report`, and standalone `rank`) against `AuthentIQCopilot` with non-blocking `psutil` RSS and `nvidia-smi` VRAM sampling, fresh timestamped output directories (`runs/efficiency_bench_<timestamp>/`), isolated `logs/`, machine-readable `efficiency_benchmark.json`, and human-readable `EFFICIENCY_REPORT.md`.
+- Added [`../../tests/unit/test_bench_efficiency.py`](../tests/unit/test_bench_efficiency.py) covering latency statistics, continuous non-blocking RAM/VRAM sampling, closed `llama_cpp` missing-model guard, and 7-method aggregation/report generation.
+- Added [`../../tests/unit/test_ownership_evidence_routing.py`](../tests/unit/test_ownership_evidence_routing.py) validating end-to-end planned `QT-7` `suggested_verbatim` ownership claim routing, grounded `AnswerAnchor` evidence linkage without unrelated-claim leakage, and intact `interviewer_own_not_ownership_evidence` rejection.
+- Added [`../kaggle_efficiency_guide.md`](kaggle_guide.md) with exact Kaggle T4 execution commands.
 - `RESEARCH.md` and `SOLUTION.md` were not modified.
 
 ## 20. Benchmark Metadata Accuracy & Scope Clarifications (2027-01-02)
 
-- Updated [`../../scripts/bench_efficiency.py`](../../scripts/bench_efficiency.py) so `inference_config` resolves via `runtime_config_from_environment(sub_env)` instead of raw CLI/env lookups (fixing `n_batch=null` when `AUTHENTIQ_N_BATCH` is unset and reporting `"unknown"` with explanation when `n_batch` is unset).
+- Updated [`../../scripts/bench_efficiency.py`](../scripts/bench_efficiency.py) so `inference_config` resolves via `runtime_config_from_environment(sub_env)` instead of raw CLI/env lookups (fixing `n_batch=null` when `AUTHENTIQ_N_BATCH` is unset and reporting `"unknown"` with explanation when `n_batch` is unset).
 - Added explicit `gpu_offload` reporting (`requested_n_gpu_layers`, `supports_gpu_offload`, `offloaded_layers`, `total_layers`, and `offload_status_note`) without claiming full offload from `n_gpu_layers=-1` alone.
 - Clarified `vram_scope="total_gpu_device_used"` (`nvidia-smi memory.used` device-wide total VRAM, not isolated per-process VRAM) and `interview_scope` (`3` scripted turns per candidate vs a full `10`-question interview).
-- Updated [`../../tests/unit/test_bench_efficiency.py`](../../tests/unit/test_bench_efficiency.py) and [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md).
+- Updated [`../../tests/unit/test_bench_efficiency.py`](../tests/unit/test_bench_efficiency.py) and [`../kaggle_efficiency_guide.md`](kaggle_guide.md).
 - `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.
 
 ## 21. Priority 1 Real Tesla T4 Efficiency Benchmark Report (2027-01-02)
 
-- Added [`../T4_EFFICIENCY_REPORT.md`](../T4_EFFICIENCY_REPORT.md) documenting the completed Kaggle Tesla T4 7-method harness efficiency benchmark (`efficiency_t4_20270102_074504`, commit `905c8a80abaa1d8b36b1884df2f542ecebe0066a`, `Qwen2.5-7B-Instruct Q4_K_M`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`, `6/6` candidates `exit 0` / `valid=true`, `0` violations, peak RSS `4,935.379 MiB`, peak device-wide VRAM `2,485 MiB`).
-- Added a summary row and documentation links in [`../../README.md`](../../README.md) while preserving all historical benchmark and test records.
+- Added [`benchmarks.md`](benchmarks.md) (originally `T4_EFFICIENCY_REPORT.md`) documenting the completed Kaggle Tesla T4 7-method harness efficiency benchmark (`efficiency_t4_20270102_074504`, commit `905c8a80abaa1d8b36b1884df2f542ecebe0066a`, `Qwen2.5-7B-Instruct Q4_K_M`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`, `6/6` candidates `exit 0` / `valid=true`, `0` violations, peak RSS `4,935.379 MiB`, peak device-wide VRAM `2,485 MiB`).
+- Added a summary row and documentation links in [`../README.md`](../README.md) while preserving all historical benchmark and test records.
 - `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.
+
+## 22. Priority 2 Real Tesla T4 Functional Validation Archive (2027-01-02)
+
+- Added [`validation/PRIORITY_2_VALIDATION.md`](validation/PRIORITY_2_VALIDATION.md) documenting the completed Kaggle Tesla T4 Priority 2 validation (`priority2_t4_20270102_083735`, `Qwen2.5-7B-Instruct Q4_K_M`, `llama.cpp`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`, `6/6` areas passed, `all_passed=true`, preserving `Inconclusive` verdicts and Turn 3 `MT-08` timeout withholding).
+- Archived compact validation evidence under [`../artifacts/validation/priority2/`](../artifacts/validation/priority2/) (`28` JSON files + `9` logs).
+- Added Priority 2 summary row and link in [`../README.md`](../README.md) while keeping Priority 1 and all historical records intact.
+- `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.
+
+## 23. Phase 2 Documentation & Repository Cleanup (2027-01-02)
+
+- Renamed `docs/` to `doc/` per `OQ-10` / `T-8.3` packaging convention and established [`INDEX.md`](INDEX.md) as the central navigation hub.
+- Consolidated [`getting_started.md`](getting_started.md), [`testing_and_validation.md`](testing_and_validation.md) (including the 7-method coverage table and A–G evidence separation), and [`benchmarks.md`](benchmarks.md) (canonical Priority 1 T4 report + Stage 4E results, removing duplicate `T4_EFFICIENCY_REPORT.md` while preserving raw [`../artifacts/validation/priority1/EFFICIENCY_REPORT.md`](../artifacts/validation/priority1/EFFICIENCY_REPORT.md)).
+- Moved this changelog to `doc/CHANGELOG.md` and archived `T-0.5_*.md` reports under `doc/archive/reports/`.
+- Updated [`../README.md`](../README.md), [`../SOLUTION.md`](../SOLUTION.md), [`../.env.example`](../.env.example) (`AUTHENTIQ_N_BATCH=512`), and archive banners (`engineering_log.md`, `00_MASTER_OVERVIEW.md`, `04_LOCAL_MODEL_AND_HARDWARE.md`, `09_TESTING_BENCHMARKS_AND_EDGE_CASES.md`, `16_IMPLEMENTATION_TASK_REGISTER.md` `T-6.1`–`T-6.3`).
+- `src/` and `starter-kit/` were not modified.

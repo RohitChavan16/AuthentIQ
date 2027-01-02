@@ -50,7 +50,7 @@ The architecture separates probabilistic model tasks from deterministic system c
 
 This diagram illustrates the high level architecture
 
-![High Level](docs/images/high_level.png)
+![High Level](doc/images/high_level.png)
 
 ### 2.2 Component Responsibilities
 
@@ -156,7 +156,7 @@ All model operations pass through `LLMGateway` (Section 7.2); invalid or unusabl
 
 This diagram illustrates the adaptive interview process.
 
-![Adaptive Interview Flow](docs/images/flow.jpg)
+![Adaptive Interview Flow](doc/images/flow.jpg)
 
 
 ## 5. Evidence, Trust and Safety
@@ -266,7 +266,7 @@ All model calls route through `LLMGateway` (`tasks.py`, `prompts.py`, `gateway.p
 
 | Stage | Implementation |
 |---|---|
-| Task registry & inputs | All 11 extraction, labelling, grading, grounding, and follow-up tasks are registered with strict Pydantic input/output schemas, `max_tokens` (`64`–`512`), and `fallback_fn`. |
+| Task registry & inputs | All 11 extraction, labelling, grading, grounding, and follow-up tasks are registered with strict Pydantic input/output schemas, `max_tokens` (`64`–`384`), and `fallback_fn`. |
 | Prompt quarantine | Static security preamble + task instructions separated from escaped, length-prefixed `[UNTRUSTED_DATA]` blocks. |
 | Preflight & caching | Checks `prompt_tokens + max_tokens <= n_ctx`; caches valid responses by SHA-256 `(task_id, prompt_hash, gen_config, runtime_id)`. |
 | 4-layer output validation | **1.** JSON parsing (rejects `NaN`/`Infinity`, `length`/`error`); **2.** Pydantic `extra="forbid"`; **3.** Input-ID identity (exact supplied excerpt/fact IDs); **4.** `ValidationContext` grounding. |
@@ -315,7 +315,7 @@ These budgets reserve time for validation, evidence updates, and follow-up handl
 
 **Hardware and verification boundary**
 
-The implementation targets one NVIDIA T4 (`16 GB VRAM`, `30 GB RAM`, `--network none`) with bounded repo scanning (`500` files, `256 KiB`/file, `4 MiB`/repo), ingestion, AST (`250,000` nodes/file), and context/time budgets. `LlamaCppRuntime` configuration, GPU-offload checks, and lifecycle coordination are verified using fake `llama_cpp` bindings, and `llama-cpp-python` CUDA offload support was verified on a Colab T4 build. Real `.gguf` loading, live inference, and end-to-end T4 benchmarks remain experimentally unverified, so final model and quantization choices remain configurable.
+The implementation targets one NVIDIA T4 (`16 GB VRAM`, `30 GB RAM`, `--network none`) with bounded repo scanning (`500` files, `256 KiB`/file, `4 MiB`/repo), ingestion, AST (`250,000` nodes/file), and context/time budgets. `LlamaCppRuntime` configuration, GPU-offload checks, and lifecycle coordination are verified locally with fake `llama_cpp` bindings and **validated experimentally on real Kaggle NVIDIA Tesla T4 hardware** with `Qwen2.5-7B-Instruct Q4_K_M` (`llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`) across Priority 1 (`efficiency_t4_20270102_074504`), Priority 2 (`priority2_t4_20270102_083735`), and real-model E2E (`9839c65`). Final model and quantization choices remain configurable via `RuntimeConfig` and `AUTHENTIQ_*`.
 
 
 ## 8. Testing Methodology and Results
@@ -326,7 +326,7 @@ Because the organiser provides no ground-truth labels for the six sample candida
 
 | Test Area | What Was Demonstrated | Verified Evidence |
 |---|---|---|
-| **Resume & Claim Verification** | Control-char/identity scrubbing, project extraction, 1-to-1 bipartite matching, and `EvidenceLedger` anchoring. | `398 passed` across non-held-out unit and integration suites. |
+| **Resume & Claim Verification** | Control-char/identity scrubbing, project extraction, 1-to-1 bipartite matching, and `EvidenceLedger` anchoring. | `619 passed` historical baseline (`675 passed` post-Stage 4E; `716` tests currently collected) across non-held-out unit and integration suites. |
 | **Repository & Build Intel** | Read-only `main`-branch `GitBatchBlobReader`, Tree-sitter AST + lexical fallback, PageRank, and `build_results` parsing. | `7 passed` across all 12 sample repositories; `GitBatchBlobReader` timeout and recovery verified. |
 | **Planning & Question Pool** | `CoverageMatrix` construction, grounded question templates, `10`-turn cap, `copilot` vs. `ai_only` stopping. | `63/63` development-suite runs (`32` cases × `2` modes, `1` off-topic/`ai_only` N/A) passed `harness run` + `check` with `0` problems/warnings. |
 | **Evaluation & Notes/Report** | Question classification, `answer_guard` choice vs. echo handling, lazy ad-hoc checklists, same-project repo+answer pairing. | `46/46` `harness repro` runs (`92` interviews across class and stdio transports) achieved `identical: true`. |
@@ -344,25 +344,26 @@ Because the organiser provides no ground-truth labels for the six sample candida
 | **Identity Swap** | Swapped candidate name/institution/location. | `2/2` paired comparisons had `0` assessment diffs. |
 | **Missing Git / Empty / Off-Topic** | Squashed history, `"I don't know."`/empty answers, personal questions, ambiguous matches. | `0` crashes or unsupported conclusions; empty answers yield `level=None`; personal questions stay non-evidentiary; ambiguous matches run `0` turns. |
 
-### Layer C — Real-Model Evaluation
+### Layer C — Real-Model Evaluation (Kaggle Tesla T4, `Qwen2.5-7B-Instruct Q4_K_M`)
 
 | Experiment | Target Scope | Current Verification Status |
 |---|---|---|
-| **Runtime & Initialization** | `llama-cpp-python==0.3.38` build, GPU offload, local GGUF load, clean `stdout`. | **Colab T4 build verified** (`llama_supports_gpu_offload() == True`, `sm_75`, ~`12.67 GB` RAM); `LlamaCppRuntime` **fake-binding verified** (`12 passed`); live `.gguf` inference **Not Verified** (`13` real-model tests skipped locally). |
-| **Latency & Memory** | Cold/warm load, prefill/decode tok/s, peak VRAM/RAM across models × quants. | **Not Verified** (pending T4 `.gguf` execution). |
-| **Determinism** | Repeated-call bitwise/JSON stability on live weights. | **Not Verified** on real weights (`46/46` `harness repro` verified under `MockLLMRuntime` only). |
-| **Structured Output** | `json_schema` vs. `json_object` validity & truncation across all model tasks. | **Not Verified** on real weights (benchmark script ready). |
-| **Task Quality** | Hand-labelled claim-verification and answer-grading agreement & false-contradiction gate. | **Not Verified** on real weights (probe script ready). |
+| **Runtime & Initialization** | `llama-cpp-python==0.3.38` build, GPU offload, local GGUF load, clean `stdout`. | **Verified on Kaggle T4** (`llama_supports_gpu_offload() == True`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`); `LlamaCppRuntime` fake-binding unit tests also pass. |
+| **Latency & Memory (Priority 1)** | All 7 harness methods (`6` candidates × `3` scripted turns + `rank`), peak RSS & VRAM. | **Verified on Kaggle T4 (`efficiency_t4_20270102_074504`):** `6/6` `exit 0`, `valid=true`, `0` violations; `start` mean `127.78s` (max `139.00s`), `record` mean `4.14s` (max `5.20s`), `rank` `0.444s`, peak RSS `4,935.38 MiB`, peak device VRAM `2,485 MiB`. |
+| **Determinism & Safety (Priority 2)** | `ai_only` lifecycle, grounding, repo/answer injection resistance, `harness repro`, `rank` consistency, 10-question cap. | **Verified on Kaggle T4 (`priority2_t4_20270102_083735`):** **6/6 areas PASSED** (`all_passed=true`, `identical: true` on `repro`, `ranking_identical: true`, `4` grounded `understanding` items, clean `MT-08` timeout withholding). |
+| **Focused Task Quality (`MT-07` + `EV-01`)** | Ad-hoc checklist generation & semantic fact grounding on real weights. | **Verified on Kaggle T4:** `13 passed, 0 failed` (`67.49s`); `E-04` (`200/200` `json_schema`) and `E-05` (`MT-03` probe) also reported `PASS` on Kaggle (raw logs not stored locally). |
+| **Real-Model E2E (`9839c65`)** | Grounded `MT-07` → `EV-01` → `MT-08` → `EvidenceLedger` → `report.json` under `20s`. | **Verified on Kaggle T4 (`verified_e2e_20270101_211642`):** `3/3` `record()` `< 20s` (`12.30s`, `15.04s`, `12.13s`), `Understanding L1` (`4` evidence entries). Full 10-turn T4 & `design_reasoning` L3/L4 E2E remain future work. |
 
 ### Layer D — Performance and Resource Utilization
 
-| Metric | Observed Result (Mock / CPU Baseline) | Real T4 GGUF Status | Environment |
+| Metric | Observed Result (Mock / CPU Baseline) | Real Kaggle T4 GGUF Result (`efficiency_t4_20270102_074504`) | Environment / Limit |
 |---|---|---|---|
-| **Model initialization** | `~0s` (`MockLLMRuntime`) | Pending T4 measurement | Target: T4 (`16 GB VRAM`) |
-| **Preparation (`start()`)** | `24.01s`–`29.71s` (sample candidate, `MockLLMRuntime`) | Pending T4 measurement | Windows Python 3.13 CPU (`600s` limit) |
-| **Interactive `record()`** | Max `0.0068s`–`0.0098s` (sample candidate, `MockLLMRuntime`) | Pending T4 measurement | Windows Python 3.13 CPU (`20s` limit) |
-| **Ranking (`rank()`)** | Sub-second (`0` LLM calls) | Model-free (`0` LLM calls) | CPU (`600s` limit) |
-| **Peak RAM / VRAM** | Host RAM ~`12.67 GB` verified on Colab T4 build | Peak RSS & VRAM pending T4 run | Target: `30 GB RAM`, `16 GB VRAM` |
+| **Model initialization** | `~0s` (`MockLLMRuntime`) | Included in `start()` (`n_ctx=4096`, `n_batch=512`, `flash_attn=true`) | T4 (`16 GB VRAM`) |
+| **Preparation (`start()`)** | `24.01s`–`29.71s` (sample candidate, `MockLLMRuntime`) | Mean **`127.77s`**, max **`139.00s`** (`6/6` candidates) | `600s` limit |
+| **Interactive `record()`** | Max `0.0068s`–`0.0098s` (sample candidate, `MockLLMRuntime`) | Mean **`4.14s`**, P95 **`5.05s`**, max **`5.20s`** (`18/18` calls) | `20s` limit |
+| **Notes / Report / Suggest / Asked** | Sub-millisecond to milliseconds | `suggest` `0.49ms`, `asked` `0.59ms`, `notes` `8.77ms`, `report` `96.04ms` | `20s` limit |
+| **Ranking (`rank()`)** | Sub-second (`0` LLM calls) | **`0.444s`** (`6` candidates, `0` LLM calls) | `600s` limit |
+| **Peak RAM / VRAM** | Host RAM ~`12.67 GB` (Colab build) | Peak RSS **`4,935.38 MiB`** (`~4.82 GiB`); Peak device VRAM **`2,485 MiB`** (`~2.43 GiB`) | `30 GB RAM`, `16 GB VRAM` |
 
 ---
 
@@ -370,7 +371,7 @@ Because the organiser provides no ground-truth labels for the six sample candida
 
 | Category | Item | Current State / Impact |
 |---|---|---|
-| **Unverified Real-Model Execution** | Live `.gguf` & T4 benchmarks | Real `.gguf` load time, T4 VRAM/RAM margins, GBNF schema compatibility, and real-model task accuracy remain unmeasured. |
+| **Remaining Real-Model Scope** | Full 10-turn T4 interview, `design_reasoning` L3/L4 E2E, `held_out/` | Priority 1 (`3` scripted turns), Priority 2 (`6/6`), `MT-07+EV-01` (`13/13`), and `9839c65` E2E are verified on T4; full 10-turn & `held_out/` runs remain future work. |
 | **Policy-Gated Judgment** | Ownership level, `Author`/`Not Author` verdicts, `job_fit` levels, contradiction clarification | `verdict` is always `Inconclusive`, `skills.ownership.level` and `job_fit[].level` are `null`, `heuristics[]` exports `"unmeasured"`, and contradiction clarification probes are disabled. |
 | **Unimplemented / Limited Features** | PDF resume text extraction & native C++ abort | `resume.pdf_path` checks `%PDF-` header/size only (no OCR/PDF parsing); `CancellationToken` cancels streaming chunks in Python without native C++ `llama_set_abort_callback`. |
 | **Uncalibrated Thresholds** | Matching, similarity, and evidence-weight thresholds | All registry thresholds remain provisional (`calibrated=False`, `"TBD"`). |
@@ -379,7 +380,7 @@ Because the organiser provides no ground-truth labels for the six sample candida
 
 | Priority | Improvement | Why It Matters First |
 |---|---|---|
-| **1** | Execute **real-model T4 benchmarks** with offline `.gguf` weights and freeze model/quantization config. | Validates real structured-output accuracy, `n_ctx` headroom, and `20s` turn latency on target hardware. |
+| **1** | Run **10-turn real-model T4 & `held_out/` evaluations** (`design_reasoning` L3/L4 + full `716`-test local suite). | Extends verified 3-turn T4 Priority 1/2 coverage to full 10-turn & held-out accuracy measurement. |
 | **2** | Wire native **`llama_set_abort_callback`** into `CancellationToken`. | Prevents timed-out C++ CUDA decode calls from holding the exclusive context after `9s`. |
 | **3** | Close **ownership, contradiction, and job-fit policies** and calibrate registry thresholds. | Enables evidence-backed `Author`/`Not Author` verdicts, `ownership.level`, and `job_fit` levels while preserving zero false accusations. |
 | **4** | Add offline **`resume.pdf_path` text extraction** fallback. | Handles candidates whose `resume.txt` is empty or missing. |

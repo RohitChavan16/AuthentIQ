@@ -1,6 +1,6 @@
-# 12 — Engineering Log Template
+# Engineering Log (AuthentIQ)
 
-Tags are defined in [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md). Copy this template to `docs/engineering_log.md` (or `doc/engineering_log.md` per `OQ-10`) at the start of implementation and record actual runs only. Rules:
+> **Historical Engineering Log (`L-0001`–`L-0038`):** Preserved chronological development log. For the latest Priority 1 and Priority 2 real Tesla T4 validations, see [doc/benchmarks.md](../benchmarks.md) and [doc/validation/PRIORITY_2_VALIDATION.md](../validation/PRIORITY_2_VALIDATION.md).
 
 - **Real entries only.** Never fabricate results or mark a test passing without a run record.
 - **Record failures & reversals.** They directly feed the *"where it still fails"* section of `SOLUTION.md`.

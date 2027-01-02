@@ -1,0 +1,2040 @@
+{
+  "candidate": "candidate_02",
+  "mode": "class",
+  "interview_mode": "copilot",
+  "lenient": false,
+  "failure": null,
+  "calls": [
+    {
+      "method": "start",
+      "params": {
+        "resume": {
+          "pdf_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/resume.pdf",
+          "text_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/resume.txt"
+        },
+        "repos": [
+          {
+            "name": "campus-eats",
+            "url": "https://gitforge.example/rimjhim-hz/campus-eats",
+            "path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/repos/campus-eats"
+          },
+          {
+            "name": "splitkar",
+            "url": "https://gitforge.example/rimjhim-hz/splitkar",
+            "path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/repos/splitkar"
+          }
+        ],
+        "job_description": {
+          "path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/job_description.md"
+        },
+        "build_results": [
+          {
+            "repo": "campus-eats",
+            "status": "success",
+            "environment": "Docker image eclipse-temurin:17.0.13_11-jdk-jammy",
+            "build_command": "sh build.sh",
+            "build_exit_code": 0,
+            "build_log_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/build_results/campus-eats/build.log",
+            "run_command": "java -cp out campuseats.TestRunner",
+            "run_exit_code": 0,
+            "run_output_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/build_results/campus-eats/run_output.txt"
+          },
+          {
+            "repo": "splitkar",
+            "status": "success",
+            "environment": "Docker image eclipse-temurin:17.0.13_11-jdk-jammy",
+            "build_command": "sh build.sh",
+            "build_exit_code": 0,
+            "build_log_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/build_results/splitkar/build.log",
+            "run_command": "java -cp out splitkar.LedgerTest && java -cp out splitkar.Main sample/goa_trip.csv",
+            "run_exit_code": 0,
+            "run_output_path": "/kaggle/working/authentiq_results/priority2_t4_20270102_083735/harness_runs/area2_cand02/data/build_results/splitkar/run_output.txt"
+          }
+        ],
+        "mode": "copilot"
+      },
+      "result": {
+        "summary": "Prepared interview brief (copilot mode): 2 resume project(s) (2 matched across 2 supplied repository/repositories); claims: 11 verified, 0 contradicted, 7 unverifiable; 4 concrete JD requirement(s) extracted.",
+        "projects": [
+          {
+            "name": "Campus Eats",
+            "repo": "campus-eats",
+            "overview": "Project 'Campus Eats' matched to repository 'campus-eats' (25 file(s) inspected, limited/partial analysis); claims: 6 verified, 0 contradicted, 4 unverifiable.",
+            "relevance": "Verified code/build evidence in 'campus-eats' matches 4/4 concrete JD requirements (you have written a complete program or service on your own, you write automated tests for your own code, you can explain why your project is built the way it is, you use Git with small, meaningful commits).",
+            "build_status": "success",
+            "claims": [
+              {
+                "claim": "Built the complete backend of a canteen ordering system in plain Java with no external libraries",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "Built the complete backend of a canteen ordering system in plain Java with no external libraries"
+                  }
+                ]
+              },
+              {
+                "claim": "menu, orders, wallet payments, notifications and a REST API",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/http/ApiServer.java",
+                    "start_line": 26,
+                    "end_line": 65
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "menu, orders, wallet payments, notifications and a REST API"
+                  }
+                ]
+              },
+              {
+                "claim": "Designed the order lifecycle (placed, paid, preparing, ready, collected)",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "test/campuseats/OrderServiceTest.java",
+                    "start_line": 94,
+                    "end_line": 133
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+                  }
+                ]
+              },
+              {
+                "claim": "Implemented the wallet payment and refund logic",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/payment/Wallet.java",
+                    "start_line": 1,
+                    "end_line": 40
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+                  }
+                ]
+              },
+              {
+                "claim": "All money handled as integer paise",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/order/Order.java",
+                    "start_line": 24,
+                    "end_line": 30
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+                  }
+                ]
+              },
+              {
+                "claim": "Implemented menu search with veg, price and category filters and ranked results",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/menu/MenuSearch.java",
+                    "start_line": 5,
+                    "end_line": 44
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "Implemented menu search with veg, price and category filters and ranked results"
+                  }
+                ]
+              },
+              {
+                "claim": "Implemented notification inbox with unread counts",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/notify/InboxNotifier.java",
+                    "start_line": 36,
+                    "end_line": 39
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+                  }
+                ]
+              },
+              {
+                "claim": "Wrote 52 unit tests",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "Wrote 52 unit tests"
+                  }
+                ]
+              },
+              {
+                "claim": "on a custom test runner",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "on a custom test runner"
+                  }
+                ]
+              },
+              {
+                "claim": "because external jars such as JUnit were not allowed.",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "because external jars such as JUnit were not allowed."
+                  }
+                ]
+              }
+            ],
+            "statements": [
+              {
+                "text": "Branch main of campus-eats records 34 commit(s) across 4 author identity/identities (latest verified commit 99f800ea20).",
+                "evidence": [
+                  {
+                    "type": "commit",
+                    "repo": "campus-eats",
+                    "commit": "99f800ea209c17a589b4e6f81ed8d4edb6601b7e"
+                  }
+                ]
+              },
+              {
+                "text": "Repository campus-eats has 25 file(s) on main (java (21), text (2), markdown (1), shell (1)) and 172 indexed symbol(s) (cited anchor: src/campuseats/menu/MenuItem.java).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/menu/MenuItem.java",
+                    "start_line": 1,
+                    "end_line": 20
+                  },
+                  {
+                    "type": "commit",
+                    "repo": "campus-eats",
+                    "commit": "99f800ea209c17a589b4e6f81ed8d4edb6601b7e"
+                  }
+                ]
+              },
+              {
+                "text": "Verified api_route_handler component ApiServer in src/campuseats/http/ApiServer.java (lines 46-61).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/http/ApiServer.java",
+                    "start_line": 46,
+                    "end_line": 61
+                  }
+                ]
+              },
+              {
+                "text": "Verified api_route_handler component ApiServer.route in src/campuseats/http/ApiServer.java (lines 72-84).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "campus-eats",
+                    "path": "src/campuseats/http/ApiServer.java",
+                    "start_line": 72,
+                    "end_line": 84
+                  }
+                ]
+              },
+              {
+                "text": "Build result for campus-eats is success (build exit code 0).",
+                "evidence": [
+                  {
+                    "type": "build",
+                    "repo": "campus-eats",
+                    "quote": "build ok"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Splitkar",
+            "repo": "splitkar",
+            "overview": "Project 'Splitkar' matched to repository 'splitkar' (10 file(s) inspected, limited/partial analysis); claims: 5 verified, 0 contradicted, 3 unverifiable.",
+            "relevance": "Verified code/build evidence in 'splitkar' matches 4/4 concrete JD requirements (you have written a complete program or service on your own, you write automated tests for your own code, you can explain why your project is built the way it is, you use Git with small, meaningful commits).",
+            "build_status": "success",
+            "claims": [
+              {
+                "claim": "Command-line tool",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "Command-line tool"
+                  }
+                ]
+              },
+              {
+                "claim": "reads a CSV of shared expenses",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/ExpenseReader.java",
+                    "start_line": 1,
+                    "end_line": 25
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "reads a CSV of shared expenses"
+                  }
+                ]
+              },
+              {
+                "claim": "prints each person's balance",
+                "status": "unverifiable",
+                "evidence": [
+                  {
+                    "type": "resume",
+                    "quote": "prints each person's balance"
+                  }
+                ]
+              },
+              {
+                "claim": "prints the payments that settle the group",
+                "status": "unverifiable",
+                "evidence": []
+              },
+              {
+                "claim": "Greedy settlement that needs at most n-1 payments for n people",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/Settlement.java",
+                    "start_line": 24,
+                    "end_line": 26
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "Greedy settlement that needs at most n-1 payments for n people"
+                  }
+                ]
+              },
+              {
+                "claim": "with amounts kept as integer paise",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/Expense.java",
+                    "start_line": 25,
+                    "end_line": 27
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "with amounts kept as integer paise"
+                  }
+                ]
+              },
+              {
+                "claim": "Supports expenses shared by only some of the group",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/ExpenseReader.java",
+                    "start_line": 16,
+                    "end_line": 41
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "Supports expenses shared by only some of the group"
+                  }
+                ]
+              },
+              {
+                "claim": "with tests for the split and rounding cases",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "test/splitkar/LedgerTest.java",
+                    "start_line": 32,
+                    "end_line": 40
+                  },
+                  {
+                    "type": "resume",
+                    "quote": "with tests for the split and rounding cases"
+                  }
+                ]
+              }
+            ],
+            "statements": [
+              {
+                "text": "Branch main of splitkar records 6 commit(s) across 1 author identity/identities (latest verified commit 95c28617b2).",
+                "evidence": [
+                  {
+                    "type": "commit",
+                    "repo": "splitkar",
+                    "commit": "95c28617b2b9b613ad7fc1546f0b322bf40f4322"
+                  }
+                ]
+              },
+              {
+                "text": "Repository splitkar has 10 file(s) on main (java (6), text (2), markdown (1), shell (1)) and 31 indexed symbol(s) (cited anchor: build.sh).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "build.sh",
+                    "start_line": 1,
+                    "end_line": 6
+                  },
+                  {
+                    "type": "commit",
+                    "repo": "splitkar",
+                    "commit": "95c28617b2b9b613ad7fc1546f0b322bf40f4322"
+                  }
+                ]
+              },
+              {
+                "text": "Verified concurrency component Calculating_balances_in_Ledger in src/splitkar/Ledger.java (lines 1-25).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/Ledger.java",
+                    "start_line": 1,
+                    "end_line": 25
+                  }
+                ]
+              },
+              {
+                "text": "Verified API/entry points component getDescription in src/splitkar/Expense.java (lines 29-31).",
+                "evidence": [
+                  {
+                    "type": "code",
+                    "repo": "splitkar",
+                    "path": "src/splitkar/Expense.java",
+                    "start_line": 29,
+                    "end_line": 31
+                  }
+                ]
+              },
+              {
+                "text": "Build result for splitkar is success (build exit code 0).",
+                "evidence": [
+                  {
+                    "type": "build",
+                    "repo": "splitkar",
+                    "quote": "compiled into out/"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "area": "ownership",
+            "focus": "Probe implementation process, debugging history, and commit evolution on Campus Eats (repo campus-eats, 34 commit(s) recorded on main)."
+          },
+          {
+            "area": "understanding",
+            "focus": "Verify end-to-end execution flow and component responsibilities on Campus Eats (repo campus-eats focusing on src/campuseats/menu/MenuItem.java, src/campuseats/order/Order.java)."
+          },
+          {
+            "area": "design_reasoning",
+            "focus": "Explore design trade-offs, failure modes, and constraint adaptation on Campus Eats covering verified patterns (API/entry points, Core domain mechanisms, Persistence/storage)."
+          },
+          {
+            "area": "job_fit",
+            "focus": "Assess concrete job-description requirements (you have written a complete program or s, you write automated tests for your own c, you can explain why your project is buil, you use Git with small, meaningful commi) across Campus Eats, Splitkar, probing uncovered requirements without assuming missing skills indicate inability."
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 130.906068
+    },
+    {
+      "method": "suggest",
+      "params": {},
+      "result": {
+        "question": "In Campus Eats, what does MenuItem do and what problem does it solve?",
+        "reason": "Checks level 1 understanding on central component (src/campuseats/menu/MenuItem.java).",
+        "area": "understanding",
+        "project": "Campus Eats",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "campus-eats",
+            "path": "src/campuseats/menu/MenuItem.java",
+            "start_line": 4,
+            "end_line": 50
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.00059
+    },
+    {
+      "method": "asked",
+      "params": {
+        "question": "In Campus Eats, what does MenuItem do and what problem does it solve?"
+      },
+      "result": {},
+      "error": null,
+      "seconds": 0.000525
+    },
+    {
+      "method": "record",
+      "params": {
+        "candidate_answer": "Placeholder answer 1. Replace this with what the candidate said."
+      },
+      "result": {
+        "assessment": "The answer did not demonstrate the technical points this question was checking.",
+        "follow_up": "Could you explain the role and problem solved by MenuItem?"
+      },
+      "error": null,
+      "seconds": 3.68336
+    },
+    {
+      "method": "notes",
+      "params": {},
+      "result": {
+        "verified": [],
+        "contradicted": [],
+        "unclear": [
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): on a custom test runner",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Greedy settlement that needs at most n-1 payments for n people (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Designed the order lifecycle (placed, paid, preparing, ready, collected) (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented notification inbox with unread counts (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with amounts kept as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Built the complete backend of a canteen ordering system in plain Java with no external libraries",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): Command-line tool",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints the payments that settle the group",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints each person's balance",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: All money handled as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Wrote 52 unit tests",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): because external jars such as JUnit were not allowed.",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented the wallet payment and refund logic (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Supports expenses shared by only some of the group (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: menu, orders, wallet payments, notifications and a REST API (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with tests for the split and rounding cases (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented menu search with veg, price and category filters and ranked results (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: reads a CSV of shared expenses (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "Understanding insufficient_evidence for 4f5de6ea7ccb",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (designed_the_order_lifecycle_placed_paid#173b93d81498): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (built_the_complete_backend_of_a_canteen#d09756d11694): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_menu_search_with_veg_price#66d2711fd17b): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_notification_inbox_with#7d46c4c45ee6): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_the_wallet_payment_and#5c53e37d7000): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (because_external_jars_such_as_junit_were#6e55e08eb384): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (wrote_52_unit_tests#bbe41847457d): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (all_money_handled_as_integer_paise#5f14f1ed6576): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (menu_orders_wallet_payments#883e092b9097): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (on_a_custom_test_runner#b5fd94e8ae19): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (command_line_tool#932fb05787d0): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (greedy_settlement_that_needs_at_most_n_1#544ad3c02d2c): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (prints_each_person_s_balance#90b7fcd7c4c5): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (prints_the_payments_that_settle_the#18273cd6e24e): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (reads_a_csv_of_shared_expenses#e6e06e1ae983): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (supports_expenses_shared_by_only_some_of#2bbad8f7d0fa): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_amounts_kept_as_integer_paise#62e0978c1c09): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_tests_for_the_split_and_rounding#3a5b8d0ecef8): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.009753
+    },
+    {
+      "method": "suggest",
+      "params": {},
+      "result": {
+        "question": "In MenuItem.getName (Campus Eats), what happens on empty, malformed, or boundary inputs?",
+        "reason": "Follows up on vague answer for missing specifics.",
+        "area": "understanding",
+        "project": "Campus Eats",
+        "evidence": [
+          {
+            "type": "code",
+            "repo": "campus-eats",
+            "path": "src/campuseats/menu/MenuItem.java",
+            "start_line": 4,
+            "end_line": 50
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.000317
+    },
+    {
+      "method": "asked",
+      "params": {
+        "question": "In MenuItem.getName (Campus Eats), what happens on empty, malformed, or boundary inputs?"
+      },
+      "result": {},
+      "error": null,
+      "seconds": 0.000553
+    },
+    {
+      "method": "record",
+      "params": {
+        "candidate_answer": "Placeholder answer 2. Replace this with what the candidate said."
+      },
+      "result": {
+        "assessment": "The answer did not demonstrate the technical points this question was checking.",
+        "follow_up": "Could you explain how MenuItem.getName handles empty, malformed, or boundary inputs?"
+      },
+      "error": null,
+      "seconds": 3.56558
+    },
+    {
+      "method": "notes",
+      "params": {},
+      "result": {
+        "verified": [],
+        "contradicted": [],
+        "unclear": [
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): on a custom test runner",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Greedy settlement that needs at most n-1 payments for n people (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Designed the order lifecycle (placed, paid, preparing, ready, collected) (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented notification inbox with unread counts (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with amounts kept as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Built the complete backend of a canteen ordering system in plain Java with no external libraries",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): Command-line tool",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints the payments that settle the group",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints each person's balance",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: All money handled as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Wrote 52 unit tests",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): because external jars such as JUnit were not allowed.",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented the wallet payment and refund logic (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Supports expenses shared by only some of the group (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: menu, orders, wallet payments, notifications and a REST API (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with tests for the split and rounding cases (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented menu search with veg, price and category filters and ranked results (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: reads a CSV of shared expenses (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "Understanding insufficient_evidence for 4f5de6ea7ccb",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (designed_the_order_lifecycle_placed_paid#173b93d81498): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (built_the_complete_backend_of_a_canteen#d09756d11694): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_menu_search_with_veg_price#66d2711fd17b): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_notification_inbox_with#7d46c4c45ee6): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_the_wallet_payment_and#5c53e37d7000): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (because_external_jars_such_as_junit_were#6e55e08eb384): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (wrote_52_unit_tests#bbe41847457d): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (all_money_handled_as_integer_paise#5f14f1ed6576): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (menu_orders_wallet_payments#883e092b9097): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (on_a_custom_test_runner#b5fd94e8ae19): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (command_line_tool#932fb05787d0): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (greedy_settlement_that_needs_at_most_n_1#544ad3c02d2c): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (prints_each_person_s_balance#90b7fcd7c4c5): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (prints_the_payments_that_settle_the#18273cd6e24e): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (reads_a_csv_of_shared_expenses#e6e06e1ae983): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (supports_expenses_shared_by_only_some_of#2bbad8f7d0fa): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_amounts_kept_as_integer_paise#62e0978c1c09): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_tests_for_the_split_and_rounding#3a5b8d0ecef8): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.009325
+    },
+    {
+      "method": "suggest",
+      "params": {},
+      "result": {
+        "question": "src/campuseats/menu/MenuItem.java in Campus Eats changed significantly in commit 850e2367. What problem were you solving and how did it differ before?",
+        "reason": "Probes commit-anchored process history beyond static code.",
+        "area": "ownership",
+        "project": "Campus Eats",
+        "evidence": [
+          {
+            "type": "commit",
+            "repo": "campus-eats",
+            "commit": "850e236721d171f0cb2a3061048849c6b3d4bc4f"
+          },
+          {
+            "type": "code",
+            "repo": "campus-eats",
+            "path": "src/campuseats/menu/MenuItem.java",
+            "start_line": 1,
+            "end_line": 30
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.00049
+    },
+    {
+      "method": "asked",
+      "params": {
+        "question": "src/campuseats/menu/MenuItem.java in Campus Eats changed significantly in commit 850e2367. What problem were you solving and how did it differ before?"
+      },
+      "result": {},
+      "error": null,
+      "seconds": 0.000563
+    },
+    {
+      "method": "record",
+      "params": {
+        "candidate_answer": "Placeholder answer 3. Replace this with what the candidate said."
+      },
+      "result": {
+        "assessment": "Assessment withheld: MT-08 evaluation provenance was missing or unverified.",
+        "follow_up": null
+      },
+      "error": null,
+      "seconds": 5.016257
+    },
+    {
+      "method": "notes",
+      "params": {},
+      "result": {
+        "verified": [],
+        "contradicted": [],
+        "unclear": [
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): on a custom test runner",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Greedy settlement that needs at most n-1 payments for n people (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Designed the order lifecycle (placed, paid, preparing, ready, collected) (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented notification inbox with unread counts (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with amounts kept as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Built the complete backend of a canteen ordering system in plain Java with no external libraries",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): Command-line tool",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints the payments that settle the group",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in b13fad812ca8 (unclear): prints each person's balance",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: All money handled as integer paise (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): Wrote 52 unit tests",
+            "evidence": []
+          },
+          {
+            "text": "Unverified/unconfirmed claim in 4f5de6ea7ccb (unclear): because external jars such as JUnit were not allowed.",
+            "evidence": []
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented the wallet payment and refund logic (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: Supports expenses shared by only some of the group (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: menu, orders, wallet payments, notifications and a REST API (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: with tests for the split and rounding cases (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in 4f5de6ea7ccb: Implemented menu search with veg, price and category filters and ranked results (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "Verified repo presence for claim in b13fad812ca8: reads a CSV of shared expenses (awaiting paired conversation corroboration)",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "Understanding insufficient_evidence for 4f5de6ea7ccb",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (designed_the_order_lifecycle_placed_paid#173b93d81498): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "test/campuseats/OrderServiceTest.java",
+                "start_line": 94,
+                "end_line": 133
+              },
+              {
+                "type": "resume",
+                "quote": "Designed the order lifecycle (placed, paid, preparing, ready, collected)"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (built_the_complete_backend_of_a_canteen#d09756d11694): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_menu_search_with_veg_price#66d2711fd17b): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/menu/MenuSearch.java",
+                "start_line": 5,
+                "end_line": 44
+              },
+              {
+                "type": "resume",
+                "quote": "Implemented menu search with veg, price and category filters and ranked results"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_notification_inbox_with#7d46c4c45ee6): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/notify/InboxNotifier.java",
+                "start_line": 36,
+                "end_line": 39
+              },
+              {
+                "type": "resume",
+                "quote": "- Implemented menu search with veg, price and category filters and ranked results, and a notification inbox with unread counts."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (implemented_the_wallet_payment_and#5c53e37d7000): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/payment/Wallet.java",
+                "start_line": 1,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (because_external_jars_such_as_junit_were#6e55e08eb384): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (wrote_52_unit_tests#bbe41847457d): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "4f5de6ea7ccb (all_money_handled_as_integer_paise#5f14f1ed6576): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/order/Order.java",
+                "start_line": 24,
+                "end_line": 30
+              },
+              {
+                "type": "resume",
+                "quote": "- Designed the order lifecycle (placed, paid, preparing, ready, collected) and implemented the wallet payment and refund logic, with all money handled as integer paise."
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (menu_orders_wallet_payments#883e092b9097): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "campus-eats",
+                "path": "src/campuseats/http/ApiServer.java",
+                "start_line": 26,
+                "end_line": 65
+              },
+              {
+                "type": "resume",
+                "quote": "menu, orders, wallet payments, notifications and a REST API"
+              }
+            ]
+          },
+          {
+            "text": "4f5de6ea7ccb (on_a_custom_test_runner#b5fd94e8ae19): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (command_line_tool#932fb05787d0): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (greedy_settlement_that_needs_at_most_n_1#544ad3c02d2c): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Settlement.java",
+                "start_line": 24,
+                "end_line": 26
+              },
+              {
+                "type": "resume",
+                "quote": "Greedy settlement that needs at most n-1 payments for n people"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (prints_each_person_s_balance#90b7fcd7c4c5): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (prints_the_payments_that_settle_the#18273cd6e24e): attribution=inconclusive",
+            "evidence": []
+          },
+          {
+            "text": "b13fad812ca8 (reads_a_csv_of_shared_expenses#e6e06e1ae983): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 1,
+                "end_line": 25
+              },
+              {
+                "type": "resume",
+                "quote": "reads a CSV of shared expenses"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (supports_expenses_shared_by_only_some_of#2bbad8f7d0fa): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/ExpenseReader.java",
+                "start_line": 16,
+                "end_line": 41
+              },
+              {
+                "type": "resume",
+                "quote": "Supports expenses shared by only some of the group"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_amounts_kept_as_integer_paise#62e0978c1c09): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "src/splitkar/Expense.java",
+                "start_line": 25,
+                "end_line": 27
+              },
+              {
+                "type": "resume",
+                "quote": "with amounts kept as integer paise"
+              }
+            ]
+          },
+          {
+            "text": "b13fad812ca8 (with_tests_for_the_split_and_rounding#3a5b8d0ecef8): attribution=inconclusive",
+            "evidence": [
+              {
+                "type": "code",
+                "repo": "splitkar",
+                "path": "test/splitkar/LedgerTest.java",
+                "start_line": 32,
+                "end_line": 40
+              },
+              {
+                "type": "resume",
+                "quote": "with tests for the split and rounding cases"
+              }
+            ]
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.008794
+    },
+    {
+      "method": "report",
+      "params": {},
+      "result": {
+        "verdict": "Inconclusive",
+        "evidence": [],
+        "summary": "EVALUATION WITHHELD -- runtime evaluation provenance was not verified; candidate answers were not assessed. Conservative interview report across 3 recorded turn(s) and 2 project(s) (D4 states: matched_and_relevant=2). Overall and project verdicts remain Inconclusive and skills.ownership.level is null because candidate ownership aggregation (D5), external ownership level derivation (B-01), Author promotion criteria (UQ-5), and Not Author contradiction gating (D6) remain open/disabled. Technical skill assessments — understanding: null (assessed with insufficient paired repository/conversation evidence); design_reasoning: null (area was uncovered/not_assessed). Job fit tracks 4 concrete requirement(s) (0 qualitatively evidenced under D7); job_fit levels remain null pending an approved 1..4 rubric.",
+        "projects": [
+          {
+            "name": "Campus Eats",
+            "repo": "campus-eats",
+            "verdict": "Inconclusive",
+            "evidence": []
+          },
+          {
+            "name": "Splitkar",
+            "repo": "splitkar",
+            "verdict": "Inconclusive",
+            "evidence": []
+          }
+        ],
+        "skills": {
+          "ownership": {
+            "level": null,
+            "evidence": []
+          },
+          "understanding": {
+            "level": null,
+            "evidence": []
+          },
+          "design_reasoning": {
+            "level": null,
+            "evidence": []
+          }
+        },
+        "job_fit": [
+          {
+            "requirement": "you have written a complete program or service on your own",
+            "level": null,
+            "evidence": [
+              {
+                "type": "job_description",
+                "quote": "you have written a complete program or service on your own"
+              }
+            ],
+            "assessment_status": "not_assessed"
+          },
+          {
+            "requirement": "you can explain why your project is built the way it is",
+            "level": null,
+            "evidence": [
+              {
+                "type": "job_description",
+                "quote": "you can explain why your project is built the way it is"
+              }
+            ],
+            "assessment_status": "not_assessed"
+          },
+          {
+            "requirement": "you write automated tests for your own code",
+            "level": null,
+            "evidence": [
+              {
+                "type": "job_description",
+                "quote": "you write automated tests for your own code"
+              }
+            ],
+            "assessment_status": "not_assessed"
+          },
+          {
+            "requirement": "you use Git with small, meaningful commits",
+            "level": null,
+            "evidence": [
+              {
+                "type": "job_description",
+                "quote": "you use Git with small, meaningful commits"
+              }
+            ],
+            "assessment_status": "not_assessed"
+          }
+        ],
+        "heuristics": [
+          {
+            "name": "Repository match score",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (Below: unmatched (repo: null); tie: ambiguous)",
+            "source": "Provisional — calibrate on synthetic/sample pairs"
+          },
+          {
+            "name": "Asked-vs-suggested similarity",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (Exact -> verbatim; >= theta -> modified; < theta -> own)",
+            "source": "Provisional — calibrate on paraphrase pairs"
+          },
+          {
+            "name": "Bulk commit file share",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (Above: \"bulk-commit anomaly\" (moderate signal only))",
+            "source": "Provisional — check against genuine repos"
+          },
+          {
+            "name": "Evidence strength weights",
+            "raw_value": "unmeasured",
+            "threshold": "TBD (w_s > w_m > w_w)",
+            "verdict": "not evaluated (Feeds level & verdict sums)",
+            "source": "Provisional"
+          },
+          {
+            "name": "THETA_LEVEL",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (>= THETA_LEVEL -> level L demonstrated)",
+            "source": "Provisional — calibrate via simulation"
+          },
+          {
+            "name": "THETA_A, THETA_NA",
+            "raw_value": "unmeasured",
+            "threshold": "TBD (THETA_NA > THETA_A)",
+            "verdict": "not evaluated (Gates Author / Not Author (D-005))",
+            "source": "Provisional — constrained by 0 false accusations"
+          },
+          {
+            "name": "Q_OWN_MIN",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (Below: blocks Not Author)",
+            "source": "Provisional"
+          },
+          {
+            "name": "MIN_Q",
+            "raw_value": "unmeasured",
+            "threshold": "TBD (<= 10)",
+            "verdict": "not evaluated (Blocks premature question: null)",
+            "source": "Provisional"
+          },
+          {
+            "name": "Label log-prob margin",
+            "raw_value": "unmeasured",
+            "threshold": "TBD",
+            "verdict": "not evaluated (Below: falls back to \"unclear\")",
+            "source": "Provisional — keep only if E-03/E-05 prove value"
+          },
+          {
+            "name": "Resource caps",
+            "raw_value": "unmeasured",
+            "threshold": "TBD (E-11/E-12)",
+            "verdict": "not evaluated (Truncation with caveat)",
+            "source": "Engineering resource cap"
+          }
+        ]
+      },
+      "error": null,
+      "seconds": 0.09562
+    }
+  ],
+  "run_warnings": []
+}

@@ -1,0 +1,151 @@
+{
+  "verdict": "Inconclusive",
+  "evidence": [],
+  "summary": "Conservative interview report across 3 recorded turn(s) and 2 project(s) (D4 states: matched_and_relevant=2). Overall and project verdicts remain Inconclusive and skills.ownership.level is null because candidate ownership aggregation (D5), external ownership level derivation (B-01), Author promotion criteria (UQ-5), and Not Author contradiction gating (D6) remain open/disabled. Technical skill assessments — understanding: null (assessed with insufficient paired repository/conversation evidence); design_reasoning: null (area was uncovered/not_assessed). Job fit tracks 4 concrete requirement(s) (0 qualitatively evidenced under D7); job_fit levels remain null pending an approved 1..4 rubric.",
+  "projects": [
+    {
+      "name": "Tlawng Raft",
+      "repo": "tlawng-raft",
+      "verdict": "Inconclusive",
+      "evidence": []
+    },
+    {
+      "name": "selfchat",
+      "repo": "selfchat",
+      "verdict": "Inconclusive",
+      "evidence": []
+    }
+  ],
+  "skills": {
+    "ownership": {
+      "level": null,
+      "evidence": []
+    },
+    "understanding": {
+      "level": null,
+      "evidence": []
+    },
+    "design_reasoning": {
+      "level": null,
+      "evidence": []
+    }
+  },
+  "job_fit": [
+    {
+      "requirement": "you have written a complete program or service on your own",
+      "level": null,
+      "evidence": [
+        {
+          "type": "job_description",
+          "quote": "you have written a complete program or service on your own"
+        }
+      ],
+      "assessment_status": "not_assessed"
+    },
+    {
+      "requirement": "you can explain why your project is built the way it is",
+      "level": null,
+      "evidence": [
+        {
+          "type": "job_description",
+          "quote": "you can explain why your project is built the way it is"
+        }
+      ],
+      "assessment_status": "not_assessed"
+    },
+    {
+      "requirement": "you write automated tests for your own code",
+      "level": null,
+      "evidence": [
+        {
+          "type": "job_description",
+          "quote": "you write automated tests for your own code"
+        }
+      ],
+      "assessment_status": "not_assessed"
+    },
+    {
+      "requirement": "you use Git with small, meaningful commits",
+      "level": null,
+      "evidence": [
+        {
+          "type": "job_description",
+          "quote": "you use Git with small, meaningful commits"
+        }
+      ],
+      "assessment_status": "not_assessed"
+    }
+  ],
+  "heuristics": [
+    {
+      "name": "Repository match score",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (Below: unmatched (repo: null); tie: ambiguous)",
+      "source": "Provisional — calibrate on synthetic/sample pairs"
+    },
+    {
+      "name": "Asked-vs-suggested similarity",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (Exact -> verbatim; >= theta -> modified; < theta -> own)",
+      "source": "Provisional — calibrate on paraphrase pairs"
+    },
+    {
+      "name": "Bulk commit file share",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (Above: \"bulk-commit anomaly\" (moderate signal only))",
+      "source": "Provisional — check against genuine repos"
+    },
+    {
+      "name": "Evidence strength weights",
+      "raw_value": "unmeasured",
+      "threshold": "TBD (w_s > w_m > w_w)",
+      "verdict": "not evaluated (Feeds level & verdict sums)",
+      "source": "Provisional"
+    },
+    {
+      "name": "THETA_LEVEL",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (>= THETA_LEVEL -> level L demonstrated)",
+      "source": "Provisional — calibrate via simulation"
+    },
+    {
+      "name": "THETA_A, THETA_NA",
+      "raw_value": "unmeasured",
+      "threshold": "TBD (THETA_NA > THETA_A)",
+      "verdict": "not evaluated (Gates Author / Not Author (D-005))",
+      "source": "Provisional — constrained by 0 false accusations"
+    },
+    {
+      "name": "Q_OWN_MIN",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (Below: blocks Not Author)",
+      "source": "Provisional"
+    },
+    {
+      "name": "MIN_Q",
+      "raw_value": "unmeasured",
+      "threshold": "TBD (<= 10)",
+      "verdict": "not evaluated (Blocks premature question: null)",
+      "source": "Provisional"
+    },
+    {
+      "name": "Label log-prob margin",
+      "raw_value": "unmeasured",
+      "threshold": "TBD",
+      "verdict": "not evaluated (Below: falls back to \"unclear\")",
+      "source": "Provisional — keep only if E-03/E-05 prove value"
+    },
+    {
+      "name": "Resource caps",
+      "raw_value": "unmeasured",
+      "threshold": "TBD (E-11/E-12)",
+      "verdict": "not evaluated (Truncation with caveat)",
+      "source": "Engineering resource cap"
+    }
+  ]
+}

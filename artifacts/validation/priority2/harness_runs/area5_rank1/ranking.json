@@ -1,0 +1,12 @@
+{
+  "ranking": [
+    {
+      "candidate": "candidate_02",
+      "reason": "verdict=Inconclusive (attribution unresolved; not Not Author); ownership=null, understanding=null, design_reasoning=null; job_fit=0/4 verified. Uncertainty/notes: incomparable job_fit requirement coverage (null not penalized); unassessed/null ownership comparison non-distinguishing; RNK-P3 established no preference for incomplete skill vectors; both understanding and design_reasoning must be demonstrated; incomparable/tied on approved criteria; deterministic fallback ordered by digest 84f2df25154b and candidate id (not evidence of quality or candidate superiority)."
+    },
+    {
+      "candidate": "candidate_01",
+      "reason": "verdict=Inconclusive (attribution unresolved; not Not Author); ownership=null, understanding=1, design_reasoning=null; job_fit=0/4 verified. Uncertainty/notes: incomparable job_fit requirement coverage (null not penalized); unassessed/null ownership comparison non-distinguishing; RNK-P3 established no preference for incomplete skill vectors; both understanding and design_reasoning must be demonstrated; incomparable/tied on approved criteria; deterministic fallback ordered by digest 8e0ac03af415 and candidate id (not evidence of quality or candidate superiority)."
+    }
+  ]
+}
