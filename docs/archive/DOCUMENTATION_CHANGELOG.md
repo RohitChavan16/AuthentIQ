@@ -223,3 +223,9 @@ Applied user decisions across [`00_MASTER_OVERVIEW.md`](00_MASTER_OVERVIEW.md), 
 - Clarified `vram_scope="total_gpu_device_used"` (`nvidia-smi memory.used` device-wide total VRAM, not isolated per-process VRAM) and `interview_scope` (`3` scripted turns per candidate vs a full `10`-question interview).
 - Updated [`../../tests/unit/test_bench_efficiency.py`](../../tests/unit/test_bench_efficiency.py) and [`../kaggle_efficiency_guide.md`](../kaggle_efficiency_guide.md).
 - `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.
+
+## 21. Priority 1 Real Tesla T4 Efficiency Benchmark Report (2027-01-02)
+
+- Added [`../T4_EFFICIENCY_REPORT.md`](../T4_EFFICIENCY_REPORT.md) documenting the completed Kaggle Tesla T4 7-method harness efficiency benchmark (`efficiency_t4_20270102_074504`, commit `905c8a80abaa1d8b36b1884df2f542ecebe0066a`, `Qwen2.5-7B-Instruct Q4_K_M`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true`, `6/6` candidates `exit 0` / `valid=true`, `0` violations, peak RSS `4,935.379 MiB`, peak device-wide VRAM `2,485 MiB`).
+- Added a summary row and documentation links in [`../../README.md`](../../README.md) while preserving all historical benchmark and test records.
+- `src/`, `RESEARCH.md`, and `SOLUTION.md` were not modified.

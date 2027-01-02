@@ -153,6 +153,7 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 
 | Scope | Environment | Result | Notes |
 |---|---|---|---|
+| **Kaggle T4 7-Method Efficiency Benchmark (`efficiency_t4_20270102_074504`, commit `905c8a8`)** | Kaggle Tesla T4 (`15,360 MiB` VRAM), Python 3.12.3, `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python==0.3.38`, `n_ctx=4096`, `n_batch=512`, `n_gpu_layers=-1`, `flash_attn=true` | **`6/6` candidates `exit 0`, `valid=true`, `0` violations; `start` mean `127.78s` (max `139.00s`); `record` mean `4.14s` (max `5.20s`); `rank` `0.444s`** | All 7 harness methods measured (`6` candidates × `3` scripted turns + standalone `rank`). Peak process RSS: `4,935.379 MiB` (`~4.82 GiB`); peak device-wide GPU VRAM (`nvidia-smi`): `2,485 MiB` (`~2.43 GiB`). Full report in [docs/T4_EFFICIENCY_REPORT.md](docs/T4_EFFICIENCY_REPORT.md). |
 | **Full `pytest` suite (mocked/local, latest `2027-01-01`)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **675 passed, 0 failed, 13 skipped** (`2955.34s`) | Post-Stage 4E regression run; skipped tests are the 13 real-model `.gguf` tests (`llama_cpp` not installed locally). |
 | **Full `pytest` suite (mocked/local, historical baseline)** | Windows Python 3.13.7 (`MockLLMRuntime` + scripted runtimes) | **619 passed, 0 failed, 13 skipped** | Pre-Stage 1–4E baseline preserved in [artifacts/test_results/TEST_REPORT.md](artifacts/test_results/TEST_REPORT.md). |
 | **Kaggle T4 Real-Model Milestone (`MT-07` + `EV-01`)** | Kaggle Linux, Python 3.12.3, pytest 9.2.0, NVIDIA Tesla T4 (`14,911 MiB` visible, `CUDA_VISIBLE_DEVICES=0`), `Qwen2.5-7B-Instruct Q4_K_M`, `llama-cpp-python 0.3.38`, `n_ctx=4096` | **13 passed, 0 failed (`67.49s`, exit `0`)** | `MT-07` (`5/5`: simple understanding, multi-step implementation, security middleware, design reasoning, ambiguous evidence) + `EV-01` (`8/8`: direct, partial, unrelated, contradictory, ambiguous, multiple excerpts, truncated, prompt injection). Note: 2 `MT-07` cases (`multi_step_impl` ~1.26s, `security_middleware` ~1.30s) logged `EV-01` gateway timeout fallbacks and passed via accepted fallback behavior. Verified improvements: status-conditioned `EV-01` union JSON schema, deterministic claim-completeness safeguard for ungrounded named technologies, bounded `EV-01` truncated-excerpt payload, concise structured output, and preserved injection/citation safeguards. Does not constitute full end-to-end harness validation. |
@@ -176,6 +177,8 @@ PYTHONPATH=../src python3 -m harness run --class ai_interviewer.copilot:AuthentI
 
 ## 9. Documentation Links
 
+- [Real Tesla T4 7-Method Efficiency Report](docs/T4_EFFICIENCY_REPORT.md)
+- [Kaggle Efficiency Execution Guide](docs/kaggle_efficiency_guide.md)
 - [Architecture Reference](docs/architecture.md)
 - [Startup & Testing Guide](docs/startup_guide.md)
 - [Candidate Research](RESEARCH.md)
